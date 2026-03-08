@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorLaravel;
+
+use DH\Auditor\Auditor;
+use DH\Auditor\Configuration as AuditorConfiguration;
+use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
+use DH\Auditor\Provider\Eloquent\Service\AuditingService;
+use DH\Auditor\Provider\Eloquent\Service\StorageService;
+use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
+use DH\AuditorLaravel\Console\UpdateSchemaCommand;
+use DH\AuditorLaravel\Http\Controllers\AuditController;
+use DH\AuditorLaravel\Security\RoleChecker;
+use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ServiceProvider;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+
+class AuditorServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/auditor.php', 'auditor');
+
+        // 1. Symfony EventDispatcher (distinct from Laravel's illuminate/events)
+        $this->app->singleton(EventDispatcher::class, static fn () => new EventDispatcher());
+
+        // 2. Default UserProvider
+        $this->app->singleton(UserProvider::class, static fn () => new UserProvider());
+
+        // 3. Default RoleChecker (receives container, NOT EloquentProvider, to avoid circular dependency)
+        $this->app->singleton(RoleChecker::class, fn () => new RoleChecker($this->app));
+
+        // 4. Auditor core Configuration
+        $this->app->singleton(AuditorConfiguration::class, function () {
+            $config = $this->app->make('config')->get('auditor');
+
+            $coreConfig = new AuditorConfiguration([
+                'enabled'  => (bool) $config['enabled'],
+                'timezone' => (string) $config['timezone'],
+            ]);
+
+            $userProvider = $config['user_provider'] ?? null;
+            if (null !== $userProvider && \is_callable($userProvider)) {
+                $coreConfig->setUserProvider($userProvider);
+            } else {
+                $coreConfig->setUserProvider($this->app->make(UserProvider::class));
+            }
+
+            $roleChecker = $config['role_checker'] ?? null;
+            if (null !== $roleChecker && \is_callable($roleChecker)) {
+                $coreConfig->setRoleChecker($roleChecker);
+            } else {
+                $coreConfig->setRoleChecker($this->app->make(RoleChecker::class));
+            }
+
+            $extraDataProvider = $config['extra_data_provider'] ?? null;
+            if (null !== $extraDataProvider && \is_callable($extraDataProvider)) {
+                $coreConfig->setExtraDataProvider($extraDataProvider);
+            }
+
+            return $coreConfig;
+        });
+
+        // 5. Auditor core (uses Symfony EventDispatcher, NOT illuminate/events)
+        $this->app->singleton(Auditor::class, fn () => new Auditor(
+            $this->app->make(AuditorConfiguration::class),
+            $this->app->make(EventDispatcher::class)
+        ));
+
+        // 6. EloquentProvider Configuration
+        $this->app->singleton(EloquentProviderConfiguration::class, function () {
+            $config = $this->app->make('config')->get('auditor');
+
+            $providerConfig = new EloquentProviderConfiguration([
+                'table_prefix'    => (string) ($config['table_prefix'] ?? ''),
+                'table_suffix'    => (string) ($config['table_suffix'] ?? '_audit'),
+                'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
+                'entities'        => (array) ($config['entities'] ?? []),
+                'viewer'          => $config['viewer'] ?? false,
+                'storage_mapper'  => $config['storage_mapper'] ?? null,
+            ]);
+
+            return $providerConfig;
+        });
+
+        // 7. EloquentProvider
+        $this->app->singleton(EloquentProvider::class, function () {
+            $provider = new EloquentProvider(
+                $this->app->make(EloquentProviderConfiguration::class)
+            );
+            $provider->setAuditor($this->app->make(Auditor::class));
+
+            $config = $this->app->make('config')->get('auditor');
+
+            // Register storage service
+            $storageConnectionName = $config['storage_connection'] ?? $config['connection'] ?? null;
+            $storageConnection = null !== $storageConnectionName
+                ? DB::connection($storageConnectionName)
+                : DB::connection();
+            $storageService = new StorageService('default', $storageConnection);
+            $provider->registerStorageService($storageService);
+
+            // Register auditing service
+            $auditingConnectionName = $config['connection'] ?? null;
+            $auditingConnection = null !== $auditingConnectionName
+                ? DB::connection($auditingConnectionName)
+                : DB::connection();
+            $auditingService = new AuditingService('default', $auditingConnection);
+            $provider->registerAuditingService($auditingService);
+
+            // Register with Auditor core
+            $this->app->make(Auditor::class)->registerProvider($provider);
+
+            return $provider;
+        });
+
+        // 8. SchemaManager
+        $this->app->singleton(SchemaManager::class, fn () => new SchemaManager(
+            $this->app->make(EloquentProvider::class)
+        ));
+
+        // 9. Reader
+        $this->app->singleton(Reader::class, fn () => new Reader(
+            $this->app->make(EloquentProvider::class)
+        ));
+
+        // 10. 'auditor' alias → Auditor
+        $this->app->alias(Auditor::class, 'auditor');
+    }
+
+    public function boot(): void
+    {
+        // Force eager resolution of EloquentProvider so it registers itself with Auditor.
+        // Must happen in boot() (after register() completes) to avoid circular dependency issues.
+        $this->app->make(EloquentProvider::class);
+
+        // Publish config
+        $this->publishes([
+            __DIR__.'/../config/auditor.php' => $this->app->configPath('auditor.php'),
+        ], 'auditor-config');
+
+        // Publish views
+        $this->publishes([
+            __DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/auditor'),
+        ], 'auditor-views');
+
+        // Publish migration stub
+        $this->publishes([
+            __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
+        ], 'auditor-migrations');
+
+        // Load views
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'auditor');
+
+        // Load routes conditionally
+        $config = $this->app->make('config')->get('auditor');
+        if (!empty($config['viewer']['enabled'])) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/auditor.php');
+        }
+
+        // Register Artisan commands
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                UpdateSchemaCommand::class,
+                CleanAuditLogsCommand::class,
+            ]);
+        }
+    }
+}

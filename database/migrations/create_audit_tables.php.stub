@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
+use Illuminate\Database\Migrations\Migration;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $provider = app(EloquentProvider::class);
+        $manager = new SchemaManager($provider);
+        $manager->updateAuditSchema();
+    }
+
+    public function down(): void
+    {
+        $provider = app(EloquentProvider::class);
+        $entities = $provider->getConfiguration()->getEntities();
+
+        foreach ($provider->getStorageServices() as $storageService) {
+            $schema = $storageService->getConnection()->getSchemaBuilder();
+
+            foreach (array_keys($entities) as $entity) {
+                $auditTable = $entities[$entity]['computed_audit_table_name'] ?? null;
+                if (null !== $auditTable && $schema->hasTable($auditTable)) {
+                    $schema->drop($auditTable);
+                }
+            }
+        }
+    }
+};

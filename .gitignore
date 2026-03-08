@@ -1,0 +1,8 @@
+/vendor/
+/tools/php-cs-fixer/vendor/
+/tools/phpstan/vendor/
+/tools/rector/vendor/
+/coverage/
+/.php-cs-fixer.cache
+/.phpunit.cache/
+composer.lock

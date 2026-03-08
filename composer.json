@@ -1,0 +1,90 @@
+{
+  "name": "damienharper/auditor-laravel",
+  "type": "library",
+  "description": "Laravel integration for the auditor audit-log library.",
+  "keywords": ["eloquent", "laravel", "audit", "audit-log", "audit-trail"],
+  "license": "MIT",
+  "authors": [
+    {
+      "name": "Damien Harper",
+      "email": "damien.harper@gmail.com"
+    }
+  ],
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../auditor",
+      "options": { "symlink": true }
+    },
+    {
+      "type": "path",
+      "url": "../auditor-eloquent-provider",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "damienharper/auditor-eloquent-provider": "1.0.x-dev"
+        }
+      }
+    }
+  ],
+  "minimum-stability": "dev",
+  "prefer-stable": true,
+  "require": {
+    "php": ">=8.4",
+    "damienharper/auditor": "^4.0",
+    "damienharper/auditor-eloquent-provider": "^1.0",
+    "illuminate/auth": "^11.0 || ^12.0",
+    "illuminate/console": "^11.0 || ^12.0",
+    "illuminate/database": "^11.0 || ^12.0",
+    "illuminate/routing": "^11.0 || ^12.0",
+    "illuminate/support": "^11.0 || ^12.0",
+    "symfony/event-dispatcher": "^7.0 || ^8.0"
+  },
+  "require-dev": {
+    "ext-pdo": "*",
+    "orchestra/testbench": "^9.0 || ^10.0",
+    "phpunit/phpunit": "^11.0 || ^12.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "DH\\AuditorLaravel\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "DH\\AuditorLaravel\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "./vendor/bin/phpunit --colors=always --no-coverage",
+    "test:coverage": "XDEBUG_MODE=coverage ./vendor/bin/phpunit --colors=always",
+    "testdox": "./vendor/bin/phpunit --colors=always --testdox --no-coverage",
+    "cs-fix": "tools/php-cs-fixer/vendor/bin/php-cs-fixer fix --using-cache=no --verbose --ansi --allow-unsupported-php-version=yes",
+    "cs-check": "tools/php-cs-fixer/vendor/bin/php-cs-fixer fix --using-cache=no --verbose --ansi --dry-run --allow-unsupported-php-version=yes",
+    "phpstan": "tools/phpstan/vendor/bin/phpstan --memory-limit=1G --ansi analyse",
+    "rector": "tools/rector/vendor/bin/rector",
+    "rector-check": "tools/rector/vendor/bin/rector --dry-run",
+    "qa": [
+      "@rector",
+      "@cs-fix",
+      "@phpstan"
+    ],
+    "update-tools": "composer update --working-dir=tools/php-cs-fixer ; composer update --working-dir=tools/phpstan ; composer update --working-dir=tools/rector"
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-master": "1.x-dev"
+    },
+    "laravel": {
+      "providers": [
+        "DH\\AuditorLaravel\\AuditorServiceProvider"
+      ],
+      "aliases": {
+        "Auditor": "DH\\AuditorLaravel\\Facades\\Auditor"
+      }
+    }
+  }
+}

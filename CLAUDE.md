@@ -1,0 +1,70 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project overview
+
+`auditor-laravel` is a Laravel integration package for [`damienharper/auditor`](https://github.com/DamienHarper/auditor). It wires the auditor core + `damienharper/auditor-eloquent-provider` into a Laravel application via a Service Provider, exactly as `auditor-bundle` does for Symfony.
+
+## Commands
+
+```bash
+composer test              # PHPUnit, SQLite in-memory via testbench
+composer test:coverage     # with Xdebug coverage
+composer testdox           # testdox format
+composer qa                # rector + cs-fix + phpstan
+composer cs-fix            # fix style
+composer cs-check          # dry-run style check
+composer phpstan           # static analysis (level max)
+```
+
+## Architecture
+
+### Entry point
+`AuditorServiceProvider` (`src/AuditorServiceProvider.php`) is the main entry point. It:
+- In `register()`: binds `Auditor`, `EloquentProvider`, `Reader` to the service container
+- In `boot()`: publishes config/views/migrations, loads routes conditionally, registers Artisan commands
+
+### Two event dispatchers (critical)
+- `symfony/event-dispatcher` → used by `Auditor` core to route `LifecycleEvent` to storage providers
+- `illuminate/events` → used by `EloquentSubscriber` to capture Eloquent model events
+
+These are **two distinct instances**. The Symfony dispatcher is instantiated fresh in the container. Do NOT confuse them.
+
+### Key classes
+
+| Class | Path | Purpose |
+|---|---|---|
+| `AuditorServiceProvider` | `src/AuditorServiceProvider.php` | Laravel service provider — main wiring |
+| `Auditor` (facade) | `src/Facades/Auditor.php` | Facade for `Reader` access |
+| `UserProvider` | `src/User/UserProvider.php` | `Auth::user()` → `AuditorUserInterface` |
+| `RoleChecker` | `src/Security/RoleChecker.php` | `Gate::allows()` → `RoleCheckerInterface` |
+| `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
+| `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command |
+| `AuditController` | `src/Http/Controllers/AuditController.php` | Viewer: lists entities & audit history |
+
+### Config file
+`config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
+
+### Pivot M2M caveat
+Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.
+
+### Doctrine transitive dependency
+`damienharper/auditor` requires `doctrine/dbal` and `doctrine/orm`. These will be present in any Laravel project using this package. This is a known caveat; document accordingly.
+
+## Testing conventions
+
+Tests use [orchestra/testbench](https://github.com/orchestral/testbench) to boot a minimal Laravel application.
+
+```php
+// Base test case pattern
+class MyTest extends \Orchestra\Testbench\TestCase
+{
+    protected function getPackageProviders($app): array
+    {
+        return [AuditorServiceProvider::class];
+    }
+}
+```
+
+Test fixtures (Eloquent models used only in tests) live in `tests/Fixtures/`.
