@@ -1,0 +1,96 @@
+---
+id: index
+title: Introduction
+slug: /
+---
+
+# auditor-laravel
+
+> **Laravel integration for the auditor library**
+
+[![Tests](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml/badge.svg)](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml)
+[![Latest Stable Version](https://poser.pugx.org/damienharper/auditor-laravel/v/stable)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![License](https://poser.pugx.org/damienharper/auditor-laravel/license)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![Total Downloads](https://poser.pugx.org/damienharper/auditor-laravel/downloads)](https://packagist.org/packages/damienharper/auditor-laravel)
+
+## What is auditor-laravel?
+
+**auditor-laravel** integrates the [auditor](https://github.com/DamienHarper/auditor) library into Laravel applications. It provides automatic service wiring, a web interface for browsing audits, and seamless integration with Laravel's authentication and authorization systems.
+
+### ✨ Key Features
+
+- 🔌 **Automatic wiring** - Services are automatically configured via `AuditorServiceProvider`
+- 🔒 **Auth integration** - Uses `Auth::user()` and `Gate::allows()` for user tracking and access control
+- 🌐 **Built-in viewer** - Web interface to browse audit logs at `/audit`
+- ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
+- 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider
+
+## 🏗️ Architecture Overview
+
+The package bridges auditor with Laravel:
+
+```mermaid
+flowchart TB
+    subgraph LARAVEL["Laravel Application"]
+        direction TB
+    end
+
+    subgraph PACKAGE["auditor-laravel"]
+        direction TB
+
+        subgraph INTEGRATION["Laravel Integration"]
+            direction LR
+            UP["UserProvider<br>(Auth::user())"]
+            RC["RoleChecker<br>(Gate::allows())"]
+        end
+
+        subgraph VIEWER["AuditController"]
+            VC["Web interface for<br>browsing audit logs"]
+        end
+
+        subgraph COMMANDS["Artisan Commands"]
+            CMD["audit:schema:update<br>audit:clean"]
+        end
+    end
+
+    subgraph AUDITOR["auditor"]
+        AUD["Core audit library<br>(See auditor documentation)"]
+    end
+
+    LARAVEL --> PACKAGE
+    PACKAGE --> AUDITOR
+```
+
+### 📦 What the Package Provides
+
+| Component             | Service binding                                                  | Description                              |
+|-----------------------|------------------------------------------------------------------|------------------------------------------|
+| `AuditorServiceProvider` | (auto-discovered)                                             | Main wiring — registers all services     |
+| `UserProvider`        | `DH\AuditorLaravel\User\UserProvider`                            | Gets current user from `Auth::user()`    |
+| `RoleChecker`         | `DH\AuditorLaravel\Security\RoleChecker`                         | Checks access via `Gate::allows()`       |
+| `Auditor` facade      | `DH\AuditorLaravel\Facades\Auditor`                              | Static access to the `Reader` service    |
+| `AuditController`     | (internal)                                                       | Web UI for audit logs                    |
+| `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
+| `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
+
+## 📋 Version Compatibility
+
+| Version | Status                | Requirements                                              |
+|:--------|:----------------------|:----------------------------------------------------------|
+| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel >= 11.0, auditor >= 4.0               |
+
+## 🚀 Quick Links
+
+- 📥 [Installation Guide](getting-started/installation.md)
+- ⚙️ [Configuration Reference](configuration/index.md)
+- 🔧 [Customization](customization/index.md)
+- 👁️ [Audit Viewer](viewer/index.md)
+
+## 🔗 Related Projects
+
+- **[auditor](https://github.com/DamienHarper/auditor)** - The core audit library (required)
+- **[auditor-bundle](https://github.com/DamienHarper/auditor-bundle)** - Symfony integration
+
+## 📜 License
+
+This package is released under the [MIT License](https://opensource.org/licenses/MIT).

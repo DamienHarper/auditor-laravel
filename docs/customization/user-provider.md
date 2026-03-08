@@ -1,0 +1,224 @@
+# User Provider
+
+> **Customize how the current user is identified in audit entries**
+
+A user provider returns information about the current user for audit entries.
+
+## 📝 Interface
+
+```php
+namespace DH\Auditor\User;
+
+interface UserProviderInterface
+{
+    public function __invoke(): ?UserInterface;
+}
+```
+
+The provider must return a `UserInterface` or `null`:
+
+```php
+namespace DH\Auditor\User;
+
+interface UserInterface
+{
+    public function getIdentifier(): ?string;
+    public function getUsername(): ?string;
+}
+```
+
+## 📦 Built-in Provider
+
+The default `DH\AuditorLaravel\User\UserProvider`:
+
+```php
+public function __invoke(): ?UserInterface
+{
+    $user = Auth::user();
+
+    if (null === $user) {
+        return null;
+    }
+
+    $identifier = (string) $user->getAuthIdentifier();
+
+    // Prefer email as display name, fall back to identifier
+    $username = $user->email ?? $identifier;
+
+    return new User($identifier, $username);
+}
+```
+
+## 🔧 Creating a Custom Provider
+
+### Basic Example
+
+```php
+<?php
+
+namespace App\Audit;
+
+use DH\Auditor\User\User;
+use DH\Auditor\User\UserInterface;
+use DH\Auditor\User\UserProviderInterface;
+use Illuminate\Support\Facades\Auth;
+
+class CustomUserProvider implements UserProviderInterface
+{
+    public function __invoke(): ?UserInterface
+    {
+        $user = Auth::user();
+
+        if (null === $user) {
+            return null;
+        }
+
+        return new User(
+            (string) $user->id,
+            $user->email
+        );
+    }
+}
+```
+
+### Registration
+
+Set the callable in `config/auditor.php`:
+
+```php
+'user_provider' => App\Audit\CustomUserProvider::class,
+```
+
+The class is resolved from the service container, so constructor dependencies are auto-wired.
+
+If you need explicit binding:
+
+```php
+// AppServiceProvider::register()
+$this->app->bind(
+    App\Audit\CustomUserProvider::class,
+    fn ($app) => new App\Audit\CustomUserProvider(
+        $app->make(App\Security\MyAuthService::class)
+    )
+);
+```
+
+## 📚 Examples
+
+### 🔑 API Token Authentication
+
+```php
+<?php
+
+namespace App\Audit;
+
+use App\Services\ApiTokenManager;
+use DH\Auditor\User\User;
+use DH\Auditor\User\UserInterface;
+use DH\Auditor\User\UserProviderInterface;
+
+class ApiUserProvider implements UserProviderInterface
+{
+    public function __construct(
+        private readonly ApiTokenManager $tokenManager,
+    ) {}
+
+    public function __invoke(): ?UserInterface
+    {
+        $token = $this->tokenManager->getCurrentToken();
+
+        if (null === $token) {
+            return null;
+        }
+
+        return new User(
+            $token->getClientId(),
+            sprintf('API: %s', $token->getClientName())
+        );
+    }
+}
+```
+
+### 🌐 External OAuth / SSO
+
+```php
+<?php
+
+namespace App\Audit;
+
+use DH\Auditor\User\User;
+use DH\Auditor\User\UserInterface;
+use DH\Auditor\User\UserProviderInterface;
+use Illuminate\Http\Request;
+
+class OAuthUserProvider implements UserProviderInterface
+{
+    public function __construct(
+        private readonly Request $request,
+    ) {}
+
+    public function __invoke(): ?UserInterface
+    {
+        // User info from OAuth headers set by your gateway
+        $userId   = $this->request->header('X-User-Id');
+        $userName = $this->request->header('X-User-Email');
+
+        if (null === $userId) {
+            return null;
+        }
+
+        return new User($userId, $userName ?? 'unknown');
+    }
+}
+```
+
+### 🔀 Combining Multiple Sources
+
+```php
+<?php
+
+namespace App\Audit;
+
+use App\Services\ApiTokenManager;
+use DH\Auditor\User\User;
+use DH\Auditor\User\UserInterface;
+use DH\Auditor\User\UserProviderInterface;
+use Illuminate\Support\Facades\Auth;
+
+class CompositeUserProvider implements UserProviderInterface
+{
+    public function __construct(
+        private readonly ApiTokenManager $apiTokenManager,
+    ) {}
+
+    public function __invoke(): ?UserInterface
+    {
+        // Try Laravel Auth first
+        $authUser = Auth::user();
+        if (null !== $authUser) {
+            return new User(
+                (string) $authUser->getAuthIdentifier(),
+                $authUser->email ?? (string) $authUser->getAuthIdentifier()
+            );
+        }
+
+        // Fall back to API token
+        $apiToken = $this->apiTokenManager->getCurrentToken();
+        if (null !== $apiToken) {
+            return new User(
+                $apiToken->getClientId(),
+                'API: ' . $apiToken->getClientName()
+            );
+        }
+
+        return null;
+    }
+}
+```
+
+---
+
+## 🚀 Next Steps
+
+- 🛡️ [Role Checker](role-checker.md) - Customize access control
+- 📦 [Extra Data](extra-data.md) - Attach additional context to audit entries

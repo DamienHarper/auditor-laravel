@@ -1,0 +1,333 @@
+# Configuration Reference
+
+> **All configuration options available in auditor-laravel**
+
+This section covers all configuration options for auditor-laravel.
+
+## 📁 Configuration File
+
+All configuration is done in `config/auditor.php`, published via:
+
+```bash
+php artisan vendor:publish --tag=auditor-config
+```
+
+## 🔍 Quick Reference
+
+```php
+// config/auditor.php
+return [
+    'enabled'              => env('AUDITOR_ENABLED', true),
+    'timezone'             => env('AUDITOR_TIMEZONE', 'UTC'),
+    'connection'           => env('DB_CONNECTION', 'mysql'),
+    'storage_connection'   => env('AUDITOR_STORAGE_CONNECTION', null),
+    'storage_mapper'       => null,
+    'table_prefix'         => env('AUDITOR_TABLE_PREFIX', ''),
+    'table_suffix'         => env('AUDITOR_TABLE_SUFFIX', '_audit'),
+    'ignored_columns'      => [],
+    'entities'             => [],
+    'user_provider'        => null,
+    'role_checker'         => null,
+    'extra_data_provider'  => null,
+
+    'viewer' => [
+        'enabled'    => env('AUDITOR_VIEWER_ENABLED', false),
+        'page_size'  => 50,
+        'middleware' => ['web', 'auth'],
+        'prefix'     => 'audit',
+    ],
+];
+```
+
+## ⚙️ Global Options
+
+### enabled
+
+| Type   | Default | Description                    |
+|--------|---------|--------------------------------|
+| `bool` | `true`  | Enable or disable all auditing |
+
+```php
+'enabled' => true,
+```
+
+When `false`, no changes are audited until re-enabled at runtime.
+
+### timezone
+
+| Type     | Default | Description                   |
+|----------|---------|-------------------------------|
+| `string` | `'UTC'` | Timezone for audit timestamps |
+
+```php
+'timezone' => 'Europe/Paris',
+```
+
+### connection
+
+| Type     | Default              | Description                                   |
+|----------|----------------------|-----------------------------------------------|
+| `string` | `env('DB_CONNECTION')` | Database connection used to listen for changes |
+
+```php
+'connection' => 'mysql',
+```
+
+This is the connection on which Eloquent model events are tracked.
+
+### storage_connection
+
+| Type            | Default | Description                                          |
+|-----------------|---------|------------------------------------------------------|
+| `string\|null`  | `null`  | Database connection for storing audit entries        |
+
+```php
+'storage_connection' => 'audit_db',
+```
+
+When `null`, audit entries are stored on the same connection as `connection`.
+
+> [!NOTE]
+> See [Storage Configuration](storage.md) for details on using a dedicated audit database.
+
+### storage_mapper
+
+| Type            | Default | Description                                              |
+|-----------------|---------|----------------------------------------------------------|
+| `callable\|null`| `null`  | Routes entities to specific storage connections          |
+
+Required when you configure multiple storage connections and need custom routing logic.
+
+```php
+'storage_mapper' => App\Audit\StorageMapper::class,
+```
+
+> [!NOTE]
+> See [Storage Configuration](storage.md) for details.
+
+### table_prefix / table_suffix
+
+| Option           | Type     | Default    | Description                  |
+|------------------|----------|------------|------------------------------|
+| `table_prefix`   | `string` | `''`       | Prefix for audit table names |
+| `table_suffix`   | `string` | `'_audit'` | Suffix for audit table names |
+
+```php
+'table_prefix' => 'audit_',
+'table_suffix' => '',
+```
+
+Example: Model table `posts` → Audit table `audit_posts`
+
+### ignored_columns
+
+| Type    | Default | Description                                          |
+|---------|---------|------------------------------------------------------|
+| `array` | `[]`    | Columns to ignore globally across all audited models |
+
+```php
+'ignored_columns' => [
+    'created_at',
+    'updated_at',
+    'remember_token',
+],
+```
+
+### entities
+
+| Type    | Default | Description                        |
+|---------|---------|------------------------------------|
+| `array` | `[]`    | Models to audit and their options  |
+
+```php
+'entities' => [
+    // Simple: all defaults
+    App\Models\User::class => [],
+
+    // With options
+    App\Models\Post::class => [
+        'enabled'         => true,
+        'ignored_columns' => ['view_count'],
+        'roles'           => [
+            'view' => ['admin', 'auditor'],
+        ],
+    ],
+],
+```
+
+**Entity options:**
+
+| Option            | Type    | Default | Description                           |
+|-------------------|---------|---------|---------------------------------------|
+| `enabled`         | `bool`  | `true`  | Enable/disable auditing for the model |
+| `ignored_columns` | `array` | `[]`    | Columns to ignore for this model      |
+| `roles.view`      | `array` | `[]`    | Gate abilities required to view audits|
+
+> [!TIP]
+> You can also configure entities via PHP attributes on the model class. See [Entity Attributes](attributes.md).
+
+### user_provider
+
+| Type             | Default | Description                                     |
+|------------------|---------|-------------------------------------------------|
+| `callable\|null` | `null`  | Override the default `UserProvider`             |
+
+```php
+'user_provider' => App\Audit\CustomUserProvider::class,
+```
+
+When `null`, the built-in `UserProvider` is used (resolves `Auth::user()`).
+
+> [!TIP]
+> See [User Provider Customization](../customization/user-provider.md) for creating custom providers.
+
+### role_checker
+
+| Type             | Default | Description                                     |
+|------------------|---------|-------------------------------------------------|
+| `callable\|null` | `null`  | Override the default `RoleChecker`              |
+
+```php
+'role_checker' => App\Audit\CustomRoleChecker::class,
+```
+
+When `null`, the built-in `RoleChecker` is used (delegates to `Gate::allows()`).
+
+> [!TIP]
+> See [Role Checker Customization](../customization/role-checker.md) for creating custom checkers.
+
+### extra_data_provider
+
+| Type             | Default | Description                                          |
+|------------------|---------|------------------------------------------------------|
+| `callable\|null` | `null`  | Injects custom context into every audit entry        |
+
+```php
+'extra_data_provider' => App\Audit\ExtraDataProvider::class,
+```
+
+The callable must return `?array`.
+
+> [!TIP]
+> See [Extra Data](../customization/extra-data.md) for details and examples.
+
+## 👁️ Viewer Options
+
+All options under the `viewer` key:
+
+### viewer.enabled
+
+| Type   | Default | Description             |
+|--------|---------|-------------------------|
+| `bool` | `false` | Enable the audit viewer |
+
+```php
+'viewer' => [
+    'enabled' => true,
+],
+```
+
+### viewer.page_size
+
+| Type  | Default | Description              |
+|-------|---------|--------------------------|
+| `int` | `50`    | Audit entries per page   |
+
+### viewer.middleware
+
+| Type    | Default           | Description                              |
+|---------|-------------------|------------------------------------------|
+| `array` | `['web', 'auth']` | Middleware applied to viewer routes      |
+
+```php
+'viewer' => [
+    'middleware' => ['web', 'auth', 'can:view-audits'],
+],
+```
+
+### viewer.prefix
+
+| Type     | Default   | Description                     |
+|----------|-----------|---------------------------------|
+| `string` | `'audit'` | URL prefix for viewer routes    |
+
+```php
+'viewer' => [
+    'prefix' => 'admin/audit',
+],
+```
+
+Result: viewer available at `/admin/audit`.
+
+## 📝 Complete Example
+
+```php
+// config/auditor.php
+return [
+    'enabled'  => true,
+    'timezone' => 'Europe/Paris',
+
+    'connection'         => env('DB_CONNECTION', 'mysql'),
+    'storage_connection' => null,
+
+    'table_prefix' => '',
+    'table_suffix' => '_audit',
+
+    'ignored_columns' => [
+        'created_at',
+        'updated_at',
+        'remember_token',
+    ],
+
+    'entities' => [
+        App\Models\User::class => [
+            'roles' => ['view' => ['admin']],
+        ],
+
+        App\Models\Post::class => [
+            'ignored_columns' => ['view_count'],
+        ],
+
+        App\Models\Comment::class => [],
+    ],
+
+    'user_provider'       => null,
+    'role_checker'        => null,
+    'extra_data_provider' => null,
+
+    'viewer' => [
+        'enabled'    => true,
+        'page_size'  => 100,
+        'middleware' => ['web', 'auth'],
+        'prefix'     => 'audit',
+    ],
+];
+```
+
+## 🔐 Using Environment Variables
+
+```php
+'enabled'            => env('AUDITOR_ENABLED', true),
+'timezone'           => env('AUDITOR_TIMEZONE', 'UTC'),
+'connection'         => env('DB_CONNECTION', 'mysql'),
+'storage_connection' => env('AUDITOR_STORAGE_CONNECTION', null),
+'table_prefix'       => env('AUDITOR_TABLE_PREFIX', ''),
+'table_suffix'       => env('AUDITOR_TABLE_SUFFIX', '_audit'),
+```
+
+Corresponding `.env` entries:
+
+```dotenv
+AUDITOR_ENABLED=true
+AUDITOR_TIMEZONE=Europe/Paris
+AUDITOR_STORAGE_CONNECTION=audit_db
+AUDITOR_VIEWER_ENABLED=true
+```
+
+---
+
+## 🚀 Next Steps
+
+- 🏷️ [Entity Attributes](attributes.md) - Configure models with PHP attributes
+- 🗄️ [Storage Configuration](storage.md) - Multi-database setup
+- 🔧 [Customization](../customization/index.md) - Custom providers
