@@ -10,23 +10,6 @@
       "email": "damien.harper@gmail.com"
     }
   ],
-  "repositories": [
-    {
-      "type": "path",
-      "url": "../auditor",
-      "options": { "symlink": true }
-    },
-    {
-      "type": "path",
-      "url": "../auditor-eloquent-provider",
-      "options": {
-        "symlink": true,
-        "versions": {
-          "damienharper/auditor-eloquent-provider": "1.0.x-dev"
-        }
-      }
-    }
-  ],
   "minimum-stability": "dev",
   "prefer-stable": true,
   "require": {
