@@ -34,7 +34,7 @@ jobs:
         with:
           repository: DamienHarper/auditor-eloquent-provider
           path: ../auditor-eloquent-provider
-          token: ${{ secrets.AUDITOR_PAT }}
+          token: ${{ secrets.AUDITOR_ELOQUENT_PAT }}
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
