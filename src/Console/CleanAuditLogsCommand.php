@@ -27,7 +27,7 @@ class CleanAuditLogsCommand extends Command
             return self::FAILURE;
         }
 
-        $cutoff = (new \DateTimeImmutable())->modify(\sprintf('-%d days', $keepDays));
+        $cutoff = new \DateTimeImmutable()->modify(\sprintf('-%d days', $keepDays));
         $cutoffString = $cutoff->format('Y-m-d H:i:s');
 
         $entities = $provider->getConfiguration()->getEntities();
@@ -38,6 +38,7 @@ class CleanAuditLogsCommand extends Command
 
                 return self::FAILURE;
             }
+
             $entities = [$entity => $entities[$entity]];
         }
 
@@ -63,13 +64,14 @@ class CleanAuditLogsCommand extends Command
 
             $deleted = $connection->table($auditTable)
                 ->where('created_at', '<', $cutoffString)
-                ->delete();
+                ->delete()
+            ;
 
             $totalDeleted += $deleted;
-            $this->line(\sprintf('  <info>✓</info> %s: <comment>%d</comment> entr%s deleted', $auditTable, $deleted, $deleted !== 1 ? 'ies' : 'y'));
+            $this->line(\sprintf('  <info>✓</info> %s: <comment>%d</comment> entr%s deleted', $auditTable, $deleted, 1 !== $deleted ? 'ies' : 'y'));
         }
 
-        $this->info(\sprintf('Done. %d audit entr%s deleted in total.', $totalDeleted, $totalDeleted !== 1 ? 'ies' : 'y'));
+        $this->info(\sprintf('Done. %d audit entr%s deleted in total.', $totalDeleted, 1 !== $totalDeleted ? 'ies' : 'y'));
 
         return self::SUCCESS;
     }

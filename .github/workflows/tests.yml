@@ -1,6 +1,9 @@
 name: Tests
 
 on:
+  schedule:
+    - cron: 0 0 * * *
+  workflow_dispatch:
   push:
     branches: [master, main]
   pull_request:
@@ -23,7 +26,7 @@ jobs:
             testbench: '^10.0'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2

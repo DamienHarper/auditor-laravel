@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\Console;
 
-use DH\AuditorLaravel\Tests\Fixtures\Post;
+use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * @internal
- *
- * @covers \DH\AuditorLaravel\Console\CleanAuditLogsCommand
  */
+#[CoversClass(CleanAuditLogsCommand::class)]
 final class CleanAuditLogsCommandTest extends TestCase
 {
     protected function tearDown(): void
@@ -27,20 +27,23 @@ final class CleanAuditLogsCommandTest extends TestCase
 
         $this->artisan('audit:clean')
             ->expectsOutput('No entities configured. Nothing to clean.')
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+        ;
     }
 
     public function testCommandFailsWhenKeepDaysIsZero(): void
     {
         $this->artisan('audit:clean', ['--keep-days' => 0])
-            ->assertExitCode(1);
+            ->assertExitCode(1)
+        ;
     }
 
     public function testCommandFailsForUnknownEntity(): void
     {
         $this->app['config']->set('auditor.entities', []);
 
-        $this->artisan('audit:clean', ['--entity' => 'App\\Models\\NonExistent'])
-            ->assertExitCode(1);
+        $this->artisan('audit:clean', ['--entity' => 'App\Models\NonExistent'])
+            ->assertExitCode(1)
+        ;
     }
 }

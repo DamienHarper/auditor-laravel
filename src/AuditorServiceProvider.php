@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Configuration;
 use DH\Auditor\Configuration as AuditorConfiguration;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -14,34 +15,35 @@ use DH\Auditor\Provider\Eloquent\Service\AuditingService;
 use DH\Auditor\Provider\Eloquent\Service\StorageService;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
-use DH\AuditorLaravel\Http\Controllers\AuditController;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class AuditorServiceProvider extends ServiceProvider
 {
+    #[\Override]
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/auditor.php', 'auditor');
 
         // 1. Symfony EventDispatcher (distinct from Laravel's illuminate/events)
-        $this->app->singleton(EventDispatcher::class, static fn () => new EventDispatcher());
+        $this->app->singleton(EventDispatcher::class, static fn (): EventDispatcher => new EventDispatcher());
 
         // 2. Default UserProvider
-        $this->app->singleton(UserProvider::class, static fn () => new UserProvider());
+        $this->app->singleton(UserProvider::class, static fn (): UserProvider => new UserProvider());
 
         // 3. Default RoleChecker (receives container, NOT EloquentProvider, to avoid circular dependency)
-        $this->app->singleton(RoleChecker::class, fn () => new RoleChecker($this->app));
+        $this->app->singleton(RoleChecker::class, fn (): RoleChecker => new RoleChecker($this->app));
 
         // 4. Auditor core Configuration
-        $this->app->singleton(AuditorConfiguration::class, function () {
+        $this->app->singleton(AuditorConfiguration::class, function (): Configuration {
             $config = $this->app->make('config')->get('auditor');
 
             $coreConfig = new AuditorConfiguration([
-                'enabled'  => (bool) $config['enabled'],
+                'enabled' => (bool) $config['enabled'],
                 'timezone' => (string) $config['timezone'],
             ]);
 
@@ -68,29 +70,27 @@ class AuditorServiceProvider extends ServiceProvider
         });
 
         // 5. Auditor core (uses Symfony EventDispatcher, NOT illuminate/events)
-        $this->app->singleton(Auditor::class, fn () => new Auditor(
+        $this->app->singleton(Auditor::class, fn (): Auditor => new Auditor(
             $this->app->make(AuditorConfiguration::class),
             $this->app->make(EventDispatcher::class)
         ));
 
         // 6. EloquentProvider Configuration
-        $this->app->singleton(EloquentProviderConfiguration::class, function () {
+        $this->app->singleton(EloquentProviderConfiguration::class, function (): EloquentProviderConfiguration {
             $config = $this->app->make('config')->get('auditor');
 
-            $providerConfig = new EloquentProviderConfiguration([
-                'table_prefix'    => (string) ($config['table_prefix'] ?? ''),
-                'table_suffix'    => (string) ($config['table_suffix'] ?? '_audit'),
+            return new EloquentProviderConfiguration([
+                'table_prefix' => (string) ($config['table_prefix'] ?? ''),
+                'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
-                'entities'        => (array) ($config['entities'] ?? []),
-                'viewer'          => $config['viewer'] ?? false,
-                'storage_mapper'  => $config['storage_mapper'] ?? null,
+                'entities' => (array) ($config['entities'] ?? []),
+                'viewer' => $config['viewer'] ?? false,
+                'storage_mapper' => $config['storage_mapper'] ?? null,
             ]);
-
-            return $providerConfig;
         });
 
         // 7. EloquentProvider
-        $this->app->singleton(EloquentProvider::class, function () {
+        $this->app->singleton(EloquentProvider::class, function (): EloquentProvider {
             $provider = new EloquentProvider(
                 $this->app->make(EloquentProviderConfiguration::class)
             );
@@ -121,12 +121,12 @@ class AuditorServiceProvider extends ServiceProvider
         });
 
         // 8. SchemaManager
-        $this->app->singleton(SchemaManager::class, fn () => new SchemaManager(
+        $this->app->singleton(SchemaManager::class, fn (): SchemaManager => new SchemaManager(
             $this->app->make(EloquentProvider::class)
         ));
 
         // 9. Reader
-        $this->app->singleton(Reader::class, fn () => new Reader(
+        $this->app->singleton(Reader::class, fn (): Reader => new Reader(
             $this->app->make(EloquentProvider::class)
         ));
 
@@ -171,5 +171,11 @@ class AuditorServiceProvider extends ServiceProvider
                 CleanAuditLogsCommand::class,
             ]);
         }
+
+        // Reset auditor state before each queue job so long-running workers
+        // don't carry over stale PDO statement caches or pending transaction buffers.
+        $this->app['events']->listen(JobProcessing::class, function (): void {
+            $this->app->make(EloquentProvider::class)->reset();
+        });
     }
 }

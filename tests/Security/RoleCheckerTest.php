@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Security;
 
 use DH\Auditor\Attribute\Security;
-use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\TestCase;
-use DH\AuditorLaravel\Security\RoleChecker;
 use Illuminate\Support\Facades\Gate;
+use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * @internal
- *
- * @covers \DH\AuditorLaravel\Security\RoleChecker
  */
+#[CoversClass(RoleChecker::class)]
 final class RoleCheckerTest extends TestCase
 {
     public function testGrantsAccessWhenNoRolesConfigured(): void
@@ -26,7 +25,7 @@ final class RoleCheckerTest extends TestCase
 
         $checker = $this->app->make(RoleChecker::class);
 
-        self::assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
     }
 
     public function testGrantsAccessWhenNoUserAuthenticated(): void
@@ -34,7 +33,7 @@ final class RoleCheckerTest extends TestCase
         $this->app['config']->set('auditor.entities', [
             Post::class => [
                 'enabled' => true,
-                'roles'   => ['view' => ['admin']],
+                'roles' => ['view' => ['admin']],
             ],
         ]);
 
@@ -42,7 +41,7 @@ final class RoleCheckerTest extends TestCase
         $checker = $this->app->make(RoleChecker::class);
 
         // No user → access granted (public context)
-        self::assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
     }
 
     public function testGrantsAccessWhenUserHasRequiredRole(): void
@@ -50,7 +49,7 @@ final class RoleCheckerTest extends TestCase
         $this->app['config']->set('auditor.entities', [
             Post::class => [
                 'enabled' => true,
-                'roles'   => ['view' => ['admin']],
+                'roles' => ['view' => ['admin']],
             ],
         ]);
 
@@ -59,7 +58,7 @@ final class RoleCheckerTest extends TestCase
         $checker = $this->app->make(RoleChecker::class);
 
         // Even if no user, role checker returns true when gate allows
-        self::assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
     }
 
     public function testGrantsAccessWhenNoScopeRolesConfigured(): void
@@ -67,13 +66,13 @@ final class RoleCheckerTest extends TestCase
         $this->app['config']->set('auditor.entities', [
             Post::class => [
                 'enabled' => true,
-                'roles'   => ['view' => []],  // empty roles for scope
+                'roles' => ['view' => []],  // empty roles for scope
             ],
         ]);
 
         $checker = $this->app->make(RoleChecker::class);
 
         // array_any on empty array returns false, but no user → true
-        self::assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
     }
 }

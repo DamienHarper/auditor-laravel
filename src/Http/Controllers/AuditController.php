@@ -26,8 +26,8 @@ class AuditController extends Controller
         $entitiesSummary = [];
         foreach (array_keys($entities) as $entity) {
             $entitiesSummary[] = [
-                'fqcn'        => $entity,
-                'short_name'  => class_basename($entity),
+                'fqcn' => $entity,
+                'short_name' => class_basename($entity),
                 'audit_table' => $entities[$entity]['computed_audit_table_name'] ?? '',
             ];
         }
@@ -47,7 +47,7 @@ class AuditController extends Controller
 
         try {
             $query = $this->reader->createQuery($entity, [
-                'page'      => $page,
+                'page' => $page,
                 'page_size' => $pageSize,
             ]);
             $pagination = $this->reader->paginate($query, $page, $pageSize);
@@ -58,8 +58,8 @@ class AuditController extends Controller
         }
 
         return view('auditor::show', [
-            'entity'     => $entity,
-            'shortName'  => class_basename($entity),
+            'entity' => $entity,
+            'shortName' => class_basename($entity),
             'pagination' => $pagination,
         ]);
     }

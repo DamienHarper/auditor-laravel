@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests;
 
 use DH\AuditorLaravel\AuditorServiceProvider;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;
@@ -22,9 +21,9 @@ abstract class TestCase extends OrchestraTestCase
         // Use SQLite in-memory for tests
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
-            'driver'   => 'sqlite',
+            'driver' => 'sqlite',
             'database' => ':memory:',
-            'prefix'   => '',
+            'prefix' => '',
         ]);
         $app['config']->set('auditor.connection', 'testing');
         $app['config']->set('auditor.storage_connection', 'testing');

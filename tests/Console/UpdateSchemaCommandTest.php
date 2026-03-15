@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\Console;
 
+use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * @internal
- *
- * @covers \DH\AuditorLaravel\Console\UpdateSchemaCommand
  */
+#[CoversClass(UpdateSchemaCommand::class)]
 final class UpdateSchemaCommandTest extends TestCase
 {
     protected function setUp(): void
@@ -38,9 +39,9 @@ final class UpdateSchemaCommandTest extends TestCase
         $this->refreshApplication();
         $this->app['config']->set('database.default', 'testing');
         $this->app['config']->set('database.connections.testing', [
-            'driver'   => 'sqlite',
+            'driver' => 'sqlite',
             'database' => ':memory:',
-            'prefix'   => '',
+            'prefix' => '',
         ]);
         $this->app['config']->set('auditor.connection', 'testing');
         $this->app['config']->set('auditor.storage_connection', 'testing');
@@ -49,7 +50,8 @@ final class UpdateSchemaCommandTest extends TestCase
         $this->createPostTable();
 
         $this->artisan('audit:schema:update')
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+        ;
     }
 
     public function testCommandWarnsWhenNoEntitiesConfigured(): void
@@ -58,6 +60,7 @@ final class UpdateSchemaCommandTest extends TestCase
 
         $this->artisan('audit:schema:update')
             ->expectsOutput('No entities configured. Nothing to do.')
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+        ;
     }
 }

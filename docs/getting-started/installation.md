@@ -142,6 +142,20 @@ The service provider registers these bindings automatically:
 
 ---
 
+## ♻️ Long-Running Queue Workers
+
+When running auditor inside **Laravel Queue workers**, the database connection may be recycled between jobs. Without proper handling, subsequent jobs silently fail because:
+
+- The `EloquentSubscriber` holds stale transaction state from the previous job.
+- The `EloquentProvider` reuses cached `PDOStatement` objects bound to a closed connection.
+
+`AuditorServiceProvider` automatically registers a `JobProcessing` listener that calls `EloquentProvider::reset()` before each job. **No additional configuration is required** — this is handled out of the box.
+
+> [!NOTE]
+> `reset()` clears the prepared statement cache and any pending transaction buffers accumulated by the previous job.
+
+---
+
 ## 🚀 Next Steps
 
 - ⚙️ [Configuration Reference](../configuration/index.md) - All configuration options

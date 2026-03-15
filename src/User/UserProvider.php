@@ -26,7 +26,7 @@ final class UserProvider implements UserProviderInterface
         }
 
         // Use email attribute if present (most common), otherwise fall back to auth identifier value
-        $username = property_exists($user, 'email') || isset($user->email)
+        $username = property_exists($user, 'email') || property_exists($user, 'email') && null !== $user->email
             ? (string) $user->email  // @phpstan-ignore-line
             : $identifier;
 

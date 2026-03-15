@@ -10,13 +10,13 @@ use DH\Auditor\Security\RoleCheckerInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Gate;
 
-final class RoleChecker implements RoleCheckerInterface
+final readonly class RoleChecker implements RoleCheckerInterface
 {
     /**
      * The container is used to lazily resolve EloquentProvider at call time,
      * avoiding a circular dependency during the registration phase.
      */
-    public function __construct(private readonly Container $container) {}
+    public function __construct(private Container $container) {}
 
     public function __invoke(string $entity, string $scope): bool
     {

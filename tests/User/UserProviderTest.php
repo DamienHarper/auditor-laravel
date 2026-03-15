@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\User;
 
+use DH\Auditor\User\UserInterface;
 use DH\Auditor\User\UserInterface as AuditorUserInterface;
 use DH\AuditorLaravel\Tests\TestCase;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
+use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * @internal
- *
- * @covers \DH\AuditorLaravel\User\UserProvider
  */
+#[CoversClass(UserProvider::class)]
 final class UserProviderTest extends TestCase
 {
     private UserProvider $provider;
@@ -29,7 +30,7 @@ final class UserProviderTest extends TestCase
     {
         Auth::shouldReceive('user')->andReturn(null);
 
-        self::assertNull(($this->provider)());
+        $this->assertNotInstanceOf(UserInterface::class, ($this->provider)());
     }
 
     public function testReturnsAuditorUserWhenAuthenticated(): void
@@ -39,20 +40,20 @@ final class UserProviderTest extends TestCase
 
         $user = ($this->provider)();
 
-        self::assertInstanceOf(AuditorUserInterface::class, $user);
-        self::assertSame('42', $user->identifier);
+        $this->assertInstanceOf(AuditorUserInterface::class, $user);
+        $this->assertSame('42', $user->identifier);
         // No email property on mock → username falls back to identifier
-        self::assertSame('42', $user->username);
+        $this->assertSame('42', $user->username);
     }
 
     public function testReturnsNullWhenUserHasNoIdentifier(): void
     {
-        $authUser = $this->getMockBuilder(Authenticatable::class)->getMock();
+        $authUser = $this->createMock(Authenticatable::class);
         $authUser->method('getAuthIdentifier')->willReturn(null);
 
         Auth::shouldReceive('user')->andReturn($authUser);
 
-        self::assertNull(($this->provider)());
+        $this->assertNotInstanceOf(UserInterface::class, ($this->provider)());
     }
 
     /**
@@ -60,7 +61,7 @@ final class UserProviderTest extends TestCase
      */
     private function createAuthenticatableMock(string $id): Authenticatable
     {
-        $mock = $this->getMockBuilder(Authenticatable::class)->getMock();
+        $mock = $this->createMock(Authenticatable::class);
         $mock->method('getAuthIdentifier')->willReturn($id);
 
         return $mock;

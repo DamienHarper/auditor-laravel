@@ -31,8 +31,8 @@
   "prefer-stable": true,
   "require": {
     "php": ">=8.4",
-    "damienharper/auditor": "^4.0",
-    "damienharper/auditor-eloquent-provider": "^1.0",
+    "damienharper/auditor": "^4.2",
+    "damienharper/auditor-eloquent-provider": "^1.1",
     "illuminate/auth": "^11.0 || ^12.0",
     "illuminate/console": "^11.0 || ^12.0",
     "illuminate/database": "^11.0 || ^12.0",
