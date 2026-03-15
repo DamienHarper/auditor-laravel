@@ -26,7 +26,15 @@ jobs:
             testbench: '^10.0'
 
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout auditor-laravel
+        uses: actions/checkout@v6
+
+      - name: Checkout auditor-eloquent-provider
+        uses: actions/checkout@v6
+        with:
+          repository: DamienHarper/auditor-eloquent-provider
+          path: ../auditor-eloquent-provider
+          token: ${{ secrets.AUDITOR_PAT }}
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
