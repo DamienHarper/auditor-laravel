@@ -10,8 +10,10 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -41,17 +43,36 @@ final class SecurityProviderTest extends TestCase
 
     public function testHttpRequestIsBlamedWithItsIpAndGuard(): void
     {
-        $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.42'])->post('/posts')->assertOk();
+        $this->actingAs($this->user())->withServerVariables(['REMOTE_ADDR' => '192.168.1.42'])->post('/posts')->assertOk();
 
         $entry = $this->lastEntry();
         $this->assertSame('192.168.1.42', $entry->ip);
         $this->assertSame('web', $entry->userFirewall);
     }
 
+    public function testGuestRequestIsBlamedWithItsIpWithoutGuard(): void
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.42'])->post('/posts')->assertOk();
+
+        $entry = $this->lastEntry();
+        $this->assertSame('192.168.1.42', $entry->ip);
+        $this->assertNull($entry->userFirewall);
+    }
+
+    public function testRequestWithoutRouteOfAnApplicationNotRunningInTheConsoleIsBlamed(): void
+    {
+        // A global middleware runs before routing: the request has no route yet
+        new \ReflectionProperty($this->app, 'isRunningInConsole')->setValue($this->app, false);
+        $this->app->instance('request', Request::create('/posts', 'POST', server: ['REMOTE_ADDR' => '192.168.1.42']));
+        $this->actingAs($this->user());
+
+        $this->assertSame(['192.168.1.42', 'web'], ($this->app->make(SecurityProvider::class))());
+    }
+
     #[DefineEnvironment('anonymizeIp')]
     public function testIpIsAnonymized(): void
     {
-        $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.42'])->post('/posts')->assertOk();
+        $this->actingAs($this->user())->withServerVariables(['REMOTE_ADDR' => '192.168.1.42'])->post('/posts')->assertOk();
 
         $entry = $this->lastEntry();
         $this->assertSame('192.168.1.0', $entry->ip);
@@ -112,6 +133,14 @@ final class SecurityProviderTest extends TestCase
     {
         $app['config']->set('auditor.anonymize_ip', true);
         $app['config']->set('auditor.security_provider', static fn (): array => ['2001:db8::1234:5678', 'api']);
+    }
+
+    private function user(): User
+    {
+        $user = new User(['email' => 'jane@example.com']);
+        $user->id = 42;
+
+        return $user;
     }
 
     private function lastEntry(): Entry

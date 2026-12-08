@@ -279,8 +279,11 @@ request, and nothing outside a request. See [Security Provider](../customization
 |--------|---------|-----------------------------------------------|
 | `bool` | `false` | Store the client IP anonymized                |
 
-`192.168.1.42` is stored as `192.168.1.0`, and the last 80 bits of an IPv6 are zeroed, whatever the security provider
-(`AUDITOR_ANONYMIZE_IP=true`).
+The client IP returned by the security provider, built-in or custom, is recorded through Symfony's
+`IpUtils::anonymize()` (`AUDITOR_ANONYMIZE_IP=true`): the last byte of an IPv4 address and the last 8 bytes of an IPv6
+address are set to zero (`192.168.1.42` is stored as `192.168.1.0`); an IPv4-mapped IPv6 address is treated as IPv4
+(`::ffff:192.168.1.42` is stored as `::ffff:192.168.1.0`). A client address that is not an IP (`unix:` behind a socket)
+is recorded as it is. The IP addresses recorded before are left as they are.
 
 ### role_checker
 

@@ -7,13 +7,14 @@ namespace DH\AuditorLaravel\Security;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Security\RoleCheckerInterface;
-use DH\Auditor\User\UserInterface;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Grants a scope ("view") of an entity when the entity sets no role for it, or when the current user passes one of
- * its Gate abilities. Without user, an entity that sets roles is refused, as in auditor-bundle.
+ * Grants a scope ("view") of an entity when the entity sets no role for it, or when the user authenticated by the
+ * default guard (the user of Gate::allows()) passes one of its Gate abilities. Without user, an entity that sets roles
+ * is refused, as in auditor-bundle: commands and queued jobs included.
  */
 final readonly class RoleChecker implements RoleCheckerInterface
 {
@@ -41,13 +42,16 @@ final readonly class RoleChecker implements RoleCheckerInterface
             return true;
         }
 
-        $userProvider = $provider->getAuditor()->getConfiguration()->getUserProvider();
-        $user = null !== $userProvider ? $userProvider() : null;
+        // The user of the Gate, not the blame user provider: a custom user_provider or a failing impersonator_resolver
+        // must not change who is checked
+        $user = Auth::user();
 
-        if (!$user instanceof UserInterface) {
+        if (null === $user) {
             return false;
         }
 
-        return array_any($roles[$scope], static fn (string $role): bool => Gate::allows($role));
+        $gate = Gate::forUser($user);
+
+        return array_any($roles[$scope], static fn (string $role): bool => $gate->allows($role));
     }
 }

@@ -31,16 +31,22 @@ The default `DH\AuditorLaravel\Security\SecurityProvider` reads the current HTTP
 
 - the IP comes from `Request::ip()`, so the [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies)
   of the application apply: behind a load balancer, configure them, or every entry gets the IP of the proxy;
-- the guard is the default guard at the time of the change: the `auth` middleware makes the guard it authenticated
-  with the default one (`auth:sanctum` → `sanctum`), otherwise it is the `defaults.guard` of `config/auth.php`;
-- outside an HTTP request (an Artisan command, a queued job, the scheduler), both are `null`. The request that
-  Laravel builds for the console has no route: that is how the provider tells it apart.
+- the guard is the default guard at the time of the change, recorded only when it authenticated a user: the `auth`
+  middleware makes the guard it authenticated with the default one (`auth:sanctum` → `sanctum`), otherwise it is the
+  `defaults.guard` of `config/auth.php`; a change made by a guest records no guard;
+- outside an HTTP request (an Artisan command, a queued job, the scheduler), both are `null`. A job that runs inside
+  the HTTP request (the `sync` queue connection, `dispatchAfterResponse()`) records the IP and the guard of that
+  request.
+
+An application that runs in the console serves no HTTP request. In tests, where it always runs in the console, the
+requests made by the HTTP test helpers have a route, and the request that Laravel builds for the console has none:
+that is how the provider tells them apart.
 
 ## 🙈 Anonymizing the IP
 
 With [`anonymize_ip`](../configuration/index.md#anonymize_ip) (`AUDITOR_ANONYMIZE_IP=true`), the IP returned by the
 security provider, the built-in one or a custom one, is stored through Symfony's `IpUtils::anonymize()`:
-`192.168.1.42` is stored as `192.168.1.0`, and the last 80 bits of an IPv6 are zeroed. A custom provider has nothing
+`192.168.1.42` is stored as `192.168.1.0`, and the last 8 bytes of an IPv6 are zeroed. A custom provider has nothing
 to do for it.
 
 ## 🔧 Creating a Custom Provider

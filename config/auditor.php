@@ -149,7 +149,7 @@ return [
     |--------------------------------------------------------------------------
     | Anonymize the client IP
     |
-    | Stores 192.168.1.0 for 192.168.1.42 (the last 80 bits of an IPv6 are
+    | Stores 192.168.1.0 for 192.168.1.42 (the last 8 bytes of an IPv6 are
     | zeroed), whatever the security provider.
     |--------------------------------------------------------------------------
     */

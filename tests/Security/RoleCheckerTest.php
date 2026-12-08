@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Security;
 
 use DH\Auditor\Attribute\Security;
+use DH\Auditor\User\User as AuditorUser;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
@@ -46,6 +47,23 @@ final class RoleCheckerTest extends TestCase
         $this->assertFalse($this->check());
     }
 
+    #[DefineEnvironment('withViewRolesAndAServiceUser')]
+    public function testTheBlameUserProviderIsNotTheUserChecked(): void
+    {
+        Gate::define('admin', static fn (?User $user = null): bool => true);
+
+        $this->assertFalse($this->check());
+    }
+
+    #[DefineEnvironment('withViewRolesAndNoBlameUser')]
+    public function testTheAuthenticatedUserIsCheckedWhateverTheBlameUserProvider(): void
+    {
+        $this->actAsUser();
+        Gate::define('admin', static fn (User $user): bool => 42 === $user->id);
+
+        $this->assertTrue($this->check());
+    }
+
     #[DefineEnvironment('withViewRoles')]
     public function testGrantsAccessWhenTheUserPassesOneAbility(): void
     {
@@ -76,6 +94,18 @@ final class RoleCheckerTest extends TestCase
     protected function withViewRoles(Application $app): void
     {
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => true, 'roles' => ['view' => ['admin', 'auditor']]]]);
+    }
+
+    protected function withViewRolesAndAServiceUser(Application $app): void
+    {
+        $this->withViewRoles($app);
+        $app['config']->set('auditor.user_provider', static fn (): AuditorUser => new AuditorUser('1', 'service'));
+    }
+
+    protected function withViewRolesAndNoBlameUser(Application $app): void
+    {
+        $this->withViewRoles($app);
+        $app['config']->set('auditor.user_provider', static fn (): null => null);
     }
 
     protected function withoutRoles(Application $app): void

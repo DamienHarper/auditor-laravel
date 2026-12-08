@@ -42,8 +42,8 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 | `AuditorServiceProvider` | `src/AuditorServiceProvider.php` | Laravel service provider — main wiring |
 | `Auditor` (facade) | `src/Facades/Auditor.php` | Facade for `Reader` access |
 | `UserProvider` | `src/User/UserProvider.php` | `Auth::user()` → `AuditorUserInterface` (id, email or id, class), impersonator from `impersonator_resolver` |
-| `RoleChecker` | `src/Security/RoleChecker.php` | `Gate::allows()` → `RoleCheckerInterface`; refuses without user when roles are set (as the bundle) |
-| `SecurityProvider` | `src/Security/SecurityProvider.php` | `[Request::ip(), default guard]` of an HTTP request (a request with a route), `[null, null]` otherwise |
+| `RoleChecker` | `src/Security/RoleChecker.php` | Gate abilities of `Auth::user()` (not the blame user provider) → `RoleCheckerInterface`; refuses without user when roles are set (as the bundle), console included |
+| `SecurityProvider` | `src/Security/SecurityProvider.php` | `[Request::ip(), default guard if it has a user]` of an HTTP request (app not running in the console, or a request with a route: tests), `[null, null]` otherwise |
 | `IpAnonymizingSecurityProvider` | `src/Security/IpAnonymizingSecurityProvider.php` | Wraps the security provider with `anonymize_ip` |
 | `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
 | `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command |

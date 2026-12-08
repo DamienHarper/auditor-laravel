@@ -35,16 +35,19 @@ public function __invoke(string $entity, string $scope): bool
         return true;  // No abilities configured = grant access
     }
 
-    $user = $this->provider->getAuditor()->getConfiguration()->getUserProvider()();
+    $user = Auth::user();
 
-    if (!$user instanceof UserInterface) {
+    if (null === $user) {
         return false;  // Abilities configured but no user = deny access
     }
 
     // Check if user has any of the required Gate abilities
-    return array_any($roles[$scope], fn ($ability) => Gate::allows($ability));
+    return array_any($roles[$scope], fn ($ability) => Gate::forUser($user)->allows($ability));
 }
 ```
+
+The user is the one of the default guard, the user of `Gate::allows()`: the [user provider](user-provider.md) of the
+blame does not take part in the check.
 
 ### Default Behaviour
 
@@ -55,6 +58,19 @@ public function __invoke(string $entity, string $scope): bool
 | Empty list of abilities for the scope | ❌ Denied     |
 | User passes any required Gate ability | ✅ Granted    |
 | User fails all required Gate abilities| ❌ Denied     |
+
+> [!IMPORTANT]
+> Artisan commands, queued jobs, the scheduler and Tinker have no authenticated user: reading the audits of a model
+> that sets abilities is refused there (`AccessDeniedException`), as in auditor-bundle. To read them from the console,
+> register a checker that grants it, and delegates to the built-in one otherwise:
+>
+> ```php
+> // config/auditor.php
+> 'role_checker' => fn (string $entity, string $scope): bool => app()->runningInConsole()
+>     || app(DH\AuditorLaravel\Security\RoleChecker::class)($entity, $scope),
+> ```
+>
+> `runningInConsole()` is also true in tests.
 
 ## ⚙️ Configuring Roles
 

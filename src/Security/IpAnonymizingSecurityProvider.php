@@ -9,7 +9,8 @@ use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Wraps the configured security provider (built-in or custom) and anonymizes the client IP it returns
- * (anonymize_ip option): the last byte of an IPv4, the last 80 bits of an IPv6, as auditor-bundle does.
+ * (anonymize_ip option) through IpUtils::anonymize(), as auditor-bundle does: the last byte of an IPv4, the last 8 bytes
+ * of an IPv6. A client address that is not an IP (e.g. "unix:" behind a socket) is kept as it is.
  */
 final readonly class IpAnonymizingSecurityProvider implements SecurityProviderInterface
 {
