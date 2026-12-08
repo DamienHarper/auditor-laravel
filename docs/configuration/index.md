@@ -27,6 +27,7 @@ return [
     'mask_secret'          => env('AUDITOR_MASK_SECRET'),
     'ignored_columns'      => [],
     'ignored_columns_resolver' => null,
+    'entity_label_resolver'    => null,
     'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
     'entities'             => [],
@@ -195,6 +196,24 @@ final class DocumentIgnoredColumns implements IgnoredColumnsResolverInterface
 The resolver can only ignore more columns: it never audits a column ignored by the configuration or left out of
 `audited_columns`.
 
+### entity_label_resolver
+
+| Type                     | Default | Description                                                  |
+|--------------------------|---------|--------------------------------------------------------------|
+| `callable\|string\|null` | `null`  | Builds the label of a model written in the diffs             |
+
+The `source` and `target` blocks of a diff hold a label of the model: its string representation when its class
+defines `__toString()`, otherwise `App\Models\Invoice#42`. This option builds it yourself: a callable, or an
+invokable class resolved from the container, implementing `DH\Auditor\Contract\EntityLabelResolverInterface`
+(`callable(Model): ?string`, null keeps the default label).
+
+```php
+'entity_label_resolver' => App\Audit\ModelLabel::class,
+```
+
+The label is written in clear when the entries are written: keep masked values out of it. See
+[Diff Label Resolvers](../customization/diff-label-resolvers.md#-labels-of-the-models).
+
 ### full_snapshot_on_remove
 
 | Type   | Default | Description                                                       |
@@ -254,6 +273,7 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 | `ignored_columns` | `array`  | `[]`    | Columns to ignore for this model                    |
 | `audited_columns` | `?array` | `null`  | Allowlist: only these columns are audited (`null`: all) |
 | `roles.view`      | `array`  | `[]`    | Gate abilities required to view audits              |
+| `diff_label_resolvers` | `array` | `[]` | Label resolvers, `field => resolver class` (see [Diff Label Resolvers](../customization/diff-label-resolvers.md)) |
 
 **Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -262,7 +282,13 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 - With `audited_columns`, an update that only changes other columns writes no audit entry; inserts and removals are
   still audited. `'audited_columns' => []` only records inserts and removals.
 - In `config('auditor.entities')`, `ignored_columns` and `audited_columns` must be arrays of column names, as the
-  global `ignored_columns`: anything else throws when the configuration is loaded.
+  global `ignored_columns`, and `diff_label_resolvers` must map field names to classes implementing
+  `DiffLabelResolverInterface`: anything else throws when the configuration is loaded.
+
+**JSON columns.** A column cast to JSON (`array`, `json`, `object`, `collection`, `AsArrayObject`, `AsCollection`) is
+recorded as a deep diff: only the keys that changed, nested like the value, and the field is listed under
+`deep_diffs` (`$entry->isDeepDiff('options')`). Encrypted casts and masked fields keep their raw value. Keys that only
+changed order are not a change.
 
 > [!TIP]
 > You can also configure entities via PHP attributes on the model class. See [Entity Attributes](attributes.md).

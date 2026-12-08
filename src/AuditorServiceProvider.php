@@ -7,6 +7,7 @@ namespace DH\AuditorLaravel;
 use DH\Auditor\Auditor;
 use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
+use DH\Auditor\Contract\DiffLabelResolverInterface;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -22,6 +23,7 @@ use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
+use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
@@ -141,6 +143,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => $this->ignoredColumns($config['ignored_columns'] ?? []),
                 'ignored_columns_resolver' => $this->resolveCallable($config['ignored_columns_resolver'] ?? null, 'ignored_columns_resolver'),
+                'entity_label_resolver' => $this->resolveCallable($config['entity_label_resolver'] ?? null, 'entity_label_resolver'),
                 'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
@@ -157,6 +160,7 @@ class AuditorServiceProvider extends ServiceProvider
                 $this->app->make(EloquentProviderConfiguration::class)
             );
             $provider->setAuditor($this->app->make(Auditor::class));
+            $provider->setDiffLabelResolverLocator(new DiffLabelResolverLocator());
 
             $config = $this->app->make('config')->get('auditor');
 
@@ -319,6 +323,7 @@ class AuditorServiceProvider extends ServiceProvider
         foreach ($entities as $entity => $options) {
             if (\is_array($options)) {
                 $this->validateColumns((string) $entity, $options);
+                $this->validateDiffLabelResolvers((string) $entity, $options['diff_label_resolvers'] ?? null);
             }
         }
 
@@ -352,6 +357,23 @@ class AuditorServiceProvider extends ServiceProvider
             if (null !== $columns && !$this->isColumnList($columns)) {
                 throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, $entity));
             }
+        }
+    }
+
+    /**
+     * The "diff_label_resolvers" option of a model: field => class implementing DiffLabelResolverInterface, or null.
+     * The provider would ignore another value, and a class that is not a resolver, silently.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function validateDiffLabelResolvers(string $entity, mixed $resolvers): void
+    {
+        if (null === $resolvers) {
+            return;
+        }
+
+        if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !is_a($resolver, DiffLabelResolverInterface::class, true))) {
+            throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to classes implementing %s.', $entity, DiffLabelResolverInterface::class));
         }
     }
 

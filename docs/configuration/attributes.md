@@ -15,6 +15,7 @@ PHP attributes provide an alternative to the `entities` array in `config/auditor
 | `#[Ignore]`    | Property | Excludes a property from auditing                |
 | `#[Security]`  | Class    | Defines Gate abilities required to view audits   |
 | `#[Mask]`      | Class or property | Records the change of a field without its values |
+| `#[DiffLabel]` | Class or property | Stores a readable label next to the values of a field |
 
 All attributes are in the `DH\Auditor\Attribute` namespace.
 
@@ -142,6 +143,26 @@ class User extends Model {}
 equal values give equal hashes, so the entries of one value can be found without storing it. A `KeyedHash` mask
 without a secret throws an `InvalidArgumentException` at the first change of an audited model, before anything is
 written.
+
+## 🏷️ #[DiffLabel]
+
+Stores a readable label next to the values of a field (`{"value": 2, "label": "Electronics"}`), given by a resolver
+implementing `DH\Auditor\Contract\DiffLabelResolverInterface`. Put it on the class and name the field (it is
+repeatable):
+
+```php
+use App\Audit\CategoryLabel;
+use DH\Auditor\Attribute\Auditable;
+use DH\Auditor\Attribute\DiffLabel;
+
+#[Auditable]
+#[DiffLabel(resolver: CategoryLabel::class, field: 'category_id')]
+class Product extends Model {}
+```
+
+The resolver is built by the Laravel container, without registration. A property-level `#[DiffLabel]` (without
+`field`) wins over a class-level one for the same field, and the attributes of a class win over the ones it inherits.
+See [Diff Label Resolvers](../customization/diff-label-resolvers.md).
 
 ## 📝 Complete Example
 
