@@ -18,8 +18,11 @@ use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
+use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\NoPendingMigrations;
@@ -172,16 +175,13 @@ class AuditorServiceProvider extends ServiceProvider
         // "php artisan optimize" caches the discovered models, "optimize:clear" removes them
         $this->optimizes(optimize: 'auditor:cache', clear: 'auditor:clear');
 
-        // The audit tables follow the configuration of the models, not the migrations: update them after each
-        // "migrate" (MigrationsEnded), also when no migration was pending (a model newly audited)
+        // The audit tables follow the configuration of the models, not the migrations: update them after "migrate"
         if (false !== filter_var($config['update_schema_on_migrate'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) {
-            $this->app['events']->listen([MigrationsEnded::class, NoPendingMigrations::class], function (MigrationsEnded|NoPendingMigrations $event): void {
-                if ('up' !== $event->method || ($event instanceof MigrationsEnded && true === ($event->options['pretend'] ?? false))) {
-                    return;
-                }
-
-                $this->app->make(SchemaManager::class)->updateAuditSchema();
-            });
+            $this->app->singleton(UpdateSchemaAfterMigrations::class);
+            $events = $this->app['events'];
+            $events->listen(CommandStarting::class, [UpdateSchemaAfterMigrations::class, 'onCommandStarting']);
+            $events->listen(CommandFinished::class, [UpdateSchemaAfterMigrations::class, 'onCommandFinished']);
+            $events->listen([MigrationsEnded::class, NoPendingMigrations::class], [UpdateSchemaAfterMigrations::class, 'onMigrations']);
         }
 
         // Reset auditor state before each queue job so long-running workers

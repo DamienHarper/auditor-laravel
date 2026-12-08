@@ -34,9 +34,17 @@ final class ModelDiscovery
 
         $models = [];
         foreach (new Finder()->files()->in($directories)->name('*.php') as $file) {
-            $class = $this->classFromFile($file->getRealPath());
-            if (null !== $class && $this->isAuditableModel($class)) {
-                $models[] = $class;
+            $code = file_get_contents($file->getRealPath());
+
+            // Only the files that name the attribute are parsed, and their classes autoloaded
+            if (false === $code || !str_contains($code, 'Auditable')) {
+                continue;
+            }
+
+            foreach ($this->classesOf($code) as $class) {
+                if ($this->isAuditableModel($class)) {
+                    $models[] = $class;
+                }
             }
         }
 
@@ -47,18 +55,15 @@ final class ModelDiscovery
     }
 
     /**
-     * The first class declared in a file, read from its tokens: the file is not loaded and its path needs not follow
-     * the namespace.
+     * The classes declared in a file, read from its tokens.
+     *
+     * @return list<string>
      */
-    private function classFromFile(string $path): ?string
+    private function classesOf(string $code): array
     {
-        $code = file_get_contents($path);
-        if (false === $code) {
-            return null;
-        }
-
         $tokens = \PhpToken::tokenize($code);
         $namespace = '';
+        $classes = [];
         $count = \count($tokens);
 
         for ($i = 0; $i < $count; ++$i) {
@@ -80,7 +85,9 @@ final class ModelDiscovery
             // The name follows the keyword: "Foo::class" and "new class" are followed by something else
             for (++$i; $i < $count; ++$i) {
                 if ($tokens[$i]->is(T_STRING)) {
-                    return mb_ltrim($namespace.'\\'.$tokens[$i]->text, '\\');
+                    $classes[] = mb_ltrim($namespace.'\\'.$tokens[$i]->text, '\\');
+
+                    break;
                 }
 
                 if (!$tokens[$i]->isIgnorable()) {
@@ -89,7 +96,7 @@ final class ModelDiscovery
             }
         }
 
-        return null;
+        return $classes;
     }
 
     /**
@@ -97,11 +104,17 @@ final class ModelDiscovery
      */
     private function isAuditableModel(string $class): bool
     {
-        if (!class_exists($class)) {
+        // The class is autoloaded (its path must follow the autoload mapping): a file that fails to load, such as a
+        // model whose parent class is a dev dependency, is skipped rather than breaking every request
+        try {
+            if (!class_exists($class)) {
+                return false;
+            }
+
+            $reflection = new \ReflectionClass($class);
+        } catch (\Throwable) {
             return false;
         }
-
-        $reflection = new \ReflectionClass($class);
 
         return !$reflection->isAbstract()
             && $reflection->isSubclassOf(Model::class)

@@ -205,9 +205,11 @@ array turns the discovery off.
 ],
 ```
 
-`php artisan optimize` caches the list (`auditor:cache`, written to `bootstrap/cache/auditor.php`) and
-`optimize:clear` removes it (`auditor:clear`). While the cache exists, the directories are not scanned: refresh it
-when you mark a new model.
+Only the files that contain `Auditable` are parsed, and their classes autoloaded: a model must follow the autoload
+mapping of Composer (PSR-4), and a file that fails to load is skipped. Without cache, the directories are scanned at
+every request: `php artisan optimize` caches the list (`auditor:cache`, written to `bootstrap/cache/auditor.php`) and
+`optimize:clear` removes it (`auditor:clear`). While the cache exists, the directories are not scanned: rebuild it
+whenever you add or remove `#[Auditable]` or change `discover`.
 
 ### update_schema_on_migrate
 
@@ -216,7 +218,8 @@ when you mark a new model.
 | `bool` | `true`  | Create or update the audit tables after `php artisan migrate` |
 
 The audit tables follow the configuration of the models, not the migrations: they are updated once the migrations
-have run, and also when none was pending (a model newly audited). Rollbacks leave them alone. Set it to `false`
+have run, and also when none was pending (a model newly audited). Rollbacks, `--pretend` and the migrations of
+another connection than the one of the audited models (`--database=…`, tenant databases) leave them alone. Set it to `false`
 (`AUDITOR_UPDATE_SCHEMA_ON_MIGRATE=false`) to run `php artisan audit:schema:update` yourself.
 
 ### user_provider

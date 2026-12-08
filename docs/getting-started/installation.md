@@ -89,8 +89,9 @@ The defaults audit the models of `app/Models` that declare `#[Auditable]`: you o
 ```
 
 > [!TIP]
-> In production, `php artisan optimize` caches the list of the discovered models (`auditor:cache`), and
-> `optimize:clear` removes it (`auditor:clear`). Run it again when you mark a new model.
+> Without cache, the `discover` directories are scanned at every request. In production, `php artisan optimize`
+> caches the list of the discovered models (`auditor:cache`), and `optimize:clear` removes it (`auditor:clear`).
+> Rebuild it whenever you add or remove `#[Auditable]` or change `discover`.
 
 ## 🗄️ Database Schema
 
@@ -104,10 +105,9 @@ To manage them yourself, turn this off (`AUDITOR_UPDATE_SCHEMA_ON_MIGRATE=false`
 php artisan audit:schema:update
 ```
 
-> [!NOTE]
-> With `--pretend`, nothing is created when migrations are pending; when none is, the audit tables are still
-> updated, as Laravel does not tell the listeners that `--pretend` was given.
-
+Nothing changes on a rollback, with `--pretend`, nor when the migrations run on another connection than the one of
+the audited models (`--database=tenant`, the migrations of a tenancy package): run `audit:schema:update` for those
+databases.
 ## 🎨 Publish Views (Optional)
 
 Publish Blade views to customise the built-in viewer:

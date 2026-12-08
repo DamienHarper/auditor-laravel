@@ -48,6 +48,7 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 | `InstallCommand` | `src/Console/InstallCommand.php` | `auditor:install`: publishes the config |
 | `CacheModelsCommand`, `ClearModelsCommand` | `src/Console/` | `auditor:cache`, `auditor:clear` (discovered models) |
 | `ModelDiscovery` | `src/Discovery/ModelDiscovery.php` | Finds the `#[Auditable]` models in directories |
+| `UpdateSchemaAfterMigrations` | `src/Schema/UpdateSchemaAfterMigrations.php` | Audit tables updated after `migrate` |
 | `AuditController` | `src/Http/Controllers/AuditController.php` | Viewer: lists entities & audit history |
 
 ### Config file
@@ -55,7 +56,7 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 `user_provider`, `role_checker` and `extra_data_provider` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
 
 ### Model discovery and audit tables
-The provider only audits the models in `entities`: `auditedEntities()` adds the models marked `#[Auditable]` found by `ModelDiscovery` (token parsing, no file loading) in the `discover` directories (`app/Models` by default), or read from `bootstrap/cache/auditor.php` (`auditor:cache` / `auditor:clear`, registered with `optimizes()`). The audit tables are updated after `migrate` (`MigrationsEnded` / `NoPendingMigrations`, method `up`, not with `--pretend`), unless `update_schema_on_migrate` is false. Tests set `auditor.discover` and `auditor.entities` in `getEnvironmentSetUp()`; a test that rebuilds `EloquentProviderConfiguration` must give it a provider (`new EloquentProvider($configuration)`) for the attributes to be read.
+The provider only audits the models in `entities`: `auditedEntities()` adds the models marked `#[Auditable]` found by `ModelDiscovery` (files containing `Auditable` only, classes read from tokens then autoloaded, a file that fails to load skipped) in the `discover` directories (`app/Models` by default), or read from `bootstrap/cache/auditor.php` (`auditor:cache` / `auditor:clear`, registered with `optimizes()`). `UpdateSchemaAfterMigrations` updates the audit tables after `migrate` (`MigrationsEnded` / `NoPendingMigrations`, method `up`), not with `--pretend` (read from `CommandStarting`, as `NoPendingMigrations` has no options) nor when the migrated connection is not an auditing one, unless `update_schema_on_migrate` is false. Command events are only dispatched in tests that use `WithConsoleEvents`; `TestCase::setUp()` deletes a leftover `bootstrap/cache/auditor.php` of the Testbench skeleton. Tests set `auditor.discover` and `auditor.entities` in `getEnvironmentSetUp()`; a test that rebuilds `EloquentProviderConfiguration` must give it a provider (`new EloquentProvider($configuration)`) for the attributes to be read.
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.

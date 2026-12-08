@@ -12,6 +12,7 @@ use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\AuditedArticle;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\DisabledArticle;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\Nested\AuditedComment;
+use DH\AuditorLaravel\Tests\Fixtures\Discovery\Order;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Support\ServiceProvider;
@@ -38,7 +39,7 @@ final class DiscoveredModelsTest extends TestCase
         $entities = $this->entities();
 
         $this->assertSame(
-            [Post::class, AuditedArticle::class, DisabledArticle::class, AuditedComment::class],
+            [Post::class, AuditedArticle::class, DisabledArticle::class, AuditedComment::class, Order::class],
             array_keys($entities),
         );
         // A listed model keeps its options, the attributes of every model are read
@@ -57,14 +58,14 @@ final class DiscoveredModelsTest extends TestCase
     public function testCachedModelsAreUsedInsteadOfTheDirectories(): void
     {
         $this->artisan('auditor:cache')
-            ->expectsOutputToContain('3 auditable models cached.')
+            ->expectsOutputToContain('4 auditable models cached.')
             ->assertExitCode(0)
         ;
         $this->assertFileExists(AuditorServiceProvider::discoveredModelsCachePath($this->app));
 
         $this->app->make('config')->set('auditor.discover', []);
         $this->assertSame(
-            [Post::class, AuditedArticle::class, DisabledArticle::class, AuditedComment::class],
+            [Post::class, AuditedArticle::class, DisabledArticle::class, AuditedComment::class, Order::class],
             array_keys($this->entities()),
         );
 
