@@ -22,7 +22,8 @@ class AuditController extends Controller
 
     public function index(): View
     {
-        $entities = $this->provider->getConfiguration()->getEntities();
+        // a model disabled by its configuration has no audit table with "skip_disabled_entities"
+        $entities = array_filter($this->provider->getConfiguration()->getEntities(), $this->provider->hasAuditTable(...), ARRAY_FILTER_USE_KEY);
 
         $entitiesSummary = [];
         foreach (array_keys($entities) as $entity) {

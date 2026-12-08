@@ -29,11 +29,13 @@ class CleanAuditLogsCommand extends Command
         $cutoff = new \DateTimeImmutable()->modify(\sprintf('-%d days', $keepDays));
         $cutoffString = $cutoff->format('Y-m-d H:i:s');
 
-        $entities = $provider->getConfiguration()->getEntities();
+        // a model disabled by its configuration has no audit table with "skip_disabled_entities"
+        $configured = $provider->getConfiguration()->getEntities();
+        $entities = array_filter($configured, $provider->hasAuditTable(...), ARRAY_FILTER_USE_KEY);
 
         if (null !== $entity) {
             if (!\array_key_exists($entity, $entities)) {
-                $this->error(\sprintf('Entity "%s" is not configured for auditing.', $entity));
+                $this->error(\sprintf($provider->isAuditable($entity) ? 'Entity "%s" has no audit table.' : 'Entity "%s" is not configured for auditing.', $entity));
 
                 return self::FAILURE;
             }
@@ -42,7 +44,7 @@ class CleanAuditLogsCommand extends Command
         }
 
         if ([] === $entities) {
-            $this->warn('No entities configured. Nothing to clean.');
+            $this->warn([] === $configured ? 'No entities configured. Nothing to clean.' : 'Every configured entity is disabled and has no audit table (skip_disabled_entities). Nothing to clean.');
 
             return self::SUCCESS;
         }

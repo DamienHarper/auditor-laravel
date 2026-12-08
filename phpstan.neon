@@ -14,7 +14,4 @@ parameters:
         - identifier: argument.type
         - identifier: return.type
         - identifier: offsetAccess.nonOffsetAccessible
-        - identifier: offsetAccess.invalidOffset
-        - identifier: array.invalidKey
-        - identifier: foreach.nonIterable
         - identifier: cast.string

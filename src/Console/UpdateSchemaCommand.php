@@ -18,10 +18,12 @@ class UpdateSchemaCommand extends Command
     {
         $manager = new SchemaManager($provider);
 
-        $entities = $provider->getConfiguration()->getEntities();
+        // a model disabled by its configuration has no audit table with "skip_disabled_entities"
+        $configured = $provider->getConfiguration()->getEntities();
+        $entities = array_filter($configured, $provider->hasAuditTable(...), ARRAY_FILTER_USE_KEY);
 
         if ([] === $entities) {
-            $this->warn('No entities configured. Nothing to do.');
+            $this->warn([] === $configured ? 'No entities configured. Nothing to do.' : 'Every configured entity is disabled and has no audit table (skip_disabled_entities). Nothing to do.');
 
             return self::SUCCESS;
         }

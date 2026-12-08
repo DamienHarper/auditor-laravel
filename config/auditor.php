@@ -69,6 +69,37 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Ignored columns resolver callable
+    |
+    | Decides per model instance which columns to ignore, on top of the
+    | configuration. A callable, or an invokable class resolved from the
+    | container (see DH\Auditor\Provider\Eloquent\Auditing\
+    | IgnoredColumnsResolverInterface).
+    | Signature: callable(Model): list<string>
+    |--------------------------------------------------------------------------
+    */
+    'ignored_columns_resolver' => null,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Record the last state of a deleted model
+    |
+    | A "remove" entry records the last value of every audited column.
+    |--------------------------------------------------------------------------
+    */
+    'full_snapshot_on_remove' => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | No audit table for the models disabled by their configuration
+    |
+    | e.g. #[Auditable(enabled: false)] or 'enabled' => false.
+    |--------------------------------------------------------------------------
+    */
+    'skip_disabled_entities' => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Entities to audit (programmatic configuration)
     |
     | Example:
@@ -76,6 +107,7 @@ return [
     |       App\Models\Post::class => [
     |           'enabled'         => true,
     |           'ignored_columns' => ['updated_at'],
+    |           'audited_columns' => ['title', 'status'], // allowlist (null: all)
     |           'roles'           => ['view' => ['admin', 'auditor']],
     |       ],
     |   ],
