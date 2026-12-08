@@ -140,6 +140,9 @@ class AuditorServiceProvider extends ServiceProvider
                 'table_prefix' => (string) ($config['table_prefix'] ?? ''),
                 'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
+                'ignored_columns_resolver' => $this->resolveCallable($config['ignored_columns_resolver'] ?? null, 'ignored_columns_resolver'),
+                'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+                'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
                 'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
                 'storage_mapper' => $config['storage_mapper'] ?? null,
@@ -313,6 +316,11 @@ class AuditorServiceProvider extends ServiceProvider
     private function auditedEntities(array $config): array
     {
         $entities = (array) ($config['entities'] ?? []);
+        foreach ($entities as $entity => $options) {
+            if (\is_array($options)) {
+                $this->validateColumns((string) $entity, $options);
+            }
+        }
 
         $cache = self::discoveredModelsCachePath($this->app);
         $discovered = is_file($cache)
@@ -326,6 +334,25 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         return $entities;
+    }
+
+    /**
+     * The "ignored_columns" and "audited_columns" options of a model: lists of column names, or null (no column
+     * ignored, respectively every column audited), as auditor-bundle checks them. The provider would ignore another
+     * value silently.
+     *
+     * @param array<mixed> $options
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function validateColumns(string $entity, array $options): void
+    {
+        foreach (['ignored_columns', 'audited_columns'] as $option) {
+            $columns = $options[$option] ?? null;
+            if (null !== $columns && (!\is_array($columns) || !array_is_list($columns) || array_any($columns, static fn (mixed $column): bool => !\is_string($column)))) {
+                throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be a list of column names.', $option, $entity));
+            }
+        }
     }
 
     /**

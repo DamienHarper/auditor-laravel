@@ -26,6 +26,9 @@ return [
     'table_suffix'         => env('AUDITOR_TABLE_SUFFIX', '_audit'),
     'mask_secret'          => env('AUDITOR_MASK_SECRET'),
     'ignored_columns'      => [],
+    'ignored_columns_resolver' => null,
+    'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
+    'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
     'entities'             => [],
     'discover'             => [app_path('Models')],
     'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
@@ -159,6 +162,59 @@ AUDITOR_MASK_SECRET=change-me
 ],
 ```
 
+### ignored_columns_resolver
+
+| Type                     | Default | Description                                                     |
+|--------------------------|---------|-----------------------------------------------------------------|
+| `callable\|string\|null` | `null`  | Returns the columns to ignore for a given model instance        |
+
+`ignored_columns` and the model options apply to every instance of a model. To decide per instance, implement
+`DH\Auditor\Provider\Eloquent\Auditing\IgnoredColumnsResolverInterface` (or pass any callable with its signature):
+
+```php
+namespace App\Audit;
+
+use App\Models\Document;
+use DH\Auditor\Provider\Eloquent\Auditing\IgnoredColumnsResolverInterface;
+use Illuminate\Database\Eloquent\Model;
+
+final class DocumentIgnoredColumns implements IgnoredColumnsResolverInterface
+{
+    public function __invoke(Model $model): array
+    {
+        // the content of a draft is not audited
+        return $model instanceof Document && $model->is_draft ? ['content'] : [];
+    }
+}
+```
+
+```php
+'ignored_columns_resolver' => App\Audit\DocumentIgnoredColumns::class,
+```
+
+The resolver can only ignore more columns: it never audits a column ignored by the configuration or left out of
+`audited_columns`.
+
+### full_snapshot_on_remove
+
+| Type   | Default | Description                                                       |
+|--------|---------|-------------------------------------------------------------------|
+| `bool` | `false` | Record the last value of every audited column of a deleted model  |
+
+By default, a `remove` entry only identifies the deleted model (`getDiffSource()`), with empty changes. With this
+option (`AUDITOR_FULL_SNAPSHOT_ON_REMOVE=true`), it also records every audited column as `old`, with `new` set to
+`null`: the last state of the deleted model is kept. Remove entries get larger.
+
+### skip_disabled_entities
+
+| Type   | Default | Description                                                     |
+|--------|---------|-----------------------------------------------------------------|
+| `bool` | `false` | No audit table for the models disabled by their configuration   |
+
+A model disabled by its configuration (`'enabled' => false`, `#[Auditable(enabled: false)]`) still gets an audit table,
+so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DISABLED_ENTITIES=true`), it gets none:
+`audit:schema:update` does not create it, `audit:clean` and the viewer leave the model out.
+
 ### entities
 
 | Type    | Default | Description                        |
@@ -178,16 +234,31 @@ AUDITOR_MASK_SECRET=change-me
             'view' => ['admin', 'auditor'],
         ],
     ],
+
+    // Only these columns are audited
+    App\Models\Order::class => [
+        'audited_columns' => ['status', 'total', 'customer_id'],
+    ],
 ],
 ```
 
 **Entity options:**
 
-| Option            | Type    | Default | Description                           |
-|-------------------|---------|---------|---------------------------------------|
-| `enabled`         | `bool`  | `true`  | Enable/disable auditing for the model |
-| `ignored_columns` | `array` | `[]`    | Columns to ignore for this model      |
-| `roles.view`      | `array` | `[]`    | Gate abilities required to view audits|
+| Option            | Type     | Default | Description                                         |
+|-------------------|----------|---------|-----------------------------------------------------|
+| `enabled`         | `bool`   | `true`  | Enable/disable auditing for the model               |
+| `ignored_columns` | `array`  | `[]`    | Columns to ignore for this model                    |
+| `audited_columns` | `?array` | `null`  | Allowlist: only these columns are audited (`null`: all) |
+| `roles.view`      | `array`  | `[]`    | Gate abilities required to view audits              |
+
+**Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
+`ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
+`ignored_columns_resolver` for that instance. Ignoring always wins over the allowlist.
+
+- With `audited_columns`, an update that only changes other columns writes no audit entry; inserts and removals are
+  still audited. `'audited_columns' => []` only records inserts and removals.
+- `ignored_columns` and `audited_columns` must be lists of column names: anything else throws when the configuration
+  is loaded.
 
 > [!TIP]
 > You can also configure entities via PHP attributes on the model class. See [Entity Attributes](attributes.md).
@@ -238,7 +309,7 @@ another connection than the one of the audited models (`--database=…`, tenant 
 
 When `null`, the built-in `UserProvider` is used (resolves `Auth::user()`).
 
-`user_provider`, `impersonator_resolver`, `security_provider`, `role_checker` and `extra_data_provider` take a callable, or the name of an invokable class, resolved
+`user_provider`, `impersonator_resolver`, `security_provider`, `role_checker`, `extra_data_provider` and `ignored_columns_resolver` take a callable, or the name of an invokable class, resolved
 from the service container (its constructor dependencies are injected). Any other value throws an
 `InvalidArgumentException` when auditor starts.
 
