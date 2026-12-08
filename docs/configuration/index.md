@@ -215,6 +215,10 @@ A model disabled by its configuration (`'enabled' => false`, `#[Auditable(enable
 so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DISABLED_ENTITIES=true`), it gets none:
 `audit:schema:update` does not create it, `audit:clean` and the viewer leave the model out.
 
+> [!WARNING]
+> An audit table created before the option was turned on is left as it is: it is no longer cleaned by `audit:clean`
+> nor shown in the viewer. Clean or drop it yourself, or keep the model enabled while its history matters.
+
 ### entities
 
 | Type    | Default | Description                        |
@@ -257,8 +261,8 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 
 - With `audited_columns`, an update that only changes other columns writes no audit entry; inserts and removals are
   still audited. `'audited_columns' => []` only records inserts and removals.
-- `ignored_columns` and `audited_columns` must be lists of column names: anything else throws when the configuration
-  is loaded.
+- In `config('auditor.entities')`, `ignored_columns` and `audited_columns` must be arrays of column names, as the
+  global `ignored_columns`: anything else throws when the configuration is loaded.
 
 > [!TIP]
 > You can also configure entities via PHP attributes on the model class. See [Entity Attributes](attributes.md).

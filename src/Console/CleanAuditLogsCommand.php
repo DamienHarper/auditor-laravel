@@ -30,7 +30,8 @@ class CleanAuditLogsCommand extends Command
         $cutoffString = $cutoff->format('Y-m-d H:i:s');
 
         // a model disabled by its configuration has no audit table with "skip_disabled_entities"
-        $entities = array_filter($provider->getConfiguration()->getEntities(), $provider->hasAuditTable(...), ARRAY_FILTER_USE_KEY);
+        $configured = $provider->getConfiguration()->getEntities();
+        $entities = array_filter($configured, $provider->hasAuditTable(...), ARRAY_FILTER_USE_KEY);
 
         if (null !== $entity) {
             if (!\array_key_exists($entity, $entities)) {
@@ -43,7 +44,7 @@ class CleanAuditLogsCommand extends Command
         }
 
         if ([] === $entities) {
-            $this->warn('No entities configured. Nothing to clean.');
+            $this->warn([] === $configured ? 'No entities configured. Nothing to clean.' : 'Every configured entity is disabled and has no audit table (skip_disabled_entities). Nothing to clean.');
 
             return self::SUCCESS;
         }

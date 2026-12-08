@@ -61,7 +61,7 @@ Services built at boot read the request, the auth and the events through the cur
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
-`full_snapshot_on_remove`, `skip_disabled_entities` (env strings normalized to bool) and `ignored_columns_resolver` are passed to the provider; the `ignored_columns` / `audited_columns` options of a model must be lists of names (checked at build, as the bundle). With `skip_disabled_entities`, code that walks `getEntities()` filters it with `EloquentProvider::hasAuditTable()` (commands, viewer).
+`full_snapshot_on_remove`, `skip_disabled_entities` (env strings normalized to bool) and `ignored_columns_resolver` are passed to the provider; the global `ignored_columns` and the `ignored_columns` / `audited_columns` options of a model in `entities` must be arrays of names (checked at build). With `skip_disabled_entities`, code that walks `getEntities()` filters it with `EloquentProvider::hasAuditTable()` (commands, viewer).
 `user_provider`, `impersonator_resolver`, `security_provider`, `role_checker`, `extra_data_provider` and `ignored_columns_resolver` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
 
 ### Model discovery and audit tables

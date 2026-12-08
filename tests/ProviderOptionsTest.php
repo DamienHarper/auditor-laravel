@@ -106,17 +106,54 @@ final class ProviderOptionsTest extends TestCase
     }
 
     #[TestWith(['ignored_columns', 'title'])]
-    #[TestWith(['audited_columns', ['title' => 'title']])]
     #[TestWith(['audited_columns', ['title', 42]])]
-    public function testColumnListsAreChecked(string $option, mixed $value): void
+    public function testColumnListsOfAModelAreChecked(string $option, mixed $value): void
     {
         $this->app->make('config')->set('auditor.entities', [Post::class => [$option => $value]]);
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "%s" option of model "%s" must be a list of column names.', $option, Post::class));
+        $this->expectExceptionMessage(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, Post::class));
 
         $this->app->make(Configuration::class);
+    }
+
+    public function testColumnListsMayHaveKeys(): void
+    {
+        $this->app->make('config')->set('auditor.ignored_columns', [3 => 'updated_at']);
+        $this->app->make('config')->set('auditor.entities', [Post::class => ['audited_columns' => array_diff(['body', 'title'], ['body'])]]);
+        $this->app->forgetInstance(Configuration::class);
+
+        $configuration = $this->app->make(Configuration::class);
+
+        $this->assertSame([3 => 'updated_at'], $configuration->getIgnoredColumns());
+        $this->assertSame([1 => 'title'], $configuration->getEntities()[Post::class]['audited_columns'] ?? null);
+    }
+
+    #[TestWith(['updated_at'])]
+    #[TestWith([['updated_at', 42]])]
+    public function testGlobalIgnoredColumnsAreChecked(mixed $value): void
+    {
+        $this->app->make('config')->set('auditor.ignored_columns', $value);
+        $this->app->forgetInstance(Configuration::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.ignored_columns" option must be an array of column names.');
+
+        $this->app->make(Configuration::class);
+    }
+
+    #[DefineEnvironment('skipEveryModel')]
+    public function testCommandsTellWhenEveryModelIsSkipped(): void
+    {
+        $this->artisan('audit:schema:update')
+            ->expectsOutput('Every configured entity is disabled and has no audit table (skip_disabled_entities). Nothing to do.')
+            ->assertExitCode(0)
+        ;
+        $this->artisan('audit:clean')
+            ->expectsOutput('Every configured entity is disabled and has no audit table (skip_disabled_entities). Nothing to clean.')
+            ->assertExitCode(0)
+        ;
     }
 
     #[\Override]
@@ -149,6 +186,12 @@ final class ProviderOptionsTest extends TestCase
         $app['config']->set('auditor.skip_disabled_entities', '1');
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => false], AuditedComment::class => []]);
         $app['config']->set('auditor.viewer', ['enabled' => true, 'middleware' => []]);
+    }
+
+    protected function skipEveryModel(Application $app): void
+    {
+        $app['config']->set('auditor.skip_disabled_entities', true);
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => false]]);
     }
 
     private function providerConfiguration(): Configuration
