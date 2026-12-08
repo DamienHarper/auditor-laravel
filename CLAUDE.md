@@ -87,7 +87,7 @@ Services built at boot read the request, the auth and the events through the cur
 | `ExtraDataProvider` | `src/ExtraData/ExtraDataProvider.php` | Opt-in `extra_data`: route name |
 | `DiffLabelResolverLocator` | `src/Label/DiffLabelResolverLocator.php` | PSR-11 locator of the `#[DiffLabel]` resolvers given to the provider: any instantiable `DiffLabelResolverInterface` class, or a bound interface / abstract class extending it, built by the current container at each use (the `has()` of the Laravel container only knows bound services) |
 | `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
-| `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command; deletes the `audit_root` rows of the deleted entries (as the Doctrine `RetentionPruner`) |
+| `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command; after deleting entries of an audit table, deletes its `audit_root` rows without entry (as the Doctrine `RetentionPruner`) |
 | `RebuildRootsCommand` | `src/Console/RebuildRootsCommand.php` | `audit:roots:rebuild`: the provider's `RootIndexRebuilder` (`Isolatable`) |
 | `InstallCommand` | `src/Console/InstallCommand.php` | `auditor:install`: publishes the config |
 | `CacheModelsCommand`, `ClearModelsCommand` | `src/Console/` | `auditor:cache`, `auditor:clear` (discovered models) |
@@ -97,7 +97,7 @@ Services built at boot read the request, the auth and the events through the cur
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
-`full_snapshot_on_remove`, `skip_disabled_entities` (env strings normalized to bool), `ignored_columns_resolver`, `entity_label_resolver` and `root_resolver` are passed to the provider; the global `ignored_columns` and the `ignored_columns` / `audited_columns` / `roots` options of a model in `entities` must be arrays of names, `diff_label_resolvers` must map fields to `DiffLabelResolverInterface` classes (checked at build). With `skip_disabled_entities`, code that walks `getEntities()` filters it with `EloquentProvider::hasAuditTable()` (commands, viewer).
+`full_snapshot_on_remove`, `skip_disabled_entities` (env strings normalized to bool), `ignored_columns_resolver`, `entity_label_resolver` and `root_resolver` are passed to the provider; the global `ignored_columns` and the `ignored_columns` / `audited_columns` options of a model in `entities` must be arrays of names, `roots` an array of valid `#[AuditRoot]` paths, `diff_label_resolvers` must map fields to `DiffLabelResolverInterface` classes (checked at build). With `skip_disabled_entities`, code that walks `getEntities()` filters it with `EloquentProvider::hasAuditTable()` (commands, viewer).
 `user_provider`, `impersonator_resolver`, `security_provider`, `role_checker`, `extra_data_provider`, `ignored_columns_resolver`, `entity_label_resolver` and `root_resolver` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`) once, when the configuration is loaded (under Octane, such a class reads request-bound services at call time, as the built-in providers do); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
 
 ### Model discovery and audit tables

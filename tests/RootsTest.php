@@ -79,6 +79,24 @@ final class RootsTest extends TestCase
         $this->assertSame([(string) $second->id, (string) $first->id], array_column($rows, 0));
     }
 
+    public function testAuditCleanLeavesTheIndexAloneWhenItDeletesNoEntry(): void
+    {
+        $post = Post::create(['title' => 'Post']);
+        RootedNote::create(['body' => 'Note', 'post_id' => $post->id]);
+        $row = (array) DB::connection('testing')->table('audit_root')->first();
+        unset($row['id']);
+        DB::connection('testing')->table('audit_root')->insert(['transaction_id' => 'written by hand'] + $row);
+
+        $this->artisan('audit:clean', ['--keep-days' => 1])->doesntExpectOutputToContain('audit root index')->assertExitCode(0);
+
+        $this->assertSame(2, DB::connection('testing')->table('audit_root')->count());
+    }
+
+    public function testAuditCleanAcceptsAnEntityWithALeadingBackslash(): void
+    {
+        $this->artisan('audit:clean', ['--entity' => '\\'.RootedNote::class])->expectsOutputToContain('notes_audit: 0 entries deleted')->assertExitCode(0);
+    }
+
     #[DefineEnvironment('rootNotesInTheConfiguration')]
     public function testTheModelOptionSetsRoots(): void
     {
@@ -104,6 +122,9 @@ final class RootsTest extends TestCase
     #[TestWith([['']])]
     #[TestWith([['post.']])]
     #[TestWith([['post. .author']])]
+    #[TestWith([[' post']])]
+    #[TestWith([['post-author']])]
+    #[TestWith([['1post']])]
     public function testTheModelOptionIsChecked(mixed $value): void
     {
         $this->app->make('config')->set('auditor.entities', [PlainNote::class => ['roots' => $value]]);

@@ -22,6 +22,7 @@ class CleanAuditLogsCommand extends Command
     {
         $keepDays = (int) $this->option('keep-days');
         $entity = $this->option('entity');
+        $entity = \is_string($entity) ? mb_ltrim($entity, '\\') : null;
 
         if ($keepDays < 1) {
             $this->error('--keep-days must be a positive integer.');
@@ -73,7 +74,7 @@ class CleanAuditLogsCommand extends Command
             $totalDeleted += $deleted;
             $this->line(\sprintf('  <info>✓</info> %s: <comment>%d</comment> entr%s deleted', $auditTable, $deleted, 1 !== $deleted ? 'ies' : 'y'));
 
-            $pruned = $this->pruneRootIndex($provider, $connection, $auditTable);
+            $pruned = 0 < $deleted ? $this->pruneRootIndex($provider, $connection, $auditTable) : 0;
             if (0 < $pruned) {
                 $this->line(\sprintf('    <comment>%d</comment> audit root index row%s deleted', $pruned, 1 !== $pruned ? 's' : ''));
             }
@@ -85,15 +86,16 @@ class CleanAuditLogsCommand extends Command
     }
 
     /**
-     * Deletes the rows of the audit root index whose entry is gone from the audit table, as the Doctrine provider's
-     * retention does: they would stay forever otherwise, audit:roots:rebuild never deletes a row.
+     * Deletes the rows of the audit root index of the audit table whose entry is gone (rows written by hand included),
+     * as the Doctrine provider's retention does: they would stay forever otherwise, audit:roots:rebuild never deletes
+     * a row.
      */
     private function pruneRootIndex(EloquentProvider $provider, Connection $connection, string $auditTable): int
     {
         $configuration = $provider->getConfiguration();
         \assert($configuration instanceof Configuration);
         $indexTable = $configuration->getRootIndexTableName();
-        // also when no model has roots any more: the rows of the past roots are pruned
+        // also when no model has roots any more; the rows of an audit table that is no longer audited are left
         if (!$connection->getSchemaBuilder()->hasTable($indexTable)) {
             return 0;
         }

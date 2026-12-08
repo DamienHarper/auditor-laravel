@@ -197,7 +197,9 @@ class Comment extends Model
 - The index table (`audit_root`, with the `table_prefix`) is created by `audit:schema:update`, and after `migrate`
   (see [`update_schema_on_migrate`](index.md#update_schema_on_migrate)).
 - After adding a root to a model whose entries already exist, `php artisan audit:roots:rebuild` indexes them (see
-  [Rebuilding the index](#rebuilding-the-index)). `audit:clean` deletes the index rows of the entries it deletes.
+  [Rebuilding the index](#rebuilding-the-index)). When `audit:clean` deletes entries of an audit table, it also deletes
+  the index rows of that table whose entry is gone (rows written by hand included). The rows of an audit table that is
+  no longer audited are left: delete them yourself.
 
 ### Rebuilding the index
 
@@ -209,8 +211,8 @@ php artisan audit:roots:rebuild --entity="App\Models\Comment" --dry-run  # count
 The diffs are replayed: a path is followed through the audit history of the models it goes through, as they were when
 each entry was written. Only `belongsTo` and `morphTo` relations can be replayed (their foreign key is a column of the
 model), through audited models whose foreign keys are neither ignored nor masked. Only missing rows are written and no
-row is ever deleted, so the command can be run again safely; rows of a `root_resolver` (which cannot be replayed) are
-kept. Legacy entries (schema v1) are not indexed. The command fails when an `--entity` is not audited, or when the diffs
+row is ever deleted, so the command can be run again safely; rows of a `root_resolver` (which cannot be replayed) or
+written by hand are kept. Legacy entries (schema v1) are not indexed. The command fails when an `--entity` is not audited, or when the diffs
 of an entry cannot be read; with `--isolated`, a run started while another one runs fails without doing anything.
 
 ## 📝 Complete Example

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel;
 
+use DH\Auditor\Attribute\AuditRoot;
 use DH\Auditor\Auditor;
 use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
@@ -363,7 +364,7 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         $roots = $options['roots'] ?? null;
-        if (null !== $roots && (!$this->isColumnList($roots) || array_any($roots, static fn (string $path): bool => \in_array('', array_map(trim(...), explode('.', $path)), true)))) {
+        if (null !== $roots && (!$this->isColumnList($roots) || !array_all($roots, self::isRootPath(...)))) {
             throw new \InvalidArgumentException(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', $entity));
         }
     }
@@ -383,6 +384,20 @@ class AuditorServiceProvider extends ServiceProvider
         if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !DiffLabelResolverLocator::isResolver($resolver))) {
             throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or interfaces and abstract classes extending it that are bound.', $entity, DiffLabelResolverInterface::class));
         }
+    }
+
+    /**
+     * Tells whether the path is valid for #[AuditRoot], which checks it when the change is recorded.
+     */
+    private static function isRootPath(string $path): bool
+    {
+        try {
+            new AuditRoot($path);
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
