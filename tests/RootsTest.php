@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\TestWith;
  *
  * @internal
  */
+#[DefineEnvironment('auditPostsAndRootedNotes')]
 #[CoversClass(AuditorServiceProvider::class)]
 final class RootsTest extends TestCase
 {
@@ -56,6 +57,27 @@ final class RootsTest extends TestCase
         $this->assertSame([[Post::class, (string) $post->id, 'post', 'notes_audit']], $this->index('notes_audit'));
     }
 
+    public function testAuditCleanDeletesTheIndexRowsOfTheDeletedEntries(): void
+    {
+        $post = Post::create(['title' => 'Post']);
+        [$first, $second] = DB::connection('testing')->transaction(static fn (): array => [
+            RootedNote::create(['body' => 'First', 'post_id' => $post->id]),
+            RootedNote::create(['body' => 'Second', 'post_id' => $post->id]),
+        ]);
+        $first->update(['body' => 'First, edited']);
+        // only the insert of the first note is old: the second note shares its transaction, the update its object
+        DB::connection('testing')->table('notes_audit')->where('object_id', (string) $first->id)->where('type', 'insert')->update(['created_at' => '2000-01-01 00:00:00']);
+
+        $this->artisan('audit:clean', ['--keep-days' => 1])->expectsOutputToContain('1 audit root index row deleted')->assertExitCode(0);
+        $this->artisan('audit:clean', ['--keep-days' => 1])->doesntExpectOutputToContain('audit root index')->assertExitCode(0);
+
+        $rows = DB::connection('testing')->table('audit_root')->where('audit_table', 'notes_audit')->orderBy('id')->get(['object_id', 'transaction_id']);
+        $entries = DB::connection('testing')->table('notes_audit')->orderBy('id')->get(['object_id', 'transaction_id']);
+        $this->assertCount(2, $rows);
+        $this->assertSame($entries->all(), $rows->all());
+        $this->assertSame([(string) $second->id, (string) $first->id], $rows->pluck('object_id')->map(strval(...))->all());
+    }
+
     #[DefineEnvironment('rootNotesInTheConfiguration')]
     public function testTheModelOptionSetsRoots(): void
     {
@@ -78,13 +100,16 @@ final class RootsTest extends TestCase
 
     #[TestWith(['post'])]
     #[TestWith([['post', 42]])]
+    #[TestWith([['']])]
+    #[TestWith([['post.']])]
+    #[TestWith([['post. .author']])]
     public function testTheModelOptionIsChecked(mixed $value): void
     {
         $this->app->make('config')->set('auditor.entities', [PlainNote::class => ['roots' => $value]]);
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "roots" option of model "%s" must be an array of relation paths.', PlainNote::class));
+        $this->expectExceptionMessage(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', PlainNote::class));
 
         $this->app->make(Configuration::class);
     }
@@ -100,14 +125,9 @@ final class RootsTest extends TestCase
         $this->app->make(Configuration::class);
     }
 
-    #[\Override]
-    protected function getEnvironmentSetUp($app): void
+    protected function auditPostsAndRootedNotes(Application $app): void
     {
-        parent::getEnvironmentSetUp($app);
-        // #[DefineEnvironment] runs first: keep the models it sets
-        if ([] === $app['config']->get('auditor.entities', [])) {
-            $app['config']->set('auditor.entities', [Post::class => [], RootedNote::class => []]);
-        }
+        $app['config']->set('auditor.entities', [Post::class => [], RootedNote::class => []]);
     }
 
     protected function rootNotesInTheConfiguration(Application $app): void

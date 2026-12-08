@@ -22,6 +22,11 @@ final class RebuildRootsCommand extends Command implements Isolatable
 
     protected $description = 'Rebuild the audit root index of existing audit entries.';
 
+    /**
+     * Exit code of a run refused by --isolated: a failure, as the Doctrine provider's command.
+     */
+    protected $isolatedExitCode = self::FAILURE;
+
     protected $help = <<<'HELP'
         The <info>%command.name%</info> command indexes existing audit entries under their audit roots
         (#[AuditRoot] and the "roots" model option), for instance after adding a root to a model whose
@@ -35,14 +40,14 @@ final class RebuildRootsCommand extends Command implements Isolatable
         missing rows are written and no row is ever deleted, so the command can be run again safely, and rows
         written by hand or by a "root_resolver" (which cannot be replayed) are kept. Legacy entries (schema v1)
         are not indexed. The command fails when an --entity is not audited, or when the diffs of an entry
-        cannot be read (the rows of the other entries are still written). Add --isolated to refuse a second run
-        at the same time.
+        cannot be read (the rows of the other entries are still written). With --isolated, a run started while
+        another one runs fails without doing anything.
         HELP;
 
     public function handle(EloquentProvider $provider): int
     {
         /** @var list<string> $entities */
-        $entities = array_values(array_filter((array) $this->option('entity'), \is_string(...)));
+        $entities = array_values(array_map(static fn (string $entity): string => mb_ltrim($entity, '\\'), array_filter((array) $this->option('entity'), \is_string(...))));
         $dryRun = true === $this->option('dry-run');
 
         try {

@@ -197,7 +197,7 @@ class Comment extends Model
 - The index table (`audit_root`, with the `table_prefix`) is created by `audit:schema:update`, and after `migrate`
   (see [`update_schema_on_migrate`](index.md#update_schema_on_migrate)).
 - After adding a root to a model whose entries already exist, `php artisan audit:roots:rebuild` indexes them (see
-  [Rebuilding the index](#rebuilding-the-index)).
+  [Rebuilding the index](#rebuilding-the-index)). `audit:clean` deletes the index rows of the entries it deletes.
 
 ### Rebuilding the index
 
@@ -211,7 +211,7 @@ each entry was written. Only `belongsTo` and `morphTo` relations can be replayed
 model), through audited models whose foreign keys are neither ignored nor masked. Only missing rows are written and no
 row is ever deleted, so the command can be run again safely; rows of a `root_resolver` (which cannot be replayed) are
 kept. Legacy entries (schema v1) are not indexed. The command fails when an `--entity` is not audited, or when the diffs
-of an entry cannot be read; add `--isolated` to refuse a second run at the same time.
+of an entry cannot be read; with `--isolated`, a run started while another one runs fails without doing anything.
 
 ## 📝 Complete Example
 

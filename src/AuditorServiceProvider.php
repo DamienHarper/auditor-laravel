@@ -355,11 +355,16 @@ class AuditorServiceProvider extends ServiceProvider
      */
     private function validateColumns(string $entity, array $options): void
     {
-        foreach (['ignored_columns' => 'column names', 'audited_columns' => 'column names', 'roots' => 'relation paths'] as $option => $names) {
-            $list = $options[$option] ?? null;
-            if (null !== $list && !$this->isColumnList($list)) {
-                throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of %s.', $option, $entity, $names));
+        foreach (['ignored_columns', 'audited_columns'] as $option) {
+            $columns = $options[$option] ?? null;
+            if (null !== $columns && !$this->isColumnList($columns)) {
+                throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, $entity));
             }
+        }
+
+        $roots = $options['roots'] ?? null;
+        if (null !== $roots && (!$this->isColumnList($roots) || array_any($roots, static fn (string $path): bool => \in_array('', array_map(trim(...), explode('.', $path)), true)))) {
+            throw new \InvalidArgumentException(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', $entity));
         }
     }
 

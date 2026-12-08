@@ -11,6 +11,7 @@ use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -18,6 +19,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 /**
  * @internal
  */
+#[DefineEnvironment('auditPostsAndRootedNotes')]
 #[CoversClass(RebuildRootsCommand::class)]
 final class RebuildRootsCommandTest extends TestCase
 {
@@ -95,6 +97,20 @@ final class RebuildRootsCommandTest extends TestCase
         $this->artisan('audit:roots:rebuild', ['--isolated' => true])->expectsOutput('Audit root index rebuilt.')->assertExitCode(0);
     }
 
+    public function testAnIsolatedRunFailsWhileAnotherRuns(): void
+    {
+        Cache::lock('framework'.\DIRECTORY_SEPARATOR.'command-audit:roots:rebuild', 60)->get();
+
+        $this->artisan('audit:roots:rebuild', ['--isolated' => true])->doesntExpectOutput('Audit root index rebuilt.')->assertExitCode(1);
+    }
+
+    public function testAnEntityMayStartWithABackslash(): void
+    {
+        $this->createNotes();
+
+        $this->artisan('audit:roots:rebuild', ['--entity' => ['\\'.RootedNote::class]])->expectsOutput('Audit root index rebuilt.')->assertExitCode(0);
+    }
+
     public function testItRefusesAModelThatIsNotAudited(): void
     {
         $this->artisan('audit:roots:rebuild', ['--entity' => ['App\Models\Missing']])
@@ -120,14 +136,9 @@ final class RebuildRootsCommandTest extends TestCase
         ;
     }
 
-    #[\Override]
-    protected function getEnvironmentSetUp($app): void
+    protected function auditPostsAndRootedNotes(Application $app): void
     {
-        parent::getEnvironmentSetUp($app);
-        // #[DefineEnvironment] runs first: keep the models it sets
-        if ([] === $app['config']->get('auditor.entities', [])) {
-            $app['config']->set('auditor.entities', [Post::class => [], RootedNote::class => []]);
-        }
+        $app['config']->set('auditor.entities', [Post::class => [], RootedNote::class => []]);
     }
 
     protected function auditPostsOnly(Application $app): void

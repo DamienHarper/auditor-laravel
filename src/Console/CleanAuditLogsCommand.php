@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Console;
 
+use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 
 class CleanAuditLogsCommand extends Command
 {
@@ -69,10 +72,40 @@ class CleanAuditLogsCommand extends Command
 
             $totalDeleted += $deleted;
             $this->line(\sprintf('  <info>✓</info> %s: <comment>%d</comment> entr%s deleted', $auditTable, $deleted, 1 !== $deleted ? 'ies' : 'y'));
+
+            $pruned = $this->pruneRootIndex($provider, $connection, $auditTable);
+            if (0 < $pruned) {
+                $this->line(\sprintf('    <comment>%d</comment> audit root index row%s deleted', $pruned, 1 !== $pruned ? 's' : ''));
+            }
         }
 
         $this->info(\sprintf('Done. %d audit entr%s deleted in total.', $totalDeleted, 1 !== $totalDeleted ? 'ies' : 'y'));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Deletes the rows of the audit root index whose entry is gone from the audit table, as the Doctrine provider's
+     * retention does: they would stay forever otherwise, audit:roots:rebuild never deletes a row.
+     */
+    private function pruneRootIndex(EloquentProvider $provider, Connection $connection, string $auditTable): int
+    {
+        $configuration = $provider->getConfiguration();
+        \assert($configuration instanceof Configuration);
+        $indexTable = $configuration->getRootIndexTableName();
+        // also when no model has roots any more: the rows of the past roots are pruned
+        if (!$connection->getSchemaBuilder()->hasTable($indexTable)) {
+            return 0;
+        }
+
+        return $connection->table($indexTable)
+            ->where('audit_table', $auditTable)
+            ->whereNotExists(static fn (Builder $entries): Builder => $entries
+                ->selectRaw('1')
+                ->from($auditTable)
+                ->whereColumn($auditTable.'.object_id', $indexTable.'.object_id')
+                ->whereColumn($auditTable.'.transaction_id', $indexTable.'.transaction_id'))
+            ->delete()
+        ;
     }
 }

@@ -87,7 +87,7 @@ Services built at boot read the request, the auth and the events through the cur
 | `ExtraDataProvider` | `src/ExtraData/ExtraDataProvider.php` | Opt-in `extra_data`: route name |
 | `DiffLabelResolverLocator` | `src/Label/DiffLabelResolverLocator.php` | PSR-11 locator of the `#[DiffLabel]` resolvers given to the provider: any instantiable `DiffLabelResolverInterface` class, or a bound interface / abstract class extending it, built by the current container at each use (the `has()` of the Laravel container only knows bound services) |
 | `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
-| `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command |
+| `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command; deletes the `audit_root` rows of the deleted entries (as the Doctrine `RetentionPruner`) |
 | `RebuildRootsCommand` | `src/Console/RebuildRootsCommand.php` | `audit:roots:rebuild`: the provider's `RootIndexRebuilder` (`Isolatable`) |
 | `InstallCommand` | `src/Console/InstallCommand.php` | `auditor:install`: publishes the config |
 | `CacheModelsCommand`, `ClearModelsCommand` | `src/Console/` | `auditor:cache`, `auditor:clear` (discovered models) |
@@ -103,7 +103,7 @@ Services built at boot read the request, the auth and the events through the cur
 ### Model discovery and audit tables
 The provider only audits the models in `entities`: `auditedEntities()` adds the models marked `#[Auditable]` found by `ModelDiscovery` (files containing `Auditable` only, classes read from tokens then autoloaded, a file that fails to load skipped) in the `discover` directories (`app/Models` by default), or read from `bootstrap/cache/auditor.php` (`auditor:cache` / `auditor:clear`, registered with `optimizes()`). `UpdateSchemaAfterMigrations` updates the audit tables after `migrate` (`MigrationsEnded` / `NoPendingMigrations`, method `up`), not with `--pretend` (read from `CommandStarting`, as `NoPendingMigrations` has no options) nor when the migrated connection is not an auditing one, unless `update_schema_on_migrate` is false. Command events are only dispatched in tests that use `WithConsoleEvents`; `TestCase::setUp()` deletes a leftover `bootstrap/cache/auditor.php` of the Testbench skeleton. Tests set `auditor.discover` and `auditor.entities` in `getEnvironmentSetUp()`; a test that rebuilds `EloquentProviderConfiguration` must give it a provider (`new EloquentProvider($configuration)`) for the attributes to be read.
 
-Testbench applies `#[DefineEnvironment]` before `getEnvironmentSetUp()`: a key set by both keeps the value of `getEnvironmentSetUp()`, so a test that varies an option sets it only through `#[DefineEnvironment]`.
+Testbench applies `#[DefineEnvironment]` before `getEnvironmentSetUp()`: a key set by both keeps the value of `getEnvironmentSetUp()`, so a test that varies an option sets it only through `#[DefineEnvironment]`. Defaults of a test class go in a class-level `#[DefineEnvironment]`, applied before the method-level ones (see `RootsTest`).
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.
