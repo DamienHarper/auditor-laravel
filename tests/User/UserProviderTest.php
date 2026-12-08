@@ -6,6 +6,7 @@ namespace DH\AuditorLaravel\Tests\User;
 
 use DH\Auditor\User\UserInterface;
 use DH\Auditor\User\UserInterface as AuditorUserInterface;
+use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -43,6 +44,32 @@ final class UserProviderTest extends TestCase
         $this->assertInstanceOf(AuditorUserInterface::class, $user);
         $this->assertSame('42', $user->identifier);
         // No email property on the stub → username falls back to identifier
+        $this->assertSame('42', $user->username);
+    }
+
+    public function testPrefersTheEmailOfAnEloquentUser(): void
+    {
+        $authUser = new User(['email' => 'jane@example.com']);
+        $authUser->id = 42;
+        Auth::shouldReceive('user')->andReturn($authUser);
+
+        $user = ($this->provider)();
+
+        $this->assertInstanceOf(AuditorUserInterface::class, $user);
+        $this->assertSame('42', $user->identifier);
+        $this->assertSame('jane@example.com', $user->username);
+        $this->assertSame(User::class, $user->fqdn);
+    }
+
+    public function testFallsBackToTheIdentifierWithoutEmail(): void
+    {
+        $authUser = new User();
+        $authUser->id = 42;
+        Auth::shouldReceive('user')->andReturn($authUser);
+
+        $user = ($this->provider)();
+
+        $this->assertInstanceOf(AuditorUserInterface::class, $user);
         $this->assertSame('42', $user->username);
     }
 

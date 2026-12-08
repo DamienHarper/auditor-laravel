@@ -9,7 +9,7 @@ use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
-use Illuminate\Auth\GenericUser;
+use DH\AuditorLaravel\Tests\Fixtures\User;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -69,13 +69,17 @@ final class AuditingTest extends TestCase
 
     public function testTheAuthenticatedUserIsBlamed(): void
     {
-        $this->actingAs(new GenericUser(['id' => 42, 'name' => 'Jane']));
+        $user = new User(['email' => 'jane@example.com']);
+        $user->id = 42;
+        $this->actingAs($user);
 
         Post::create(['title' => 'First']);
 
         $entry = $this->entries()[0];
 
         $this->assertSame('42', $entry->userId);
+        $this->assertSame('jane@example.com', $entry->username);
+        $this->assertSame(User::class, $entry->userFqdn);
     }
 
     public function testNothingIsAuditedWhenAuditingIsDisabled(): void

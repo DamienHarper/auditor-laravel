@@ -14,6 +14,7 @@ PHP attributes provide an alternative to the `entities` array in `config/auditor
 | `#[Auditable]` | Class    | Marks an Eloquent model as auditable             |
 | `#[Ignore]`    | Property | Excludes a property from auditing                |
 | `#[Security]`  | Class    | Defines Gate abilities required to view audits   |
+| `#[Mask]`      | Class or property | Records the change of a field without its values |
 
 All attributes are in the `DH\Auditor\Attribute` namespace.
 
@@ -115,6 +116,32 @@ class User extends Model
 
 > [!TIP]
 > The Gate ability names here correspond to the strings you pass to `Gate::define()` or policies in your Laravel application.
+
+## 🙈 #[Mask]
+
+Records that a field changed without storing its values. Eloquent models seldom declare a property per column: put
+the attribute on the class and name the field (it is repeatable).
+
+```php
+<?php
+
+namespace App\Models;
+
+use DH\Auditor\Attribute\Auditable;
+use DH\Auditor\Attribute\Mask;
+use DH\Auditor\Masking\MaskStrategy;
+use Illuminate\Database\Eloquent\Model;
+
+#[Auditable]
+#[Mask(field: 'password')]                                  // stored as "***"
+#[Mask(field: 'email', strategy: MaskStrategy::KeyedHash)]   // stored as an HMAC-SHA256
+class User extends Model {}
+```
+
+`MaskStrategy::KeyedHash` is keyed with the [`mask_secret`](index.md#mask_secret) option (`AUDITOR_MASK_SECRET`):
+equal values give equal hashes, so the entries of one value can be found without storing it. A `KeyedHash` mask
+without a secret throws an `InvalidArgumentException` at the first change of an audited model, before anything is
+written.
 
 ## 📝 Complete Example
 

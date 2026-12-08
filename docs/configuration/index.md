@@ -24,6 +24,7 @@ return [
     'storage_mapper'       => null,
     'table_prefix'         => env('AUDITOR_TABLE_PREFIX', ''),
     'table_suffix'         => env('AUDITOR_TABLE_SUFFIX', '_audit'),
+    'mask_secret'          => env('AUDITOR_MASK_SECRET'),
     'ignored_columns'      => [],
     'entities'             => [],
     'user_provider'        => null,
@@ -122,6 +123,22 @@ Required when you configure multiple storage connections and need custom routing
 
 Example: Model table `posts` → Audit table `audit_posts`
 
+### mask_secret
+
+| Type           | Default                      | Description                          |
+|----------------|------------------------------|--------------------------------------|
+| `string\|null` | `env('AUDITOR_MASK_SECRET')` | Secret of the keyed hashes of masks  |
+
+Keys the values of the fields masked with `#[Mask(strategy: MaskStrategy::KeyedHash)]`: required by that strategy,
+whose models otherwise throw at their first change. An empty value means no secret.
+
+```dotenv
+AUDITOR_MASK_SECRET=change-me
+```
+
+> [!TIP]
+> See [Entity Attributes](attributes.md#-mask) for `#[Mask]`.
+
 ### ignored_columns
 
 | Type    | Default | Description                                          |
@@ -173,13 +190,17 @@ Example: Model table `posts` → Audit table `audit_posts`
 
 | Type             | Default | Description                                     |
 |------------------|---------|-------------------------------------------------|
-| `callable\|null` | `null`  | Override the default `UserProvider`             |
+| `callable\|string\|null` | `null` | Override the default `UserProvider` |
 
 ```php
 'user_provider' => App\Audit\CustomUserProvider::class,
 ```
 
 When `null`, the built-in `UserProvider` is used (resolves `Auth::user()`).
+
+`user_provider`, `role_checker` and `extra_data_provider` take a callable, or the name of an invokable class, resolved
+from the service container (its constructor dependencies are injected). Any other value throws an
+`InvalidArgumentException` when auditor starts.
 
 > [!TIP]
 > See [User Provider Customization](../customization/user-provider.md) for creating custom providers.
@@ -188,7 +209,7 @@ When `null`, the built-in `UserProvider` is used (resolves `Auth::user()`).
 
 | Type             | Default | Description                                     |
 |------------------|---------|-------------------------------------------------|
-| `callable\|null` | `null`  | Override the default `RoleChecker`              |
+| `callable\|string\|null` | `null` | Override the default `RoleChecker` |
 
 ```php
 'role_checker' => App\Audit\CustomRoleChecker::class,
@@ -203,7 +224,7 @@ When `null`, the built-in `RoleChecker` is used (delegates to `Gate::allows()`).
 
 | Type             | Default | Description                                          |
 |------------------|---------|------------------------------------------------------|
-| `callable\|null` | `null`  | Injects custom context into every audit entry        |
+| `callable\|string\|null` | `null` | Injects custom context into every audit entry |
 
 ```php
 'extra_data_provider' => App\Audit\ExtraDataProvider::class,

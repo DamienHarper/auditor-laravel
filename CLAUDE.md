@@ -49,6 +49,10 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
+`user_provider`, `role_checker` and `extra_data_provider` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
+
+### #[Auditable] and the entities list
+The provider has no model discovery: a model is audited only when it is listed in `entities`; `#[Auditable]` alone is not enough (see `docs/configuration/attributes.md`). Tests list their fixtures in `getEnvironmentSetUp()`.
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.

@@ -19,21 +19,17 @@ final class UserProvider implements UserProviderInterface
             return null;
         }
 
-        $identifier = null;
-        if (method_exists($user, 'getAuthIdentifier')) {
-            $id = $user->getAuthIdentifier();
-            $identifier = null !== $id ? (string) $id : null;
-        }
+        $id = $user->getAuthIdentifier();
+        $identifier = \is_scalar($id) ? (string) $id : null;
 
-        // Use email attribute if present (most common), otherwise fall back to auth identifier value
-        $username = property_exists($user, 'email') || property_exists($user, 'email') && null !== $user->email
-            ? (string) $user->email  // @phpstan-ignore-line
-            : $identifier;
+        // The email of an Eloquent user is a magic attribute: read it through __get(), not property_exists()
+        $email = $user->email ?? null;
+        $username = \is_string($email) && '' !== $email ? $email : $identifier;
 
         if (null === $identifier && null === $username) {
             return null;
         }
 
-        return new User($identifier ?? '', $username);
+        return new User($identifier ?? '', $username, $user::class);
     }
 }

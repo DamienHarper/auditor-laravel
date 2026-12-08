@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel;
 
 use DH\Auditor\Auditor;
-use DH\Auditor\Configuration;
 use DH\Auditor\Configuration as AuditorConfiguration;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -39,7 +38,7 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app->singleton(RoleChecker::class, fn (): RoleChecker => new RoleChecker($this->app));
 
         // 4. Auditor core Configuration
-        $this->app->singleton(AuditorConfiguration::class, function (): Configuration {
+        $this->app->singleton(AuditorConfiguration::class, function (): AuditorConfiguration {
             $config = $this->app->make('config')->get('auditor');
 
             $coreConfig = new AuditorConfiguration([
@@ -48,22 +47,11 @@ class AuditorServiceProvider extends ServiceProvider
                 'timezone' => (string) $config['timezone'],
             ]);
 
-            $userProvider = $config['user_provider'] ?? null;
-            if (null !== $userProvider && \is_callable($userProvider)) {
-                $coreConfig->setUserProvider($userProvider);
-            } else {
-                $coreConfig->setUserProvider($this->app->make(UserProvider::class));
-            }
+            $coreConfig->setUserProvider($this->resolveCallable($config['user_provider'] ?? null, 'user_provider') ?? $this->app->make(UserProvider::class));
+            $coreConfig->setRoleChecker($this->resolveCallable($config['role_checker'] ?? null, 'role_checker') ?? $this->app->make(RoleChecker::class));
 
-            $roleChecker = $config['role_checker'] ?? null;
-            if (null !== $roleChecker && \is_callable($roleChecker)) {
-                $coreConfig->setRoleChecker($roleChecker);
-            } else {
-                $coreConfig->setRoleChecker($this->app->make(RoleChecker::class));
-            }
-
-            $extraDataProvider = $config['extra_data_provider'] ?? null;
-            if (null !== $extraDataProvider && \is_callable($extraDataProvider)) {
+            $extraDataProvider = $this->resolveCallable($config['extra_data_provider'] ?? null, 'extra_data_provider');
+            if (null !== $extraDataProvider) {
                 $coreConfig->setExtraDataProvider($extraDataProvider);
             }
 
@@ -86,9 +74,10 @@ class AuditorServiceProvider extends ServiceProvider
                 'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
                 'entities' => (array) ($config['entities'] ?? []),
-                // false rather than a disabled array: provider releases before 1.x enable the viewer on any array
                 'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
                 'storage_mapper' => $config['storage_mapper'] ?? null,
+                // An empty AUDITOR_MASK_SECRET means no secret, as a missing one
+                'mask_secret' => \is_string($config['mask_secret'] ?? null) && '' !== $config['mask_secret'] ? $config['mask_secret'] : null,
             ]);
         });
 
@@ -206,5 +195,27 @@ class AuditorServiceProvider extends ServiceProvider
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
         ];
+    }
+
+    /**
+     * A callable option: a callable, or the name of an invokable class resolved from the container.
+     *
+     * @throws \InvalidArgumentException when the value is neither
+     */
+    private function resolveCallable(mixed $value, string $option): ?callable
+    {
+        if (null === $value) {
+            return null;
+        }
+
+        if (\is_string($value) && class_exists($value)) {
+            $value = $this->app->make($value);
+        }
+
+        if (!\is_callable($value)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.%s" option must be a callable or the name of an invokable class, %s given.', $option, get_debug_type($value)));
+        }
+
+        return $value;
     }
 }
