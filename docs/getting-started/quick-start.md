@@ -90,14 +90,14 @@ php artisan audit:clean --keep-days=90                            # delete the e
 php artisan audit:clean --entity="App\Models\Post" --keep-days=30 # only the entries of one model
 ```
 
+<a id="known-caveats"></a>
+
 ## ⚠️ Known Caveats
 
 - **Bulk queries are not audited**: `Model::query()->update([...])` and `Model::query()->delete()` bypass the
   Eloquent model events.
 - **Soft deletes**: a soft delete is recorded as a `remove` entry with `"soft_delete": true` in its `extra_data`;
   a restore is recorded as an `update` of `deleted_at`.
-- **Doctrine dependency**: `damienharper/auditor` 4.x requires `doctrine/dbal` and `doctrine/orm`, so they are
-  installed in any application using this package.
 
 ## 🚀 Next Steps
 

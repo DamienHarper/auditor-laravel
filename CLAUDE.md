@@ -49,9 +49,6 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.
 
-### Doctrine transitive dependency
-`damienharper/auditor` requires `doctrine/dbal` and `doctrine/orm`. These will be present in any Laravel project using this package. This is a known caveat; document accordingly.
-
 ## Testing conventions
 
 Tests use [orchestra/testbench](https://github.com/orchestral/testbench) to boot a minimal Laravel application.

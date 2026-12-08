@@ -24,6 +24,7 @@ php artisan vendor:publish --tag=auditor-config
 
 ```php
 use DH\Auditor\Attribute\Auditable;
+use Illuminate\Database\Eloquent\Model;
 
 #[Auditable]
 class Post extends Model
@@ -42,9 +43,13 @@ for the viewer, querying the audit logs and the full configuration.
 
 
 ## Version Information
-| Version | Status                      | Requirements                                  |
-|:--------|:----------------------------|:----------------------------------------------|
+| Version | Status                      | Requirements                                 |
+|:--------|:----------------------------|:---------------------------------------------|
 | 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 11 or 12, auditor >= 4.2 |
+
+> [!WARNING]
+> `auditor-eloquent-provider` now requires `auditor` 5, which only Laravel 13 can install: until
+> `auditor-laravel` is ported to `auditor` 5 and Laravel 13, it cannot be installed with the current provider.
 
 Changelog is available in the [releases](https://github.com/DamienHarper/auditor-laravel/releases).
 
@@ -53,7 +58,7 @@ Changelog is available in the [releases](https://github.com/DamienHarper/auditor
 Once installed and configured, any change to an audited Eloquent model is logged automatically, and
 the [viewer](docs/viewer/index.md), when enabled, shows the history at `/audit`.
 Many-to-many changes are only audited through a custom pivot model, and bulk queries
-(`Model::query()->update([...])`) are not audited: see the [known caveats](docs/getting-started/quick-start.md).
+(`Model::query()->update([...])`) are not audited: see the [known caveats](docs/getting-started/quick-start.md#known-caveats).
 
 
 ## Contributing

@@ -11,7 +11,7 @@ This guide covers the installation of auditor-laravel in a Laravel application.
 | PHP                                   | >= 8.4     |
 | Laravel                               | 11 or 12   |
 | auditor                               | >= 4.2     |
-| auditor-eloquent-provider             | >= 1.0     |
+| auditor-eloquent-provider             | >= 1.1     |
 
 ## 📦 Install via Composer
 
