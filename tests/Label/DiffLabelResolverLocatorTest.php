@@ -14,6 +14,7 @@ use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 /**
@@ -37,14 +38,39 @@ final class DiffLabelResolverLocatorTest extends TestCase
         $this->assertFalse(new DiffLabelResolverLocator()->has($id));
     }
 
+    public function testItHasTheInterfacesAndAbstractClassesBoundByTheApplication(): void
+    {
+        $this->app->bind(AbstractLabel::class, TitleLabel::class);
+
+        $this->assertTrue(new DiffLabelResolverLocator()->has(AbstractLabel::class));
+        $this->assertInstanceOf(TitleLabel::class, new DiffLabelResolverLocator()->get(AbstractLabel::class));
+    }
+
+    public function testItIgnoresABoundClassThatIsNotAResolver(): void
+    {
+        $this->app->bind(IgnoreDraftBody::class, static fn (): IgnoreDraftBody => new IgnoreDraftBody());
+
+        $this->assertFalse(new DiffLabelResolverLocator()->has(IgnoreDraftBody::class));
+    }
+
     #[TestWith([IgnoreDraftBody::class])]
     #[TestWith([AbstractLabel::class])]
     public function testItRefusesAnythingElse(string $id): void
     {
         $this->expectException(NotFoundExceptionInterface::class);
-        $this->expectExceptionMessage(\sprintf('"%s" is not an instantiable DH\Auditor\Contract\DiffLabelResolverInterface.', $id));
+        $this->expectExceptionMessage(\sprintf('"%s" is neither an instantiable DH\Auditor\Contract\DiffLabelResolverInterface nor bound to one.', $id));
 
         new DiffLabelResolverLocator()->get($id);
+    }
+
+    public function testItRefusesABindingThatIsNotAResolver(): void
+    {
+        $this->app->bind(AbstractLabel::class, static fn (): \stdClass => new \stdClass());
+
+        $this->expectException(ContainerExceptionInterface::class);
+        $this->expectExceptionMessage(\sprintf('The container gives a stdClass for "%s", which is not a DH\Auditor\Contract\DiffLabelResolverInterface.', AbstractLabel::class));
+
+        new DiffLabelResolverLocator()->get(AbstractLabel::class);
     }
 
     public function testItAutowiresAResolver(): void
@@ -54,25 +80,28 @@ final class DiffLabelResolverLocatorTest extends TestCase
         $this->assertSame('> Hello', new DiffLabelResolverLocator()->get(TitleLabel::class)('Hello'));
     }
 
+    public function testItBuildsAResolverAtEachUseUnlessTheApplicationSharesIt(): void
+    {
+        $locator = new DiffLabelResolverLocator();
+        $this->assertNotSame($locator->get(TitleLabel::class), $locator->get(TitleLabel::class));
+
+        $this->app->scoped(TitleLabel::class);
+        $this->assertSame($locator->get(TitleLabel::class), $locator->get(TitleLabel::class));
+    }
+
     public function testItGivesTheResolverBoundInTheCurrentContainer(): void
     {
         $resolver = new TitleLabel(new Repository());
         $this->app->instance(TitleLabel::class, $resolver);
-
         $this->assertSame($resolver, new DiffLabelResolverLocator()->get(TitleLabel::class));
-    }
-
-    public function testItBuildsAResolverOncePerContainer(): void
-    {
-        $locator = new DiffLabelResolverLocator();
-        $first = $locator->get(TitleLabel::class);
-        $this->assertSame($first, $locator->get(TitleLabel::class));
 
         // the container of another request under Octane
         Container::setInstance(clone $this->app);
 
         try {
-            $this->assertNotSame($first, $locator->get(TitleLabel::class));
+            $other = new TitleLabel(new Repository());
+            Container::getInstance()->instance(TitleLabel::class, $other);
+            $this->assertSame($other, new DiffLabelResolverLocator()->get(TitleLabel::class));
         } finally {
             Container::setInstance($this->app);
         }

@@ -33,17 +33,25 @@ final class ContainerCallableTest extends TestCase
         $this->assertSame($instance, new ContainerCallable(IgnoreDraftBody::class)->resolve());
     }
 
-    public function testItBuildsTheClassOncePerContainer(): void
+    public function testItBuildsTheClassAtEachCallUnlessTheApplicationSharesIt(): void
     {
         $callable = new ContainerCallable(IgnoreDraftBody::class);
-        $first = $callable->resolve();
-        $this->assertSame($first, $callable->resolve());
+        $this->assertNotSame($callable->resolve(), $callable->resolve());
 
+        $this->app->scoped(IgnoreDraftBody::class);
+        $this->assertSame($callable->resolve(), $callable->resolve());
+    }
+
+    public function testItUsesTheCurrentContainer(): void
+    {
+        $callable = new ContainerCallable(IgnoreDraftBody::class);
         // the container of another request under Octane
         Container::setInstance(clone $this->app);
 
         try {
-            $this->assertNotSame($first, $callable->resolve());
+            $instance = new IgnoreDraftBody();
+            Container::getInstance()->instance(IgnoreDraftBody::class, $instance);
+            $this->assertSame($instance, $callable->resolve());
         } finally {
             Container::setInstance($this->app);
         }

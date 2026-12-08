@@ -116,6 +116,15 @@ final class LabelsTest extends TestCase
         $this->assertTheModelOptionIsRefused(new \ArrayObject(['title' => TitleLabel::class]));
     }
 
+    public function testTheModelOptionTakesAResolverBoundByTheApplication(): void
+    {
+        $this->app->bind(AbstractLabel::class, TitleLabel::class);
+        $this->app->make('config')->set('auditor.entities', [Post::class => ['diff_label_resolvers' => ['title' => AbstractLabel::class]]]);
+        $this->app->forgetInstance(Configuration::class);
+
+        $this->assertSame(['title' => AbstractLabel::class], $this->app->make(Configuration::class)->getEntities()[Post::class]['diff_label_resolvers'] ?? null);
+    }
+
     #[DefineEnvironment('labelPostsWithTheirTitle')]
     public function testTheEntityLabelResolverLabelsTheSource(): void
     {
@@ -165,7 +174,7 @@ final class LabelsTest extends TestCase
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to instantiable classes implementing %s.', Post::class, DiffLabelResolverInterface::class));
+        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or bound to one.', Post::class, DiffLabelResolverInterface::class));
 
         $this->app->make(Configuration::class);
     }
