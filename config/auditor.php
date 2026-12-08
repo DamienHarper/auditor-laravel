@@ -82,6 +82,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Entity label resolver callable
+    |
+    | Builds the label of a model written in the "source" and "target" blocks
+    | of the diffs (default: its string representation, or Class#key).
+    | A callable, or an invokable class resolved from the container (see
+    | DH\Auditor\Contract\EntityLabelResolverInterface).
+    | Signature: callable(Model): ?string
+    |--------------------------------------------------------------------------
+    */
+    'entity_label_resolver' => null,
+
+    /*
+    |--------------------------------------------------------------------------
     | Record the last state of a deleted model
     |
     | A "remove" entry records the last value of every audited column.
@@ -109,6 +122,8 @@ return [
     |           'ignored_columns' => ['updated_at'],
     |           'audited_columns' => ['title', 'status'], // allowlist (null: all)
     |           'roles'           => ['view' => ['admin', 'auditor']],
+    |           // readable labels next to the values, as #[DiffLabel]
+    |           'diff_label_resolvers' => ['category_id' => CategoryLabel::class],
     |       ],
     |   ],
     |

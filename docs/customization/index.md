@@ -87,3 +87,4 @@ The default `RoleChecker`:
 - 🛡️ [Role Checker](role-checker.md) - Custom access control
 - 📦 [Extra Data](extra-data.md) - Attach additional data to audit entries
 - 🧭 [Blame Context](blame-context.md) - Record how a change was made: a command, a queued job, an import…
+- 🏷️ [Diff Label Resolvers](diff-label-resolvers.md) - Readable labels next to the values, and labels of the models

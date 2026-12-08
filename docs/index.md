@@ -25,6 +25,7 @@ slug: /
 - ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
+- 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
 
 ## 🏗️ Architecture Overview
 
