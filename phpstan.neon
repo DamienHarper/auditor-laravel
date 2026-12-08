@@ -18,5 +18,4 @@ parameters:
         - identifier: array.invalidKey
         - identifier: foreach.nonIterable
         - identifier: cast.string
-        - identifier: cast.int
         - identifier: booleanAnd.leftAlwaysFalse

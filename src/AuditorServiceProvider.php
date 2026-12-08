@@ -43,7 +43,8 @@ class AuditorServiceProvider extends ServiceProvider
             $config = $this->app->make('config')->get('auditor');
 
             $coreConfig = new AuditorConfiguration([
-                'enabled' => (bool) $config['enabled'],
+                // "off", "no" or "0" from the environment disable auditing; an unreadable value leaves it on
+                'enabled' => filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
                 'timezone' => (string) $config['timezone'],
             ]);
 
@@ -78,13 +79,15 @@ class AuditorServiceProvider extends ServiceProvider
         // 6. EloquentProvider Configuration
         $this->app->singleton(EloquentProviderConfiguration::class, function (): EloquentProviderConfiguration {
             $config = $this->app->make('config')->get('auditor');
+            $viewer = self::viewerOptions($config['viewer'] ?? false);
 
             return new EloquentProviderConfiguration([
                 'table_prefix' => (string) ($config['table_prefix'] ?? ''),
                 'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
                 'entities' => (array) ($config['entities'] ?? []),
-                'viewer' => $config['viewer'] ?? false,
+                // false rather than a disabled array: provider releases before 1.x enable the viewer on any array
+                'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
                 'storage_mapper' => $config['storage_mapper'] ?? null,
             ]);
         });
@@ -160,7 +163,7 @@ class AuditorServiceProvider extends ServiceProvider
 
         // Load routes conditionally
         $config = $this->app->make('config')->get('auditor');
-        if (!empty($config['viewer']['enabled'])) {
+        if (self::viewerOptions($config['viewer'] ?? false)['enabled']) {
             $this->loadRoutesFrom(__DIR__.'/../routes/auditor.php');
         }
 
@@ -177,5 +180,31 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app['events']->listen(JobProcessing::class, function (): void {
             $this->app->make(EloquentProvider::class)->reset();
         });
+    }
+
+    /**
+     * The viewer options as the provider, the routes and the controller read them. Values read from the environment
+     * are strings ("1", "0", "on"...), and a published config may set `'viewer' => true` or leave keys out: cast them
+     * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
+     * reads it.
+     *
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string}
+     */
+    public static function viewerOptions(mixed $viewer): array
+    {
+        if (!\is_array($viewer)) {
+            $viewer = ['enabled' => $viewer];
+        }
+
+        $pageSize = filter_var($viewer['page_size'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $middleware = $viewer['middleware'] ?? ['web', 'auth'];
+        $prefix = $viewer['prefix'] ?? 'audit';
+
+        return [
+            'enabled' => true === filter_var($viewer['enabled'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+            'page_size' => \is_int($pageSize) ? $pageSize : Reader::PAGE_SIZE,
+            'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
+            'prefix' => \is_string($prefix) ? $prefix : 'audit',
+        ];
     }
 }
