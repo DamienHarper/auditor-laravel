@@ -68,44 +68,46 @@ And add the facade alias to `config/app.php`:
 Publish the configuration file to `config/auditor.php`:
 
 ```bash
-php artisan vendor:publish --tag=auditor-config
+php artisan auditor:install
 ```
 
-This minimal default configuration enables auditing. Edit `config/auditor.php` to declare which models to audit:
+(`php artisan vendor:publish --tag=auditor-config` does the same; `--force` overwrites a published file.)
+
+The defaults audit the models of `app/Models` that declare `#[Auditable]`: you only need to edit
+`config/auditor.php` to audit models elsewhere (`discover`) or to set the options of a model (`entities`):
 
 ```php
 // config/auditor.php
+'discover' => [
+    app_path('Models'),
+    base_path('modules'),
+],
+
 'entities' => [
-    App\Models\User::class => [],
-    App\Models\Post::class => [],
+    App\Models\Post::class => ['ignored_columns' => ['updated_at']],
 ],
 ```
 
 > [!TIP]
-> Alternatively, use PHP attributes directly on your Eloquent models — see [Entity Attributes](../configuration/attributes.md).
+> Without cache, the `discover` directories are scanned at every request. In production, `php artisan optimize`
+> caches the list of the discovered models (`auditor:cache`), and `optimize:clear` removes it (`auditor:clear`).
+> Rebuild it whenever you add or remove `#[Auditable]` or change `discover`.
 
 ## 🗄️ Database Schema
 
-Create audit tables by running the built-in Artisan command:
+The audit tables are created or updated after each `php artisan migrate`, even when no migration was pending: one
+table per audited model (e.g. `posts_audit` for the `Post` model). Deployments and the `RefreshDatabase` trait of your
+tests get them without any step of their own.
+
+To manage them yourself, turn this off (`AUDITOR_UPDATE_SCHEMA_ON_MIGRATE=false`) and run the command:
 
 ```bash
 php artisan audit:schema:update
 ```
 
-This creates one audit table per auditable entity (e.g. `posts_audit` for the `Post` model).
-
-### Using a Migration (Alternative)
-
-Publish and run the migration stub instead:
-
-```bash
-php artisan vendor:publish --tag=auditor-migrations
-php artisan migrate
-```
-
-> [!NOTE]
-> The migration stub calls `audit:schema:update` under the hood. Use this approach when you want schema changes tracked in your migration history.
-
+Nothing changes on a rollback, with `--pretend`, nor when the migrations run on another connection than the one of
+the audited models (`--database=tenant`, the migrations of a tenancy package): run `audit:schema:update` for those
+databases.
 ## 🎨 Publish Views (Optional)
 
 Publish Blade views to customise the built-in viewer:
@@ -127,9 +129,9 @@ Views are published to `resources/views/vendor/auditor/`.
    class Post extends Model {}
    ```
 
-2. **Run schema update** to create the `posts_audit` table:
+2. **Run the migrations** to create the `posts_audit` table:
    ```bash
-   php artisan audit:schema:update
+   php artisan migrate
    ```
 
 3. **Enable the viewer** in `config/auditor.php`:

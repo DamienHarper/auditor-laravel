@@ -17,7 +17,8 @@ class Post extends Model
 }
 ```
 
-Or list them in `config/auditor.php`:
+Models under `app/Models` are discovered (see the `discover` option). List a model in `config/auditor.php` to set
+its options, or when it lives elsewhere:
 
 ```php
 'entities' => [
@@ -33,10 +34,11 @@ See [Entity Attributes](../configuration/attributes.md) for `#[Ignore]` and `#[S
 ## 🗄️ Create the Audit Tables
 
 ```bash
-php artisan audit:schema:update
+php artisan migrate
 ```
 
-Run it again whenever you audit a new model.
+The audit tables are created or updated after the migrations, also when none was pending: run it again whenever you
+audit a new model.
 
 ## 🔍 Query the Audit Logs
 
@@ -85,7 +87,10 @@ class PostTagPivot extends Pivot
 ## 🧹 Artisan Commands
 
 ```bash
+php artisan auditor:install                                       # publish the configuration
 php artisan audit:schema:update                                   # create or update the audit tables
+php artisan auditor:cache                                         # cache the discovered models (run by optimize)
+php artisan auditor:clear                                         # remove that cache (run by optimize:clear)
 php artisan audit:clean --keep-days=90                            # delete the entries older than 90 days
 php artisan audit:clean --entity="App\Models\Post" --keep-days=30 # only the entries of one model
 ```

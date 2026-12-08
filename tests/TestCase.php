@@ -9,8 +9,20 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;
 
+use function Orchestra\Testbench\default_skeleton_path;
+
 abstract class TestCase extends OrchestraTestCase
 {
+    protected function setUp(): void
+    {
+        // A cache of discovered models left by an interrupted run would change the entities of every test
+        $cache = default_skeleton_path('bootstrap/cache/auditor.php');
+        if (\is_string($cache) && is_file($cache)) {
+            unlink($cache);
+        }
+        parent::setUp();
+    }
+
     protected function getPackageProviders($app): array
     {
         return [AuditorServiceProvider::class];

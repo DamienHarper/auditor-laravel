@@ -146,18 +146,12 @@ class StorageMapper
 
 ### Single Database
 
-Use the built-in Artisan command:
+The audit tables are created or updated after each `php artisan migrate` (see the `update_schema_on_migrate`
+option), or on demand:
 
 ```bash
 # Create / update audit tables
 php artisan audit:schema:update
-```
-
-Or use the published migration stub:
-
-```bash
-php artisan vendor:publish --tag=auditor-migrations
-php artisan migrate
 ```
 
 ### Multiple Databases

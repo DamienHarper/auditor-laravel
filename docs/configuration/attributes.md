@@ -196,8 +196,7 @@ You can use both attributes and the `entities` array in `config/auditor.php`:
 ],
 
 'entities' => [
-    App\Models\User::class => [],   // declares the entity is auditable
-    App\Models\Post::class => [],
+    App\Models\Post::class => [],   // needed only outside the discover directories
 ],
 ```
 
@@ -229,27 +228,17 @@ flowchart TD
 | `#[Ignore]`     | Combines with `ignored_columns` (config + attribute) |
 | `#[Security]`   | Overrides `entities.*.roles` from config             |
 
-## ⚠️ Model Not in Config
+## 🔎 Discovery
 
-> [!CAUTION]
-> If a model has `#[Auditable]` but is **not** listed in `config/auditor.php` `entities`, it **will not** be audited.
+Models that declare `#[Auditable]` in the directories of the [`discover`](index.md#discover) option (`app/Models` by
+default) are audited without being listed in `entities`. A model outside those directories must be listed:
 
 ```php
-// config/auditor.php — User is NOT listed
+// config/auditor.php
 'entities' => [
-    App\Models\Post::class => [],
+    Modules\Billing\Invoice::class => [],
 ],
 ```
-
-```php
-// This model will NOT be audited (not declared in config)
-#[Auditable]
-class User extends Model {}
-```
-
-Either:
-- ✅ Add to config: `App\Models\User::class => []`
-- ✅ Or rely on config-only declaration (no attribute required)
 
 ---
 

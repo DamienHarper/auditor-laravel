@@ -49,7 +49,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean"]
+            CMD["audit:schema:update<br>audit:clean<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -72,6 +72,9 @@ flowchart TB
 | `AuditController`     | (internal)                                                       | Web UI for audit logs                    |
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
+| `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |
+| `InstallCommand`      | (internal)                                                       | `auditor:install` Artisan command        |
+| `CacheModelsCommand`, `ClearModelsCommand` | (internal)                                  | `auditor:cache`, `auditor:clear` (run by `optimize`, `optimize:clear`) |
 
 ## 📋 Version Compatibility
 

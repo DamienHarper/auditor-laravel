@@ -282,7 +282,7 @@ $entries = $query->execute();
 
 ## 🗄️ Schema Update
 
-The `extra_data` column is added automatically when you run the schema update command:
+The `extra_data` column is added by the schema update, run after `php artisan migrate` or on demand:
 
 ```bash
 php artisan audit:schema:update
