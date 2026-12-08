@@ -22,6 +22,38 @@ composer cs-check          # dry-run style check
 composer phpstan           # static analysis (level max)
 ```
 
+### Agent commands (token-efficient, silent output)
+When running as an AI agent, use these variants instead — they suppress progress bars and
+verbose output while still surfacing errors:
+```bash
+composer agent-cs-fix      # php-cs-fixer --quiet
+composer agent-phpstan     # phpstan --no-progress
+composer agent-rector      # rector --no-progress-bar
+composer agent-test        # phpunit --no-progress
+composer agent-qa          # agent-rector + agent-cs-fix + agent-phpstan
+```
+
+### Docker matrix (Makefile)
+```bash
+make tests php=8.5                      # PHPUnit in Docker (PHP 8.4–8.6, Laravel 13); no db option
+make tests args='--filter=AuditingTest'
+make qa                                 # rector + cs-fix + phpstan in Docker
+make help                               # all targets and options
+```
+
+### Git worktrees (Makefile)
+Parallel work happens in worktrees under `.claude/worktrees/<name>/` (git-ignored), each with its
+own `vendor/` and `tools/`. The `wt-*` targets run the `composer agent-*` scripts with the host
+PHP; `wt=<name>` can be omitted when `make` runs from inside the worktree.
+```bash
+make wt-create branch=feature/my-feature   # new branch from the freshly fetched origin/HEAD, then install
+make wt-qa wt=feature-my-feature           # composer agent-qa
+make wt-test wt=feature-my-feature args='--filter=AuditingTest'
+make wt-clean wt=feature-my-feature confirm=yes   # refused while the worktree has uncommitted changes
+```
+Other targets: `wt-init`, `wt-list`, `wt-exec args=<cmd>`, `wt-phpstan`. The Docker targets also
+work from a worktree (`make -C .claude/worktrees/<name> tests`).
+
 ## Architecture
 
 ### Entry point

@@ -4,6 +4,7 @@
 /tools                  export-ignore
 /CLAUDE.md              export-ignore
 /CONTRIBUTING.md        export-ignore
+/Makefile               export-ignore
 /phpstan.neon           export-ignore
 /phpunit.xml            export-ignore
 /phpunit.xml.dist       export-ignore
