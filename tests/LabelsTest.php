@@ -11,11 +11,14 @@ use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
+use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\Tests\Fixtures\IgnoreDraftBody;
+use DH\AuditorLaravel\Tests\Fixtures\Labels\AbstractLabel;
 use DH\AuditorLaravel\Tests\Fixtures\Labels\LabelledPost;
 use DH\AuditorLaravel\Tests\Fixtures\Labels\PostLabel;
 use DH\AuditorLaravel\Tests\Fixtures\Labels\TitleLabel;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -60,9 +63,18 @@ final class LabelsTest extends TestCase
         $this->assertSame(['label' => 'Title: Hello', 'value' => 'Hello'], $this->entries(LabelledPost::class)[0]->getDiffs()['title']['new'] ?? null);
     }
 
+    public function testAnAutowiredResolverGetsItsDependencies(): void
+    {
+        $this->app->make('config')->set('auditor_test.title_prefix', 'Configured: ');
+
+        LabelledPost::create(['title' => 'Hello', 'body' => 'Body']);
+
+        $this->assertSame('Configured: Hello', $this->entries(LabelledPost::class)[0]->getDiffs()['title']['new']['label'] ?? null);
+    }
+
     public function testAResolverBoundByTheApplicationIsUsed(): void
     {
-        $this->app->make('config')->set('auditor_test.title_prefix', 'Bound: ');
+        $this->app->instance(TitleLabel::class, new TitleLabel(new Repository(['auditor_test' => ['title_prefix' => 'Bound: ']])));
 
         LabelledPost::create(['title' => 'Hello', 'body' => 'Body']);
 
@@ -91,6 +103,9 @@ final class LabelsTest extends TestCase
     #[TestWith([['title' => 42]])]
     #[TestWith([['title' => IgnoreDraftBody::class]])]
     #[TestWith([['title' => 'App\Audit\Missing']])]
+    #[TestWith([['title' => DiffLabelResolverInterface::class]])]
+    #[TestWith([['title' => AbstractLabel::class]])]
+    #[TestWith([['title' => new TitleLabel(new Repository())]])]
     public function testTheModelOptionIsChecked(mixed $value): void
     {
         $this->assertTheModelOptionIsRefused($value);
@@ -104,7 +119,9 @@ final class LabelsTest extends TestCase
     #[DefineEnvironment('labelPostsWithTheirTitle')]
     public function testTheEntityLabelResolverLabelsTheSource(): void
     {
-        $this->assertInstanceOf(PostLabel::class, $this->app->make(Configuration::class)->getEntityLabelResolver());
+        $resolver = $this->app->make(Configuration::class)->getEntityLabelResolver();
+        $this->assertInstanceOf(ContainerCallable::class, $resolver);
+        $this->assertInstanceOf(PostLabel::class, $resolver->resolve());
 
         Post::create(['title' => 'Hello', 'body' => 'Body']);
 
@@ -148,7 +165,7 @@ final class LabelsTest extends TestCase
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to classes implementing %s.', Post::class, DiffLabelResolverInterface::class));
+        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to instantiable classes implementing %s.', Post::class, DiffLabelResolverInterface::class));
 
         $this->app->make(Configuration::class);
     }

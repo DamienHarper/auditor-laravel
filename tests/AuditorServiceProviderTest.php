@@ -13,6 +13,7 @@ use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
+use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Foundation\Application;
@@ -220,7 +221,8 @@ final class AuditorServiceProviderTest extends TestCase
             default => $configuration->getExtraDataProvider(),
         };
 
-        $this->assertInstanceOf(InvokableFixture::class, $callable);
+        $this->assertInstanceOf(ContainerCallable::class, $callable);
+        $this->assertInstanceOf(InvokableFixture::class, $callable->resolve());
     }
 
     public function testCallableOptionTakesAClosure(): void
@@ -248,9 +250,11 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertInstanceOf(SecurityProvider::class, $this->app->make(AuditorConfiguration::class)->getSecurityProvider());
     }
 
-    public function testCallableOptionRefusesAnythingElse(): void
+    #[TestWith(['App\Audit\Missing'])]
+    #[TestWith([\stdClass::class])]
+    public function testCallableOptionRefusesAnythingElse(string $value): void
     {
-        $this->app->make('config')->set('auditor.user_provider', 'App\Audit\Missing');
+        $this->app->make('config')->set('auditor.user_provider', $value);
         $this->app->forgetInstance(AuditorConfiguration::class);
 
         $this->expectException(\InvalidArgumentException::class);

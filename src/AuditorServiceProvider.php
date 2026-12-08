@@ -28,6 +28,7 @@ use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
+use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -361,8 +362,9 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * The "diff_label_resolvers" option of a model: field => class implementing DiffLabelResolverInterface, or null.
-     * The provider would ignore another value, and a class that is not a resolver, silently.
+     * The "diff_label_resolvers" option of a model: field => instantiable class implementing
+     * DiffLabelResolverInterface, or null. The provider would ignore another value, and a class that is not a resolver,
+     * silently.
      *
      * @throws \InvalidArgumentException
      */
@@ -372,8 +374,8 @@ class AuditorServiceProvider extends ServiceProvider
             return;
         }
 
-        if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !is_a($resolver, DiffLabelResolverInterface::class, true))) {
-            throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to classes implementing %s.', $entity, DiffLabelResolverInterface::class));
+        if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !DiffLabelResolverLocator::isResolver($resolver))) {
+            throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to instantiable classes implementing %s.', $entity, DiffLabelResolverInterface::class));
         }
     }
 
@@ -402,7 +404,8 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * A callable option: a callable, or the name of an invokable class resolved from the container.
+     * A callable option: a callable, or the name of an invokable class, built by the current container at its first
+     * call there (each request has its own container under Octane).
      *
      * @throws \InvalidArgumentException when the value is neither
      */
@@ -412,8 +415,8 @@ class AuditorServiceProvider extends ServiceProvider
             return null;
         }
 
-        if (\is_string($value) && class_exists($value)) {
-            $value = $this->app->make($value);
+        if (\is_string($value) && class_exists($value) && method_exists($value, '__invoke')) {
+            return new ContainerCallable($value);
         }
 
         if (!\is_callable($value)) {

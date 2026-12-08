@@ -50,6 +50,13 @@ return [
 ];
 ```
 
+> [!NOTE]
+> The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `user_provider`, `impersonator_resolver`,
+> `security_provider`, `role_checker`, `extra_data_provider`) take a callable or the name of an invokable class. A class
+> is built by the container at its first call in a request, then reused (under Octane, in each request; in a queue
+> worker, once for the worker), so its dependencies are those of the current request. Prefer class names to closures:
+> a closure prevents `php artisan config:cache`.
+
 ## ⚙️ Global Options
 
 ### enabled

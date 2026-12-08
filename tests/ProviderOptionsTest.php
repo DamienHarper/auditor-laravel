@@ -8,6 +8,7 @@ use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\Nested\AuditedComment;
 use DH\AuditorLaravel\Tests\Fixtures\IgnoreDraftBody;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
@@ -65,7 +66,9 @@ final class ProviderOptionsTest extends TestCase
     #[DefineEnvironment('resolveIgnoredColumns')]
     public function testTheIgnoredColumnsResolverDecidesPerModel(): void
     {
-        $this->assertInstanceOf(IgnoreDraftBody::class, $this->providerConfiguration()->getIgnoredColumnsResolver());
+        $resolver = $this->providerConfiguration()->getIgnoredColumnsResolver();
+        $this->assertInstanceOf(ContainerCallable::class, $resolver);
+        $this->assertInstanceOf(IgnoreDraftBody::class, $resolver->resolve());
 
         Post::create(['title' => 'Draft', 'body' => 'Secret']);
         Post::create(['title' => 'Published', 'body' => 'Public']);

@@ -61,8 +61,9 @@ final class CategoryLabel implements DiffLabelResolverInterface
 ```
 
 The resolver is built by the Laravel container, so its constructor dependencies are injected. It needs no binding:
-any class implementing `DiffLabelResolverInterface` is found by its name. When you bind it yourself (a singleton, a
-configured instance), that binding is used.
+any class implementing `DiffLabelResolverInterface` is found by its name, and built at its first use in a request
+(under Octane, in each request; in a queue worker, once for the worker), then reused. When you bind it yourself (a
+singleton, a configured instance), that binding is used.
 
 ### Step 2: declare it on the model
 
@@ -94,9 +95,11 @@ Or in `config/auditor.php`, merged field by field with the attributes:
 ],
 ```
 
-In `config('auditor.entities')`, `diff_label_resolvers` must map field names to classes implementing
+In `config('auditor.entities')`, `diff_label_resolvers` must map field names to instantiable classes implementing
 `DiffLabelResolverInterface`: anything else throws when the configuration is loaded. A resolver named by an attribute
-that does not implement the interface is ignored: the values are stored without label.
+that is not one (an interface, an abstract class, a class that does not implement it) is ignored: the values are stored
+without label. A resolver that the container cannot build (a constructor parameter it cannot resolve) throws when the
+entries are written, which rolls the transaction back.
 
 ### Step 3: done
 
@@ -170,7 +173,8 @@ final class ModelLabel implements EntityLabelResolverInterface
 - The label is written in clear, at write time, with the same constraints as a diff label resolver: keep masked
   values out of it.
 - The target of a many-to-many entry is not loaded: its label stays `Class#key`.
-- A callable works as well as an invokable class: `static fn (Model $model): ?string => …`.
+- Prefer the name of an invokable class to a closure: a closure in `config/auditor.php` prevents
+  `php artisan config:cache`.
 
 ---
 
