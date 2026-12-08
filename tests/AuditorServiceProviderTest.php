@@ -13,7 +13,11 @@ use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Foundation\Application;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -107,6 +111,101 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertFalse($config['viewer']['enabled']);
     }
 
+    /**
+     * @param array{enabled: bool, page_size: int} $expected
+     */
+    #[DataProvider('provideViewerOptionsCases')]
+    public function testViewerOptions(mixed $viewer, array $expected): void
+    {
+        $options = AuditorServiceProvider::viewerOptions($viewer);
+
+        $this->assertSame($expected, ['enabled' => $options['enabled'], 'page_size' => $options['page_size']]);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, array{enabled: bool, page_size: int}}>
+     */
+    public static function provideViewerOptionsCases(): iterable
+    {
+        yield 'true' => [true, ['enabled' => true, 'page_size' => 50]];
+
+        yield 'false' => [false, ['enabled' => false, 'page_size' => 50]];
+
+        yield 'env "1"' => [['enabled' => '1', 'page_size' => 25], ['enabled' => true, 'page_size' => 25]];
+
+        yield 'env "true"' => [['enabled' => 'true'], ['enabled' => true, 'page_size' => 50]];
+
+        yield 'env "0"' => [['enabled' => '0'], ['enabled' => false, 'page_size' => 50]];
+
+        yield 'env null' => [['enabled' => null], ['enabled' => false, 'page_size' => 50]];
+
+        yield 'unreadable' => [['enabled' => 'maybe'], ['enabled' => false, 'page_size' => 50]];
+
+        yield 'no enabled key' => [['page_size' => 10], ['enabled' => false, 'page_size' => 10]];
+
+        yield 'page size string' => [['enabled' => true, 'page_size' => '20'], ['enabled' => true, 'page_size' => 20]];
+
+        yield 'page size 0' => [['enabled' => true, 'page_size' => 0], ['enabled' => true, 'page_size' => 50]];
+
+        yield 'negative page size' => [['enabled' => true, 'page_size' => -5], ['enabled' => true, 'page_size' => 50]];
+    }
+
+    public function testViewerOptionsDefaults(): void
+    {
+        $options = AuditorServiceProvider::viewerOptions(true);
+        $this->assertSame(['web', 'auth'], $options['middleware']);
+        $this->assertSame('audit', $options['prefix']);
+
+        $options = AuditorServiceProvider::viewerOptions(['enabled' => true, 'middleware' => ['web'], 'prefix' => 'history']);
+        $this->assertSame(['web'], $options['middleware']);
+        $this->assertSame('history', $options['prefix']);
+    }
+
+    #[TestWith(['1', true])]
+    #[TestWith(['0', false])]
+    #[TestWith([null, false])]
+    public function testEnvironmentValueOfTheViewer(?string $value, bool $enabled): void
+    {
+        $this->app->make('config')->set('auditor.viewer.enabled', $value);
+        $this->app->forgetInstance(EloquentProviderConfiguration::class);
+
+        $this->assertSame($enabled, $this->app->make(EloquentProviderConfiguration::class)->isViewerEnabled());
+    }
+
+    #[TestWith(['off', false])]
+    #[TestWith(['0', false])]
+    #[TestWith(['1', true])]
+    #[TestWith(['maybe', true])]
+    public function testEnvironmentValueOfAuditing(string $value, bool $enabled): void
+    {
+        $this->app->make('config')->set('auditor.enabled', $value);
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $this->assertSame($enabled, $this->app->make(AuditorConfiguration::class)->enabled);
+    }
+
+    #[DefineEnvironment('enableTheViewerWithAnEnvironmentValue')]
+    public function testEnvironmentValueLoadsTheViewerRoutes(): void
+    {
+        $this->assertTrue($this->app->make('router')->has('auditor.index'));
+    }
+
+    #[DefineEnvironment('disableTheViewerWithAnEnvironmentValue')]
+    public function testEnvironmentValueLeavesOutTheViewerRoutes(): void
+    {
+        $this->assertFalse($this->app->make('router')->has('auditor.index'));
+    }
+
+    #[DefineEnvironment('enableTheViewerWithABoolean')]
+    public function testBooleanViewerLoadsTheRoutesWithTheirDefaults(): void
+    {
+        $route = $this->app->make('router')->getRoutes()->getByName('auditor.index');
+
+        $this->assertNotNull($route);
+        $this->assertSame('audit', $route->getPrefix());
+        $this->assertSame(['web', 'auth'], $route->middleware());
+    }
+
     public function testSymfonyDispatcherIsDistinctFromLaravelDispatcher(): void
     {
         $symfonyDispatcher = $this->app->make(EventDispatcher::class);
@@ -137,5 +236,20 @@ final class AuditorServiceProviderTest extends TestCase
 
         // Provider is still functional after reset
         $this->assertInstanceOf(EloquentProvider::class, $provider);
+    }
+
+    protected function enableTheViewerWithAnEnvironmentValue(Application $app): void
+    {
+        $app->make('config')->set('auditor.viewer.enabled', '1');
+    }
+
+    protected function disableTheViewerWithAnEnvironmentValue(Application $app): void
+    {
+        $app->make('config')->set('auditor.viewer.enabled', '0');
+    }
+
+    protected function enableTheViewerWithABoolean(Application $app): void
+    {
+        $app->make('config')->set('auditor.viewer', true);
     }
 }

@@ -8,6 +8,7 @@ use DH\Auditor\Exception\AccessDeniedException;
 use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+use DH\AuditorLaravel\AuditorServiceProvider;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\View\View;
@@ -43,7 +44,7 @@ class AuditController extends Controller
         $entity = str_replace('-', '\\', $entity);
 
         $page = max(1, (int) $request->query('page', 1));
-        $pageSize = (int) config('auditor.viewer.page_size', 50);
+        $pageSize = AuditorServiceProvider::viewerOptions(config('auditor.viewer'))['page_size'];
 
         try {
             $query = $this->reader->createQuery($entity, [

@@ -51,6 +51,9 @@ return [
 'enabled' => true,
 ```
 
+Environment values are read as booleans: `AUDITOR_ENABLED=false` (or `0`, `off`, `no`) disables auditing; any other
+value leaves it on.
+
 When `false`, no changes are audited until re-enabled at runtime.
 
 ### timezone
@@ -227,11 +230,16 @@ All options under the `viewer` key:
 ],
 ```
 
+Environment values are read as booleans (`true`, `1`, `on`, `yes`; `false`, `0`, `off`, `no`, empty), so
+`AUDITOR_VIEWER_ENABLED=1` enables the viewer. Any other value disables it.
+
 ### viewer.page_size
 
 | Type  | Default | Description              |
 |-------|---------|--------------------------|
 | `int` | `50`    | Audit entries per page   |
+
+An integer string (`'25'`) is accepted; a value below 1 or not an integer falls back to 50.
 
 ### viewer.middleware
 
