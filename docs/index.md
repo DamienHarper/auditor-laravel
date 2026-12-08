@@ -77,7 +77,7 @@ flowchart TB
 
 | Version | Status                | Requirements                                              |
 |:--------|:----------------------|:----------------------------------------------------------|
-| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 11 or 12, auditor >= 4.2              |
+| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 13, auditor >= 5.0                    |
 
 ## 🚀 Quick Links
 

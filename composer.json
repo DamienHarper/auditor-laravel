@@ -2,7 +2,13 @@
   "name": "damienharper/auditor-laravel",
   "type": "library",
   "description": "Laravel integration for the auditor audit-log library.",
-  "keywords": ["eloquent", "laravel", "audit", "audit-log", "audit-trail"],
+  "keywords": [
+    "eloquent",
+    "laravel",
+    "audit",
+    "audit-log",
+    "audit-trail"
+  ],
   "license": "MIT",
   "authors": [
     {
@@ -12,33 +18,27 @@
   ],
   "repositories": [
     {
-      "type": "path",
-      "url": "../auditor-eloquent-provider",
-      "options": {
-        "symlink": true,
-        "versions": {
-          "damienharper/auditor-eloquent-provider": "1.1.x-dev"
-        }
-      }
+      "type": "vcs",
+      "url": "https://github.com/DamienHarper/auditor-eloquent-provider"
     }
   ],
   "minimum-stability": "dev",
   "prefer-stable": true,
   "require": {
     "php": ">=8.4",
-    "damienharper/auditor": "^4.2",
-    "damienharper/auditor-eloquent-provider": "^1.1",
-    "illuminate/auth": "^11.0 || ^12.0",
-    "illuminate/console": "^11.0 || ^12.0",
-    "illuminate/database": "^11.0 || ^12.0",
-    "illuminate/routing": "^11.0 || ^12.0",
-    "illuminate/support": "^11.0 || ^12.0",
-    "symfony/event-dispatcher": "^7.0 || ^8.0"
+    "damienharper/auditor": "^5.0",
+    "damienharper/auditor-eloquent-provider": "^1.0",
+    "illuminate/auth": "^13.0",
+    "illuminate/console": "^13.0",
+    "illuminate/database": "^13.0",
+    "illuminate/routing": "^13.0",
+    "illuminate/support": "^13.0",
+    "symfony/event-dispatcher": "^8.1"
   },
   "require-dev": {
     "ext-pdo": "*",
-    "orchestra/testbench": "^9.0 || ^10.0",
-    "phpunit/phpunit": "^11.0 || ^12.0"
+    "orchestra/testbench": "^11.0",
+    "phpunit/phpunit": "^12.5 || ^13.0"
   },
   "autoload": {
     "psr-4": {
@@ -71,7 +71,7 @@
   },
   "extra": {
     "branch-alias": {
-      "dev-master": "1.x-dev"
+      "dev-main": "1.x-dev"
     },
     "laravel": {
       "providers": [

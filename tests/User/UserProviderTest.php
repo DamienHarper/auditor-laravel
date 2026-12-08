@@ -35,20 +35,20 @@ final class UserProviderTest extends TestCase
 
     public function testReturnsAuditorUserWhenAuthenticated(): void
     {
-        $authUser = $this->createAuthenticatableMock('42');
+        $authUser = $this->createAuthenticatableStub('42');
         Auth::shouldReceive('user')->andReturn($authUser);
 
         $user = ($this->provider)();
 
         $this->assertInstanceOf(AuditorUserInterface::class, $user);
         $this->assertSame('42', $user->identifier);
-        // No email property on mock → username falls back to identifier
+        // No email property on the stub → username falls back to identifier
         $this->assertSame('42', $user->username);
     }
 
     public function testReturnsNullWhenUserHasNoIdentifier(): void
     {
-        $authUser = $this->createMock(Authenticatable::class);
+        $authUser = $this->createStub(Authenticatable::class);
         $authUser->method('getAuthIdentifier')->willReturn(null);
 
         Auth::shouldReceive('user')->andReturn($authUser);
@@ -57,13 +57,13 @@ final class UserProviderTest extends TestCase
     }
 
     /**
-     * Creates a mock Authenticatable with getAuthIdentifier().
+     * Creates a stub Authenticatable with getAuthIdentifier().
      */
-    private function createAuthenticatableMock(string $id): Authenticatable
+    private function createAuthenticatableStub(string $id): Authenticatable
     {
-        $mock = $this->createMock(Authenticatable::class);
-        $mock->method('getAuthIdentifier')->willReturn($id);
+        $stub = $this->createStub(Authenticatable::class);
+        $stub->method('getAuthIdentifier')->willReturn($id);
 
-        return $mock;
+        return $stub;
     }
 }

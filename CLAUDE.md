@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `auditor-laravel` is a Laravel integration package for [`damienharper/auditor`](https://github.com/DamienHarper/auditor). It wires the auditor core + `damienharper/auditor-eloquent-provider` into a Laravel application via a Service Provider, exactly as `auditor-bundle` does for Symfony.
 
+Active development targets **1.x** on `main` (PHP ≥ 8.4, Laravel 13, auditor 5, PHPUnit 12.5 or 13). auditor 5 requires Symfony ^8.1 components, which only Laravel 13 accepts.
+
+The Eloquent provider is not on Packagist yet: `composer.json` declares its GitHub repository (`vcs`), so `composer update` installs `dev-main`.
+
 ## Commands
 
 ```bash

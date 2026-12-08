@@ -92,6 +92,12 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertTrue($auditor->hasProvider(EloquentProvider::class));
     }
 
+    public function testEloquentProviderIsBuiltAtBoot(): void
+    {
+        // Built at boot, the provider listens to the model events before anything else asks for it
+        $this->assertTrue($this->app->resolved(EloquentProvider::class));
+    }
+
     public function testAuditorUsesSymfonyDispatcher(): void
     {
         $auditor = $this->app->make(Auditor::class);
