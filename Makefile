@@ -5,8 +5,11 @@ args ?=
 # Supported PHP versions (Laravel 13 only: auditor 5 needs Symfony ^8.1 components)
 valid_php = 8.4 8.5 8.6
 
+# Docker compose project of this checkout: each worktree gets its own vendor volumes
+compose_project = auditor-laravel-$(shell basename "$(CURDIR)" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_\n-' '-')
+
 # list of config files to provide to docker compose
-compose_files = -f tools/docker/compose.yaml
+compose_files = -p $(compose_project) -f tools/docker/compose.yaml
 
 # Help target
 .PHONY: help
@@ -14,7 +17,8 @@ help:
 	@echo "Usage: make <target> [php=<php_version>] [args=<args>]"
 	@echo ""
 	@echo "Targets:"
-	@echo "  tests        - Run the test suite using PHPUnit (SQLite in memory)."
+	@echo "  tests        - Run the test suite using PHPUnit (SQLite in memory, no coverage: run the Docker"
+	@echo "                 targets with XDEBUG_MODE=coverage and args='--coverage-text' for coverage)."
 	@echo "  cs-fix       - Run PHP-CS-Fixer to fix coding standards issues."
 	@echo "  phpstan      - Run PHPStan for static code analysis."
 	@echo "  rector       - Run Rector to apply automated refactorings."
@@ -61,7 +65,7 @@ tests: validate_php
 	$(eval $(call set_args,tests))
 	$(call common_setup)
 	PHP_VERSION=$(php) \
-	sh -c "docker compose $(compose_files) run --rm --remove-orphans php-cli vendor/bin/phpunit $(args)"
+	sh -c "docker compose $(compose_files) run --rm --remove-orphans php-cli vendor/bin/phpunit --no-coverage $(args)"
 
 # Run PHPStan target
 .PHONY: phpstan
@@ -109,6 +113,7 @@ qa: validate_php
 	sh -c "docker compose $(compose_files) run --rm --remove-orphans php-cli tools/phpstan/vendor/bin/phpstan analyse --memory-limit=1G --ansi"
 
 # Validate the PHP version
+.PHONY: validate_php
 validate_php:
 	@if ! echo " $(valid_php) " | grep -q " $(php) "; then \
 		echo "Error: unsupported PHP version: php=$(php). Supported: $(valid_php)"; \
@@ -148,6 +153,7 @@ _wt_detected = $(if $(wt),$(wt),$(shell pwd | sed -n 's|.*/\.claude/worktrees/\(
 _wt_dir = $(_wt_root)/.claude/worktrees/$(_wt_detected)
 
 # Every wt-* target but wt-create and wt-list needs an existing worktree.
+.PHONY: _check_wt
 _check_wt:
 	@if [ -z "$(_wt_detected)" ]; then \
 		echo "No worktree detected: pass wt=<name> or run make from .claude/worktrees/<name>/."; \

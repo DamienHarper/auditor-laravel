@@ -9,7 +9,7 @@ services:
         PHP_VERSION: ${PHP_VERSION}
     environment:
       PHP_CS_FIXER_IGNORE_ENV: 1
-      XDEBUG_MODE: ${XDEBUG_MODE:-coverage}
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
     volumes:
       - ../..:/app
       - vendor_php${PHP_VERSION}:/app/vendor

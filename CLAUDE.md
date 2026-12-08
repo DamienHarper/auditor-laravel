@@ -52,7 +52,9 @@ make wt-test wt=feature-my-feature args='--filter=AuditingTest'
 make wt-clean wt=feature-my-feature confirm=yes   # refused while the worktree has uncommitted changes
 ```
 Other targets: `wt-init`, `wt-list`, `wt-exec args=<cmd>`, `wt-phpstan`. The Docker targets also
-work from a worktree (`make -C .claude/worktrees/<name> tests`).
+work from a worktree (`make -C .claude/worktrees/<name> tests`): each checkout has its own Compose project, so its
+own vendor volumes. They delete `composer.lock` and reinstall as root in the container: run `composer install` again
+on the host afterwards. Xdebug is off unless `XDEBUG_MODE` is set.
 
 ## Architecture
 
