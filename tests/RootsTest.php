@@ -71,11 +71,12 @@ final class RootsTest extends TestCase
         $this->artisan('audit:clean', ['--keep-days' => 1])->expectsOutputToContain('1 audit root index row deleted')->assertExitCode(0);
         $this->artisan('audit:clean', ['--keep-days' => 1])->doesntExpectOutputToContain('audit root index')->assertExitCode(0);
 
-        $rows = DB::connection('testing')->table('audit_root')->where('audit_table', 'notes_audit')->orderBy('id')->get(['object_id', 'transaction_id']);
-        $entries = DB::connection('testing')->table('notes_audit')->orderBy('id')->get(['object_id', 'transaction_id']);
-        $this->assertCount(2, $rows);
-        $this->assertSame($entries->all(), $rows->all());
-        $this->assertSame([(string) $second->id, (string) $first->id], $rows->pluck('object_id')->map(strval(...))->all());
+        $pairs = static fn (string $table): array => DB::connection('testing')->table($table)->orderBy('id')->get()
+            ->map(static fn (object $row): array => [(string) $row->object_id, (string) $row->transaction_id])->all()
+        ;
+        $rows = $pairs('audit_root');
+        $this->assertSame($pairs('notes_audit'), $rows);
+        $this->assertSame([(string) $second->id, (string) $first->id], array_column($rows, 0));
     }
 
     #[DefineEnvironment('rootNotesInTheConfiguration')]
