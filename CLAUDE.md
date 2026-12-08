@@ -41,8 +41,10 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 |---|---|---|
 | `AuditorServiceProvider` | `src/AuditorServiceProvider.php` | Laravel service provider — main wiring |
 | `Auditor` (facade) | `src/Facades/Auditor.php` | Facade for `Reader` access |
-| `UserProvider` | `src/User/UserProvider.php` | `Auth::user()` → `AuditorUserInterface` |
-| `RoleChecker` | `src/Security/RoleChecker.php` | `Gate::allows()` → `RoleCheckerInterface` |
+| `UserProvider` | `src/User/UserProvider.php` | `Auth::user()` → `AuditorUserInterface` (id, email or id, class), impersonator from `impersonator_resolver` |
+| `RoleChecker` | `src/Security/RoleChecker.php` | `Gate::allows()` → `RoleCheckerInterface`; refuses without user when roles are set (as the bundle) |
+| `SecurityProvider` | `src/Security/SecurityProvider.php` | `[Request::ip(), default guard]` of an HTTP request (a request with a route), `[null, null]` otherwise |
+| `IpAnonymizingSecurityProvider` | `src/Security/IpAnonymizingSecurityProvider.php` | Wraps the security provider with `anonymize_ip` |
 | `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
 | `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command |
 | `InstallCommand` | `src/Console/InstallCommand.php` | `auditor:install`: publishes the config |
@@ -53,10 +55,12 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
-`user_provider`, `role_checker` and `extra_data_provider` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
+`user_provider`, `impersonator_resolver`, `security_provider`, `role_checker` and `extra_data_provider` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
 
 ### Model discovery and audit tables
 The provider only audits the models in `entities`: `auditedEntities()` adds the models marked `#[Auditable]` found by `ModelDiscovery` (files containing `Auditable` only, classes read from tokens then autoloaded, a file that fails to load skipped) in the `discover` directories (`app/Models` by default), or read from `bootstrap/cache/auditor.php` (`auditor:cache` / `auditor:clear`, registered with `optimizes()`). `UpdateSchemaAfterMigrations` updates the audit tables after `migrate` (`MigrationsEnded` / `NoPendingMigrations`, method `up`), not with `--pretend` (read from `CommandStarting`, as `NoPendingMigrations` has no options) nor when the migrated connection is not an auditing one, unless `update_schema_on_migrate` is false. Command events are only dispatched in tests that use `WithConsoleEvents`; `TestCase::setUp()` deletes a leftover `bootstrap/cache/auditor.php` of the Testbench skeleton. Tests set `auditor.discover` and `auditor.entities` in `getEnvironmentSetUp()`; a test that rebuilds `EloquentProviderConfiguration` must give it a provider (`new EloquentProvider($configuration)`) for the attributes to be read.
+
+Testbench applies `#[DefineEnvironment]` before `getEnvironmentSetUp()`: a key set by both keeps the value of `getEnvironmentSetUp()`, so a test that varies an option sets it only through `#[DefineEnvironment]`.
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.

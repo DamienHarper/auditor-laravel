@@ -12,6 +12,7 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
+use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Foundation\Application;
@@ -203,6 +204,7 @@ final class AuditorServiceProviderTest extends TestCase
     }
 
     #[TestWith(['user_provider'])]
+    #[TestWith(['security_provider'])]
     #[TestWith(['role_checker'])]
     #[TestWith(['extra_data_provider'])]
     public function testCallableOptionTakesAnInvokableClass(string $option): void
@@ -213,6 +215,7 @@ final class AuditorServiceProviderTest extends TestCase
         $configuration = $this->app->make(AuditorConfiguration::class);
         $callable = match ($option) {
             'user_provider' => $configuration->getUserProvider(),
+            'security_provider' => $configuration->getSecurityProvider(),
             'role_checker' => $configuration->getRoleChecker(),
             default => $configuration->getExtraDataProvider(),
         };
@@ -227,6 +230,22 @@ final class AuditorServiceProviderTest extends TestCase
         $this->app->forgetInstance(AuditorConfiguration::class);
 
         $this->assertSame($closure, $this->app->make(AuditorConfiguration::class)->getExtraDataProvider());
+    }
+
+    public function testImpersonatorResolverRefusesAnythingElse(): void
+    {
+        $this->app->make('config')->set('auditor.impersonator_resolver', 42);
+        $this->app->forgetInstance(UserProvider::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.impersonator_resolver" option must be a callable or the name of an invokable class, int given.');
+
+        $this->app->make(UserProvider::class);
+    }
+
+    public function testDefaultSecurityProvider(): void
+    {
+        $this->assertInstanceOf(SecurityProvider::class, $this->app->make(AuditorConfiguration::class)->getSecurityProvider());
     }
 
     public function testCallableOptionRefusesAnythingElse(): void

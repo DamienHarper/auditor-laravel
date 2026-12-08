@@ -28,17 +28,17 @@ The default `DH\AuditorLaravel\Security\RoleChecker`:
 ```php
 public function __invoke(string $entity, string $scope): bool
 {
-    $user = $this->provider->getAuditor()->getConfiguration()->getUserProvider()();
-
-    if (!$user instanceof UserInterface) {
-        return true;  // No user = grant access
-    }
-
     $entities = $this->provider->getConfiguration()->getEntities();
     $roles    = $entities[$entity]['roles'] ?? null;
 
     if (null === $roles || !array_key_exists($scope, $roles)) {
         return true;  // No abilities configured = grant access
+    }
+
+    $user = $this->provider->getAuditor()->getConfiguration()->getUserProvider()();
+
+    if (!$user instanceof UserInterface) {
+        return false;  // Abilities configured but no user = deny access
     }
 
     // Check if user has any of the required Gate abilities
@@ -51,7 +51,8 @@ public function __invoke(string $entity, string $scope): bool
 | Scenario                              | Access        |
 |---------------------------------------|---------------|
 | No abilities configured for model     | ✅ Granted    |
-| No user authenticated                 | ✅ Granted    |
+| Abilities configured, no user         | ❌ Denied     |
+| Empty list of abilities for the scope | ❌ Denied     |
 | User passes any required Gate ability | ✅ Granted    |
 | User fails all required Gate abilities| ❌ Denied     |
 

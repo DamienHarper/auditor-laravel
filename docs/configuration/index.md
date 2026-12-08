@@ -30,6 +30,9 @@ return [
     'discover'             => [app_path('Models')],
     'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
     'user_provider'        => null,
+    'impersonator_resolver' => null,
+    'security_provider'    => null,
+    'anonymize_ip'         => env('AUDITOR_ANONYMIZE_IP', false),
     'role_checker'         => null,
     'extra_data_provider'  => null,
 
@@ -234,12 +237,50 @@ another connection than the one of the audited models (`--database=…`, tenant 
 
 When `null`, the built-in `UserProvider` is used (resolves `Auth::user()`).
 
-`user_provider`, `role_checker` and `extra_data_provider` take a callable, or the name of an invokable class, resolved
+`user_provider`, `impersonator_resolver`, `security_provider`, `role_checker` and `extra_data_provider` take a callable, or the name of an invokable class, resolved
 from the service container (its constructor dependencies are injected). Any other value throws an
 `InvalidArgumentException` when auditor starts.
 
 > [!TIP]
 > See [User Provider Customization](../customization/user-provider.md) for creating custom providers.
+
+### impersonator_resolver
+
+| Type                    | Default | Description                                           |
+|-------------------------|---------|-------------------------------------------------------|
+| `callable\|string\|null` | `null`  | Returns the user impersonating the authenticated one |
+
+Laravel has no impersonation of its own: the resolver returns the impersonator (an `Authenticatable`) or `null`, and
+the built-in `UserProvider` stores it as the `impersonator` of the blame (`id`, `username`, `fqdn`). With
+[lab404/laravel-impersonate](https://github.com/404labfr/laravel-impersonate):
+
+```php
+'impersonator_resolver' => static function (): ?Illuminate\Contracts\Auth\Authenticatable {
+    $manager = app('impersonate');
+
+    return $manager->isImpersonating() ? $manager->getImpersonator() : null;
+},
+```
+
+A closure prevents `php artisan config:cache`: put the resolver in an invokable class and give its name instead.
+
+### security_provider
+
+| Type                    | Default | Description                                        |
+|-------------------------|---------|----------------------------------------------------|
+| `callable\|string\|null` | `null`  | Override the default `SecurityProvider`            |
+
+When `null`, the built-in `SecurityProvider` records the client IP (`Request::ip()`) and the guard of the HTTP
+request, and nothing outside a request. See [Security Provider](../customization/security-provider.md).
+
+### anonymize_ip
+
+| Type   | Default | Description                                   |
+|--------|---------|-----------------------------------------------|
+| `bool` | `false` | Store the client IP anonymized                |
+
+`192.168.1.42` is stored as `192.168.1.0`, and the last 80 bits of an IPv6 are zeroed, whatever the security provider
+(`AUDITOR_ANONYMIZE_IP=true`).
 
 ### role_checker
 
@@ -251,7 +292,8 @@ from the service container (its constructor dependencies are injected). Any othe
 'role_checker' => App\Audit\CustomRoleChecker::class,
 ```
 
-When `null`, the built-in `RoleChecker` is used (delegates to `Gate::allows()`).
+When `null`, the built-in `RoleChecker` is used (delegates to `Gate::allows()`). Without authenticated user, a model
+that sets abilities is refused.
 
 > [!TIP]
 > See [Role Checker Customization](../customization/role-checker.md) for creating custom checkers.

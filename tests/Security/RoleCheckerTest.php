@@ -7,8 +7,11 @@ namespace DH\AuditorLaravel\Tests\Security;
 use DH\Auditor\Attribute\Security;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -17,62 +20,88 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(RoleChecker::class)]
 final class RoleCheckerTest extends TestCase
 {
+    #[DefineEnvironment('withoutRoles')]
     public function testGrantsAccessWhenNoRolesConfigured(): void
     {
-        $this->app['config']->set('auditor.entities', [
-            Post::class => ['enabled' => true],
-        ]);
-
-        $checker = $this->app->make(RoleChecker::class);
-
-        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($this->check());
     }
 
-    public function testGrantsAccessWhenNoUserAuthenticated(): void
+    #[DefineEnvironment('withRolesOfAnotherScope')]
+    public function testGrantsAccessWhenNoRolesConfiguredForTheScope(): void
     {
-        $this->app['config']->set('auditor.entities', [
-            Post::class => [
-                'enabled' => true,
-                'roles' => ['view' => ['admin']],
-            ],
-        ]);
-
-        // No user authenticated → user_provider returns null
-        $checker = $this->app->make(RoleChecker::class);
-
-        // No user → access granted (public context)
-        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($this->check());
     }
 
-    public function testGrantsAccessWhenUserHasRequiredRole(): void
+    #[DefineEnvironment('withViewRoles')]
+    public function testGrantsAccessToAnUnknownEntity(): void
     {
-        $this->app['config']->set('auditor.entities', [
-            Post::class => [
-                'enabled' => true,
-                'roles' => ['view' => ['admin']],
-            ],
-        ]);
-
-        Gate::shouldReceive('allows')->with('admin')->andReturn(true);
-
-        $checker = $this->app->make(RoleChecker::class);
-
-        // Even if no user, role checker returns true when gate allows
-        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+        $this->assertTrue($this->app->make(RoleChecker::class)('App\Models\Unknown', Security::VIEW_SCOPE));
     }
 
-    public function testGrantsAccessWhenNoScopeRolesConfigured(): void
+    #[DefineEnvironment('withViewRoles')]
+    public function testRefusesAccessWithoutUser(): void
     {
-        $this->app['config']->set('auditor.entities', [
-            Post::class => [
-                'enabled' => true,
-                'roles' => ['view' => []],  // empty roles for scope
-            ],
-        ]);
+        Gate::define('admin', static fn (?User $user = null): bool => true);
 
-        $checker = $this->app->make(RoleChecker::class);
+        $this->assertFalse($this->check());
+    }
 
-        // array_any on empty array returns false, but no user → true
-        $this->assertTrue($checker(Post::class, Security::VIEW_SCOPE));
+    #[DefineEnvironment('withViewRoles')]
+    public function testGrantsAccessWhenTheUserPassesOneAbility(): void
+    {
+        $this->actAsUser();
+        Gate::define('admin', static fn (User $user): bool => false);
+        Gate::define('auditor', static fn (User $user): bool => true);
+
+        $this->assertTrue($this->check());
+    }
+
+    #[DefineEnvironment('withViewRoles')]
+    public function testRefusesAccessWhenTheUserPassesNoAbility(): void
+    {
+        $this->actAsUser();
+        Gate::define('admin', static fn (User $user): bool => false);
+
+        $this->assertFalse($this->check());
+    }
+
+    #[DefineEnvironment('withEmptyRoles')]
+    public function testRefusesAccessWhenTheScopeHasAnEmptyListOfRoles(): void
+    {
+        $this->actAsUser();
+
+        $this->assertFalse($this->check());
+    }
+
+    protected function withViewRoles(Application $app): void
+    {
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => true, 'roles' => ['view' => ['admin', 'auditor']]]]);
+    }
+
+    protected function withoutRoles(Application $app): void
+    {
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => true]]);
+    }
+
+    protected function withRolesOfAnotherScope(Application $app): void
+    {
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => true, 'roles' => ['edit' => ['admin']]]]);
+    }
+
+    protected function withEmptyRoles(Application $app): void
+    {
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => true, 'roles' => ['view' => []]]]);
+    }
+
+    private function check(): bool
+    {
+        return $this->app->make(RoleChecker::class)(Post::class, Security::VIEW_SCOPE);
+    }
+
+    private function actAsUser(): void
+    {
+        $user = new User(['email' => 'jane@example.com']);
+        $user->id = 42;
+        $this->actingAs($user);
     }
 }
