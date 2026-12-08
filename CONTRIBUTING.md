@@ -6,7 +6,7 @@ Contributing
 ## Running Tests
 
 Do not forget to provide unit tests when contributing to this project.
-Follow instructions in [this dedicated README](tests/README.md).
+Run them with `composer test` (Orchestra Testbench, SQLite in memory).
 
 ## Code Quality
 

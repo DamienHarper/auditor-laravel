@@ -8,7 +8,7 @@ slug: /
 
 > **Laravel integration for the auditor library**
 
-[![Tests](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml/badge.svg)](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml)
+[![auditor-laravel 1.x CI](https://github.com/DamienHarper/auditor-laravel/actions/workflows/ci-1.x.yml/badge.svg)](https://github.com/DamienHarper/auditor-laravel/actions/workflows/ci-1.x.yml)
 [![Latest Stable Version](https://poser.pugx.org/damienharper/auditor-laravel/v/stable)](https://packagist.org/packages/damienharper/auditor-laravel)
 [![License](https://poser.pugx.org/damienharper/auditor-laravel/license)](https://packagist.org/packages/damienharper/auditor-laravel)
 [![Total Downloads](https://poser.pugx.org/damienharper/auditor-laravel/downloads)](https://packagist.org/packages/damienharper/auditor-laravel)
@@ -77,11 +77,12 @@ flowchart TB
 
 | Version | Status                | Requirements                                              |
 |:--------|:----------------------|:----------------------------------------------------------|
-| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel >= 11.0, auditor >= 4.0               |
+| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 11 or 12, auditor >= 4.2              |
 
 ## 🚀 Quick Links
 
 - 📥 [Installation Guide](getting-started/installation.md)
+- 🏁 [Quick Start](getting-started/quick-start.md)
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
 - 👁️ [Audit Viewer](viewer/index.md)

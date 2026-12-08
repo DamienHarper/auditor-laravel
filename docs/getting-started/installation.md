@@ -9,9 +9,9 @@ This guide covers the installation of auditor-laravel in a Laravel application.
 | Requirement                           | Version    |
 |---------------------------------------|------------|
 | PHP                                   | >= 8.4     |
-| Laravel                               | >= 11.0    |
-| auditor                               | >= 4.0     |
-| auditor-eloquent-provider             | >= 1.0     |
+| Laravel                               | 11 or 12   |
+| auditor                               | >= 4.2     |
+| auditor-eloquent-provider             | >= 1.1     |
 
 ## 📦 Install via Composer
 
@@ -158,6 +158,7 @@ When running auditor inside **Laravel Queue workers**, the database connection m
 
 ## 🚀 Next Steps
 
+- 🏁 [Quick Start](quick-start.md) - Audit your first model, query the logs
 - ⚙️ [Configuration Reference](../configuration/index.md) - All configuration options
 - 🏷️ [Entity Attributes](../configuration/attributes.md) - Configure models with PHP attributes
 - 👁️ [Audit Viewer](../viewer/index.md) - Using the web interface

@@ -1,44 +1,26 @@
-# auditor-laravel
+# auditor-laravel [![Tweet](https://img.shields.io/twitter/url/http/shields.io.svg?style=social)](https://twitter.com/intent/tweet?text=Create%20audit%20logs%20for%20all%20Eloquent%20model%20changes%20with%20auditor-laravel.&url=https://github.com/DamienHarper/auditor-laravel&hashtags=auditor)
 
-[![Tests](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml/badge.svg)](https://github.com/DamienHarper/auditor-laravel/actions/workflows/tests.yml)
 [![Latest Stable Version](https://poser.pugx.org/damienharper/auditor-laravel/v/stable)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![Latest Unstable Version](https://poser.pugx.org/damienharper/auditor-laravel/v/unstable)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![auditor-laravel 1.x CI](https://github.com/DamienHarper/auditor-laravel/actions/workflows/ci-1.x.yml/badge.svg)](https://github.com/DamienHarper/auditor-laravel/actions/workflows/ci-1.x.yml)
+[![codecov](https://codecov.io/gh/DamienHarper/auditor-laravel/branch/main/graph/badge.svg)](https://app.codecov.io/gh/DamienHarper/auditor-laravel/branch/main)
 [![License](https://poser.pugx.org/damienharper/auditor-laravel/license)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![Total Downloads](https://poser.pugx.org/damienharper/auditor-laravel/downloads)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![Monthly Downloads](https://poser.pugx.org/damienharper/auditor-laravel/d/monthly)](https://packagist.org/packages/damienharper/auditor-laravel)
 
-Laravel integration for [`damienharper/auditor`](https://github.com/DamienHarper/auditor) using the Eloquent ORM provider.
+`auditor-laravel` integrates the [`auditor`](https://github.com/DamienHarper/auditor) library into Laravel applications.
 
-## Requirements
+It records every insert, update, removal and many-to-many change of your Eloquent models in
+audit tables, with who made the change, when and how, and ships a web viewer to browse the history.
+It pulls in [`auditor`](https://github.com/DamienHarper/auditor) (the core) and
+[`auditor-eloquent-provider`](https://github.com/DamienHarper/auditor-eloquent-provider) (the Eloquent ORM provider).
 
-- PHP ≥ 8.4
-- Laravel 11 or 12
-
-## Installation
-
-```bash
-composer require damienharper/auditor-laravel
-```
-
-Publish the config file:
-
-```bash
-php artisan vendor:publish --tag=auditor-config
-```
-
-Create audit tables:
-
-```bash
-php artisan audit:schema:update
-```
-
-Or publish and run the migration stub:
-
-```bash
-php artisan vendor:publish --tag=auditor-migrations
-php artisan migrate
-```
 
 ## Quick start
-
-### 1. Mark your Eloquent models as auditable
+```bash
+composer require damienharper/auditor-laravel
+php artisan vendor:publish --tag=auditor-config
+```
 
 ```php
 use DH\Auditor\Attribute\Auditable;
@@ -47,143 +29,49 @@ use Illuminate\Database\Eloquent\Model;
 #[Auditable]
 class Post extends Model
 {
-    // ...
 }
 ```
 
-Or use the programmatic configuration in `config/auditor.php`:
+Then create the audit tables (`php artisan audit:schema:update`, or publish the migration stub with
+`php artisan vendor:publish --tag=auditor-migrations` and run `php artisan migrate`).
+See the [installation guide](docs/getting-started/installation.md) and the [quick start](docs/getting-started/quick-start.md)
+for the viewer, querying the audit logs and the full configuration.
 
-```php
-'entities' => [
-    App\Models\Post::class => [
-        'enabled'         => true,
-        'ignored_columns' => ['updated_at'],
-    ],
-],
-```
 
-### 2. Create audit tables
+## Official Documentation
+`auditor-laravel` documentation can be found in the [docs/](docs/) folder.
 
-```bash
-php artisan audit:schema:update
-```
 
-### 3. Query audit logs
+## Version Information
+| Version | Status                      | Requirements                                 |
+|:--------|:----------------------------|:---------------------------------------------|
+| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 11 or 12, auditor >= 4.2 |
 
-```php
-use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+> [!WARNING]
+> `auditor-eloquent-provider` now requires `auditor` 5, which only Laravel 13 can install: until
+> `auditor-laravel` is ported to `auditor` 5 and Laravel 13, it cannot be installed with the current provider.
 
-$reader = app(Reader::class);
-$entries = $reader->createQuery(Post::class)->execute();
+Changelog is available in the [releases](https://github.com/DamienHarper/auditor-laravel/releases).
 
-foreach ($entries as $entry) {
-    echo $entry->type;      // 'insert', 'update', 'remove', ...
-    echo $entry->objectId;  // entity primary key
-    echo $entry->username;  // who made the change
-    print_r($entry->getDiffs()); // what changed
-}
-```
 
-Or use the `Auditor` facade:
+## Usage
+Once installed and configured, any change to an audited Eloquent model is logged automatically, and
+the [viewer](docs/viewer/index.md), when enabled, shows the history at `/audit`.
+Many-to-many changes are only audited through a custom pivot model, and bulk queries
+(`Model::query()->update([...])`) are not audited: see the [known caveats](docs/getting-started/quick-start.md#known-caveats).
 
-```php
-use DH\AuditorLaravel\Facades\Auditor;
 
-$entries = Auditor::createQuery(Post::class)->execute();
-```
+## Contributing
+`auditor-laravel` is an open source project. Contributions made by the community are welcome.
+Send us your ideas, code reviews, pull requests and feature requests to help us improve this project.
 
-## Configuration
+Do not forget to provide unit tests when contributing to this project.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and guidelines.
 
-See [`config/auditor.php`](config/auditor.php) for all available options.
 
-Key options:
+## Credits
+- Thanks to [all contributors](https://github.com/DamienHarper/auditor-laravel/graphs/contributors)
 
-| Key | Default | Description |
-|---|---|---|
-| `enabled` | `true` | Enable/disable auditing globally |
-| `timezone` | `'UTC'` | Timezone for audit timestamps |
-| `connection` | `env('DB_CONNECTION')` | DB connection for listening |
-| `storage_connection` | `null` | DB connection for storing (null = same as `connection`) |
-| `table_prefix` | `''` | Audit table prefix |
-| `table_suffix` | `'_audit'` | Audit table suffix |
-| `ignored_columns` | `[]` | Columns never audited |
-| `entities` | `[]` | Programmatic entity config |
-| `viewer.enabled` | `false` | Enable built-in web viewer |
-
-## Artisan commands
-
-```bash
-php artisan audit:schema:update          # create/update audit tables
-php artisan audit:clean --keep-days=90   # purge old entries
-php artisan audit:clean --entity="App\Models\Post" --keep-days=30
-```
-
-## Viewer
-
-Enable the built-in audit viewer in `config/auditor.php`:
-
-```php
-'viewer' => [
-    'enabled'    => true,
-    'page_size'  => 50,
-    'middleware' => ['web', 'auth'],
-    'prefix'     => 'audit',
-],
-```
-
-Then visit `/audit` in your application.
-
-Publish and customise the Blade views:
-
-```bash
-php artisan vendor:publish --tag=auditor-views
-```
-
-## PHP Attributes
-
-Three attributes are available from `DH\Auditor\Attribute\*`:
-
-```php
-use DH\Auditor\Attribute\Auditable;
-use DH\Auditor\Attribute\Ignore;
-use DH\Auditor\Attribute\Security;
-
-#[Auditable]
-#[Security(view: ['admin', 'auditor'])]
-class Post extends Model
-{
-    #[Ignore]
-    protected $hidden = ['password'];
-}
-```
-
-## Many-to-many (pivot) auditing
-
-> **Important**: Pivot events are only captured when the relation uses `->using(CustomPivot::class)`.
-> Standard `attach()`/`detach()` calls bypass Eloquent events and are **not** audited.
-
-```php
-// In your model:
-public function tags(): BelongsToMany
-{
-    return $this->belongsToMany(Tag::class)->using(PostTagPivot::class);
-}
-
-// CustomPivot:
-use Illuminate\Database\Eloquent\Relations\Pivot;
-
-class PostTagPivot extends Pivot
-{
-    // no extra code required
-}
-```
-
-## Known caveats
-
-- **Doctrine transitive dependency**: `damienharper/auditor` requires `doctrine/dbal` and `doctrine/orm`. These will be installed in any project using this package.
-- **Bulk operations not tracked**: `Model::query()->update([...])` bypasses Eloquent events and is not audited.
-- **Soft deletes**: Audited as `update` with `extra_data: {soft_delete: true}`. Restore audited as `update` on `deleted_at`.
 
 ## License
-
-MIT — see [LICENSE](LICENSE).
+`auditor-laravel` is free to use and is licensed under the [MIT license](http://www.opensource.org/licenses/mit-license.php)
