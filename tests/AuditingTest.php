@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests;
 
+use DH\Auditor\Blame\BlameContext;
+use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration;
+use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Model\Entry;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Changes made through Eloquent in a Laravel application are written to the audit tables, in the current format.
@@ -94,6 +100,52 @@ final class AuditingTest extends TestCase
         Post::create(['title' => 'First']);
 
         $this->assertSame(['id' => '1', 'username' => 'admin@example.com', 'fqdn' => User::class], $this->entries()[0]->impersonator);
+    }
+
+    public function testLaravelListenersOfLifecycleEventRunBeforeTheEntryIsWritten(): void
+    {
+        Event::listen(LifecycleEvent::class, static function (LifecycleEvent $event): void {
+            $payload = $event->getPayload();
+            $payload['extra_data'] = json_encode(['title' => $event->entity instanceof Post ? $event->entity->title : null], JSON_THROW_ON_ERROR);
+            $event->setPayload($payload);
+        });
+
+        Post::create(['title' => 'Listened']);
+
+        $this->assertSame(['title' => 'Listened'], $this->entries()[0]->extraData);
+    }
+
+    #[DataProvider('provideAnOctaneOperationStartsWithoutStateOfThePreviousOneCases')]
+    public function testAnOctaneOperationStartsWithoutStateOfThePreviousOne(string $event): void
+    {
+        $stack = $this->app->make(BlameContextStack::class);
+        $stack->push(new BlameContext('import'));
+        Post::create(['title' => 'Previous operation']);
+        $preparedStatements = new \ReflectionProperty(EloquentProvider::class, 'preparedStatements');
+        $provider = $this->app->make(EloquentProvider::class);
+        $this->assertNotSame([], $preparedStatements->getValue($provider));
+
+        Event::dispatch($event);
+
+        $this->assertTrue($stack->isEmpty());
+        $this->assertSame([], $preparedStatements->getValue($provider));
+    }
+
+    /**
+     * @return iterable<array{string}>
+     */
+    public static function provideAnOctaneOperationStartsWithoutStateOfThePreviousOneCases(): iterable
+    {
+        yield 'request' => ['Laravel\Octane\Events\RequestReceived'];
+
+        yield 'task' => ['Laravel\Octane\Events\TaskReceived'];
+
+        yield 'tick' => ['Laravel\Octane\Events\TickReceived'];
+    }
+
+    public function testTheBlameContextStackIsTheOneOfTheConfiguration(): void
+    {
+        $this->assertSame($this->app->make(Configuration::class)->getBlameContextStack(), $this->app->make(BlameContextStack::class));
     }
 
     public function testNothingIsAuditedWhenAuditingIsDisabled(): void

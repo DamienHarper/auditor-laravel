@@ -23,7 +23,8 @@ slug: /
 - 🔒 **Auth integration** - Uses `Auth::user()` and `Gate::allows()` for user tracking and access control
 - 🌐 **Built-in viewer** - Web interface to browse audit logs at `/audit`
 - ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
-- 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider
+- 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
+- 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
 
 ## 🏗️ Architecture Overview
 

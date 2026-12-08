@@ -13,7 +13,7 @@ The package uses three providers that can be customized, plus an extra data prov
 | User Provider         | Returns current user information         | `DH\AuditorLaravel\User\UserProvider`     |
 | Security Provider     | Returns the client IP and the guard      | `DH\AuditorLaravel\Security\SecurityProvider` |
 | Role Checker          | Checks if user can view entity audits    | `DH\AuditorLaravel\Security\RoleChecker`  |
-| Extra Data Provider   | Injects contextual data into audit entries | `null` (disabled)                       |
+| Extra Data Provider   | Injects contextual data into audit entries | `null` (disabled; route name built in)  |
 
 ```mermaid
 flowchart LR
@@ -47,14 +47,14 @@ The default `UserProvider`:
 The default `SecurityProvider`:
 
 - ✅ Records the client IP of the HTTP request (`Request::ip()`, trusted proxies applied)
-- ✅ Records the guard as the context (`user_firewall`)
+- ✅ Records the guard of the authenticated user as the context (`user_firewall`)
 - ✅ Records nothing outside an HTTP request (commands, queued jobs)
 
 ### RoleChecker
 
 The default `RoleChecker`:
 
-- ✅ Uses Laravel's `Gate::allows()`
+- ✅ Uses the Gate abilities of the authenticated user
 - ✅ Checks Gate abilities configured per entity
 - ✅ Grants access if no abilities configured
 - ❌ Denies access to a model that sets abilities when no user is authenticated
@@ -86,3 +86,4 @@ The default `RoleChecker`:
 - 🌐 [Security Provider](security-provider.md) - Custom IP and context detection
 - 🛡️ [Role Checker](role-checker.md) - Custom access control
 - 📦 [Extra Data](extra-data.md) - Attach additional data to audit entries
+- 🧭 [Blame Context](blame-context.md) - Record how a change was made: a command, a queued job, an import…

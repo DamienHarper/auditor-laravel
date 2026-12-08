@@ -26,7 +26,19 @@ Both can be used simultaneously. When they are, the provider runs first and the 
 
 The simplest approach is to configure a callable in `config/auditor.php` that returns `?array` for every audit entry.
 
-### Basic Provider
+### Built-in Provider: the Route Name
+
+The package ships an opt-in provider that records the name of the route of the HTTP request, as auditor-bundle's:
+
+```php
+// config/auditor.php
+'extra_data_provider' => DH\AuditorLaravel\ExtraData\ExtraDataProvider::class,
+```
+
+This stores `{"route": "posts.update"}` in `extra_data`. Without a named route (an Artisan command, a queued job, an
+unnamed route), `extra_data` remains `null`.
+
+### Custom Provider
 
 ```php
 // config/auditor.php
@@ -42,26 +54,26 @@ use Illuminate\Http\Request;
 
 final readonly class ExtraDataProvider
 {
-    public function __construct(
-        private Request $request,
-    ) {}
-
     public function __invoke(): ?array
     {
-        if (!$this->request->hasSession()) {
-            return null;
+        // Read the request when the entry is written: the class is built once, at boot
+        $request = request();
+
+        if (null === $request->route()) {
+            return null; // not an HTTP request
         }
 
         return [
-            'route'      => $this->request->route()?->getName(),
-            'request_id' => $this->request->header('X-Request-ID'),
-            'user_agent' => $this->request->userAgent(),
+            'route'      => $request->route()->getName(),
+            'request_id' => $request->header('X-Request-ID'),
+            'user_agent' => $request->userAgent(),
         ];
     }
 }
 ```
 
-This stores `{"route": "posts.update", "request_id": "..."}` in `extra_data` for every audit entry produced during an HTTP request. Outside of an HTTP request (e.g. queue jobs), `extra_data` remains `null`.
+This stores `{"route": "posts.update", "request_id": "..."}` in `extra_data` for every audit entry produced during an
+HTTP request. Outside of an HTTP request (e.g. queue jobs), `extra_data` remains `null`.
 
 ### Inline Callable
 
@@ -84,35 +96,36 @@ For simpler cases, pass an inline callable directly:
 
 ## Approach 2: `LifecycleEvent` Listener
 
-Create a listener on the `LifecycleEvent` event (dispatched by the Symfony event dispatcher inside the auditor core). The listener receives the full payload **and** the audited model object, giving you full control.
-
-> [!IMPORTANT]
-> The `LifecycleEvent` is dispatched on the **Symfony** `EventDispatcher` instance registered in the container — **not** on Laravel's `illuminate/events` dispatcher. Register your listener accordingly.
+Listen to the `LifecycleEvent` event with Laravel's event dispatcher. The listener receives the full payload **and**
+the audited model object, giving you full control. It runs synchronously, before the entry is written: the auditor core
+dispatches the event on its own Symfony dispatcher, which hands it to Laravel's.
 
 ### Registering the Listener
 
 ```php
 // AppServiceProvider::boot()
 use DH\Auditor\Event\LifecycleEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Illuminate\Support\Facades\Event;
 
-$this->app->resolving(EventDispatcherInterface::class, function ($dispatcher) {
-    $dispatcher->addListener(LifecycleEvent::class, function (LifecycleEvent $event): void {
-        $payload = $event->getPayload();
+Event::listen(function (LifecycleEvent $event): void {
+    $payload = $event->getPayload();
 
-        if ($payload['entity'] !== \App\Models\User::class || null === $event->entity) {
-            return;
-        }
+    if ($payload['entity'] !== \App\Models\User::class || null === $event->entity) {
+        return;
+    }
 
-        $payload['extra_data'] = json_encode([
-            'department' => $event->entity->department,
-            'role'       => $event->entity->role,
-        ], JSON_THROW_ON_ERROR);
+    $payload['extra_data'] = json_encode([
+        'department' => $event->entity->department,
+        'role'       => $event->entity->role,
+    ], JSON_THROW_ON_ERROR);
 
-        $event->setPayload($payload);
-    });
+    $event->setPayload($payload);
 });
 ```
+
+> [!IMPORTANT]
+> The listener must not be queued (`ShouldQueue`): a queued listener runs after the entry is written, on a copy of
+> the event.
 
 ### Dedicated Listener Class
 
@@ -121,20 +134,15 @@ For cleaner code, extract the listener into its own class:
 ```php
 <?php
 
-namespace App\Audit;
+namespace App\Listeners;
 
 use App\Models\Order;
 use DH\Auditor\Event\LifecycleEvent;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
-final class OrderAuditExtraDataListener
+final class AddOrderAuditExtraData
 {
-    public function __construct(
-        private readonly Request $request,
-    ) {}
-
-    public function __invoke(LifecycleEvent $event): void
+    public function handle(LifecycleEvent $event): void
     {
         $payload = $event->getPayload();
 
@@ -142,12 +150,10 @@ final class OrderAuditExtraDataListener
             return;
         }
 
-        $user = Auth::user();
-
         $payload['extra_data'] = json_encode([
-            'admin_user' => $user?->email,
-            'route'      => $this->request->route()?->getName(),
-            'reason'     => $this->request->header('X-Audit-Reason'),
+            'admin_user' => Auth::user()?->email,
+            'route'      => request()->route()?->getName(),
+            'reason'     => request()->header('X-Audit-Reason'),
         ], JSON_THROW_ON_ERROR);
 
         $event->setPayload($payload);
@@ -155,19 +161,11 @@ final class OrderAuditExtraDataListener
 }
 ```
 
-Register it in a service provider:
+Laravel discovers it in `app/Listeners` from the type of its `handle()` parameter, or register it yourself:
 
 ```php
 // AppServiceProvider::boot()
-use DH\Auditor\Event\LifecycleEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-
-$this->app->resolving(EventDispatcherInterface::class, function ($dispatcher, $app) {
-    $dispatcher->addListener(
-        LifecycleEvent::class,
-        $app->make(\App\Audit\OrderAuditExtraDataListener::class)
-    );
-});
+Event::listen(LifecycleEvent::class, AddOrderAuditExtraData::class);
 ```
 
 ### Merging Provider and Listener Data

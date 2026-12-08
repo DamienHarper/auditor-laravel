@@ -57,25 +57,29 @@ to do for it.
 namespace App\Audit;
 
 use DH\Auditor\Security\SecurityProviderInterface;
-use Illuminate\Http\Request;
 
 final readonly class CloudflareSecurityProvider implements SecurityProviderInterface
 {
-    public function __construct(private Request $request) {}
-
     public function __invoke(): array
     {
-        if (null === $this->request->route()) {
+        $request = request();
+
+        if (null === $request->route()) {
             return [null, null];
         }
 
         return [
-            $this->request->header('CF-Connecting-IP') ?? $this->request->ip(),
+            $request->header('CF-Connecting-IP') ?? $request->ip(),
             'web',
         ];
     }
 }
 ```
+
+> [!IMPORTANT]
+> The provider is built once, when the application boots: read the request when it is called (`request()`), never
+> inject `Request` in its constructor. A request injected at boot is the one of the console, and under Octane the one of
+> the first request of the worker.
 
 Register it in `config/auditor.php`, as a callable or the name of an invokable class resolved from the container:
 
