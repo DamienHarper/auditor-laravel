@@ -28,7 +28,6 @@ use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
-use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -374,7 +373,7 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !DiffLabelResolverLocator::isResolver($resolver))) {
-            throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or bound to one.', $entity, DiffLabelResolverInterface::class));
+            throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or interfaces and abstract classes extending it that are bound.', $entity, DiffLabelResolverInterface::class));
         }
     }
 
@@ -403,9 +402,7 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * A callable option: a callable, or the name of an invokable class (or of a class bound to a callable), built by
-     * the current container at each call, so that it gets the services of the current request under Octane. The class
-     * is built once here, so that a mistake fails when the configuration is loaded.
+     * A callable option: a callable, or the name of an invokable class resolved from the container.
      *
      * @throws \InvalidArgumentException when the value is neither
      */
@@ -415,13 +412,8 @@ class AuditorServiceProvider extends ServiceProvider
             return null;
         }
 
-        if (\is_string($value) && ($this->app->bound($value) || class_exists($value))) {
-            $instance = $this->app->make($value);
-            if (\is_callable($instance)) {
-                return new ContainerCallable($value);
-            }
-
-            $value = $instance;
+        if (\is_string($value) && class_exists($value)) {
+            $value = $this->app->make($value);
         }
 
         if (!\is_callable($value)) {

@@ -58,7 +58,7 @@ final class DiffLabelResolverLocatorTest extends TestCase
     public function testItRefusesAnythingElse(string $id): void
     {
         $this->expectException(NotFoundExceptionInterface::class);
-        $this->expectExceptionMessage(\sprintf('"%s" is neither an instantiable DH\Auditor\Contract\DiffLabelResolverInterface nor bound to one.', $id));
+        $this->expectExceptionMessage(\sprintf('"%s" is neither an instantiable DH\Auditor\Contract\DiffLabelResolverInterface nor a bound interface or abstract class extending it.', $id));
 
         new DiffLabelResolverLocator()->get($id);
     }

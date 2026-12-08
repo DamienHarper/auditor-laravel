@@ -71,7 +71,9 @@ $this->app->scoped(App\Audit\CategoryLabel::class);
 ```
 
 The attribute can also name an interface or an abstract class extending `DiffLabelResolverInterface`, bound by the
-application to its implementation.
+application to its implementation. Make such bindings in the `register()` method of a service provider: the
+`diff_label_resolvers` option is checked when the configuration is loaded, which can happen before the `boot()`
+methods have run.
 
 ### Step 2: declare it on the model
 
@@ -104,7 +106,8 @@ Or in `config/auditor.php`, merged field by field with the attributes:
 ```
 
 In `config('auditor.entities')`, `diff_label_resolvers` must map field names to resolvers (instantiable classes
-implementing `DiffLabelResolverInterface`, or bound to one): anything else throws when the configuration is loaded. A
+implementing `DiffLabelResolverInterface`, or bound interfaces and abstract classes extending it): anything else
+throws when the configuration is loaded. A
 resolver named by an attribute that is not one (a class that does not implement the interface, an interface or an
 abstract class that is not bound) is ignored: the values are stored without label. A resolver that the container
 cannot build (a constructor parameter it cannot resolve) throws when the entries are written, which rolls the
@@ -182,8 +185,9 @@ final class ModelLabel implements EntityLabelResolverInterface
 - The label is written in clear, at write time, with the same constraints as a diff label resolver: keep masked
   values out of it.
 - The target of a many-to-many entry is not loaded: its label stays `Class#key`.
-- Prefer the name of an invokable class to a closure: a closure in `config/auditor.php` prevents
-  `php artisan config:cache`.
+- Unlike the diff label resolvers, the class is built once, when the configuration is loaded, as for the other
+  [callable options](../configuration/index.md#-quick-reference). Prefer the name of an invokable class to a closure:
+  a closure in `config/auditor.php` prevents `php artisan config:cache`.
 
 ---
 

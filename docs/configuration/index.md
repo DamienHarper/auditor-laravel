@@ -52,11 +52,10 @@ return [
 
 > [!NOTE]
 > The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `user_provider`, `impersonator_resolver`,
-> `security_provider`, `role_checker`, `extra_data_provider`) take a callable or the name of an invokable class (or of a
-> class bound to a callable). The class is built by the container at each call, as your bindings say (`scoped`,
-> `singleton`), so that under Octane its dependencies are those of the current request; it is also built once when
-> the configuration is loaded, so that a mistake fails early. Prefer class names to closures: a closure prevents
-> `php artisan config:cache`.
+> `security_provider`, `role_checker`, `extra_data_provider`) take a callable or the name of an invokable class. A class
+> is built by the container once, when the configuration is loaded: under Octane, read the request, the user or the
+> locale when it is called (`request()`, `Auth::user()`, `app()->getLocale()`) rather than in its constructor. Prefer
+> class names to closures: a closure prevents `php artisan config:cache`.
 
 ## ⚙️ Global Options
 

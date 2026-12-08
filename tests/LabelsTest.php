@@ -11,7 +11,6 @@ use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
-use DH\AuditorLaravel\Support\ContainerCallable;
 use DH\AuditorLaravel\Tests\Fixtures\IgnoreDraftBody;
 use DH\AuditorLaravel\Tests\Fixtures\Labels\AbstractLabel;
 use DH\AuditorLaravel\Tests\Fixtures\Labels\LabelledPost;
@@ -128,9 +127,7 @@ final class LabelsTest extends TestCase
     #[DefineEnvironment('labelPostsWithTheirTitle')]
     public function testTheEntityLabelResolverLabelsTheSource(): void
     {
-        $resolver = $this->app->make(Configuration::class)->getEntityLabelResolver();
-        $this->assertInstanceOf(ContainerCallable::class, $resolver);
-        $this->assertInstanceOf(PostLabel::class, $resolver->resolve());
+        $this->assertInstanceOf(PostLabel::class, $this->app->make(Configuration::class)->getEntityLabelResolver());
 
         Post::create(['title' => 'Hello', 'body' => 'Body']);
 
@@ -174,7 +171,7 @@ final class LabelsTest extends TestCase
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or bound to one.', Post::class, DiffLabelResolverInterface::class));
+        $this->expectExceptionMessage(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or interfaces and abstract classes extending it that are bound.', Post::class, DiffLabelResolverInterface::class));
 
         $this->app->make(Configuration::class);
     }

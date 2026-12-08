@@ -13,12 +13,8 @@ use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
-use DH\AuditorLaravel\Support\ContainerCallable;
-use DH\AuditorLaravel\Tests\Fixtures\AbstractInvokable;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
 use DH\AuditorLaravel\User\UserProvider;
-use Illuminate\Config\Repository;
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -224,30 +220,7 @@ final class AuditorServiceProviderTest extends TestCase
             default => $configuration->getExtraDataProvider(),
         };
 
-        $this->assertInstanceOf(ContainerCallable::class, $callable);
-        $this->assertInstanceOf(InvokableFixture::class, $callable->resolve());
-    }
-
-    public function testCallableOptionTakesAClassBoundToACallable(): void
-    {
-        $this->app->bind('audit.user_provider', static fn (): InvokableFixture => new InvokableFixture());
-        $this->app->make('config')->set('auditor.user_provider', 'audit.user_provider');
-        $this->app->forgetInstance(AuditorConfiguration::class);
-
-        $callable = $this->app->make(AuditorConfiguration::class)->getUserProvider();
-
-        $this->assertInstanceOf(ContainerCallable::class, $callable);
-        $this->assertInstanceOf(InvokableFixture::class, $callable->resolve());
-    }
-
-    public function testCallableOptionFailsWhenTheConfigurationIsLoadedIfItsClassCannotBeBuilt(): void
-    {
-        $this->app->make('config')->set('auditor.user_provider', AbstractInvokable::class);
-        $this->app->forgetInstance(AuditorConfiguration::class);
-
-        $this->expectException(BindingResolutionException::class);
-
-        $this->app->make(AuditorConfiguration::class);
+        $this->assertInstanceOf(InvokableFixture::class, $callable);
     }
 
     public function testCallableOptionTakesAClosure(): void
@@ -275,16 +248,13 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertInstanceOf(SecurityProvider::class, $this->app->make(AuditorConfiguration::class)->getSecurityProvider());
     }
 
-    #[TestWith(['App\Audit\Missing', 'string'])]
-    #[TestWith([\stdClass::class, 'stdClass'])]
-    #[TestWith(['config', Repository::class])]
-    public function testCallableOptionRefusesAnythingElse(string $value, string $given): void
+    public function testCallableOptionRefusesAnythingElse(): void
     {
-        $this->app->make('config')->set('auditor.user_provider', $value);
+        $this->app->make('config')->set('auditor.user_provider', 'App\Audit\Missing');
         $this->app->forgetInstance(AuditorConfiguration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The "auditor.user_provider" option must be a callable or the name of an invokable class, %s given.', $given));
+        $this->expectExceptionMessage('The "auditor.user_provider" option must be a callable or the name of an invokable class, string given.');
 
         $this->app->make(AuditorConfiguration::class);
     }

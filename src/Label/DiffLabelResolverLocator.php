@@ -48,7 +48,7 @@ final class DiffLabelResolverLocator implements ContainerInterface
     public function get(string $id): DiffLabelResolverInterface
     {
         if (!self::isResolver($id)) {
-            throw new EntryNotFoundException(\sprintf('"%s" is neither an instantiable %s nor bound to one.', $id, DiffLabelResolverInterface::class));
+            throw new EntryNotFoundException(\sprintf('"%s" is neither an instantiable %s nor a bound interface or abstract class extending it.', $id, DiffLabelResolverInterface::class));
         }
 
         $resolver = Container::getInstance()->make($id);
