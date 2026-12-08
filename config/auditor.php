@@ -80,10 +80,36 @@ return [
     |       ],
     |   ],
     |
-    | Alternatively, use #[DH\Auditor\Attribute\Auditable] on the model class.
+    | Models marked with #[DH\Auditor\Attribute\Auditable] in the 'discover'
+    | directories are added; list a model here to set its options.
     |--------------------------------------------------------------------------
     */
     'entities' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Model discovery
+    |
+    | Directories scanned for the Eloquent models marked with
+    | #[DH\Auditor\Attribute\Auditable], added to 'entities'. An empty array
+    | turns the discovery off. "php artisan optimize" (or auditor:cache)
+    | caches the list.
+    |--------------------------------------------------------------------------
+    */
+    'discover' => [
+        app_path('Models'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Update the audit tables after "php artisan migrate"
+    |
+    | Creates or updates the audit tables once the migrations have run (also
+    | when none was pending), so that deployments and RefreshDatabase get
+    | them. Set to false to run "php artisan audit:schema:update" yourself.
+    |--------------------------------------------------------------------------
+    */
+    'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
 
     /*
     |--------------------------------------------------------------------------

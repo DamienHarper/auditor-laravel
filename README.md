@@ -32,8 +32,8 @@ class Post extends Model
 }
 ```
 
-Then create the audit tables (`php artisan audit:schema:update`, or publish the migration stub with
-`php artisan vendor:publish --tag=auditor-migrations` and run `php artisan migrate`).
+Models under `app/Models` that declare `#[Auditable]` are discovered, and `php artisan migrate` creates their audit
+tables (`php artisan audit:schema:update` does it on demand).
 See the [installation guide](docs/getting-started/installation.md) and the [quick start](docs/getting-started/quick-start.md)
 for the viewer, querying the audit logs and the full configuration.
 

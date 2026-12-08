@@ -27,6 +27,8 @@ return [
     'mask_secret'          => env('AUDITOR_MASK_SECRET'),
     'ignored_columns'      => [],
     'entities'             => [],
+    'discover'             => [app_path('Models')],
+    'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
     'user_provider'        => null,
     'role_checker'         => null,
     'extra_data_provider'  => null,
@@ -185,6 +187,37 @@ AUDITOR_MASK_SECRET=change-me
 
 > [!TIP]
 > You can also configure entities via PHP attributes on the model class. See [Entity Attributes](attributes.md).
+
+### discover
+
+| Type    | Default                | Description                                            |
+|---------|------------------------|--------------------------------------------------------|
+| `array` | `[app_path('Models')]` | Directories scanned for the models marked `#[Auditable]` |
+
+The models found there (subdirectories included) are added to `entities`; a listed model keeps its options. Only
+concrete Eloquent models that declare `#[Auditable]` are taken, `#[Auditable(enabled: false)]` included. An empty
+array turns the discovery off.
+
+```php
+'discover' => [
+    app_path('Models'),
+    base_path('modules/Billing/Models'),
+],
+```
+
+`php artisan optimize` caches the list (`auditor:cache`, written to `bootstrap/cache/auditor.php`) and
+`optimize:clear` removes it (`auditor:clear`). While the cache exists, the directories are not scanned: refresh it
+when you mark a new model.
+
+### update_schema_on_migrate
+
+| Type   | Default | Description                                               |
+|--------|---------|-----------------------------------------------------------|
+| `bool` | `true`  | Create or update the audit tables after `php artisan migrate` |
+
+The audit tables follow the configuration of the models, not the migrations: they are updated once the migrations
+have run, and also when none was pending (a model newly audited). Rollbacks leave them alone. Set it to `false`
+(`AUDITOR_UPDATE_SCHEMA_ON_MIGRATE=false`) to run `php artisan audit:schema:update` yourself.
 
 ### user_provider
 

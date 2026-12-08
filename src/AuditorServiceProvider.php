@@ -12,10 +12,17 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\Auditor\Provider\Eloquent\Service\AuditingService;
 use DH\Auditor\Provider\Eloquent\Service\StorageService;
+use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
+use DH\AuditorLaravel\Console\ClearModelsCommand;
+use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
+use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Events\MigrationsEnded;
+use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -73,7 +80,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'table_prefix' => (string) ($config['table_prefix'] ?? ''),
                 'table_suffix' => (string) ($config['table_suffix'] ?? '_audit'),
                 'ignored_columns' => (array) ($config['ignored_columns'] ?? []),
-                'entities' => (array) ($config['entities'] ?? []),
+                'entities' => $this->auditedEntities($config),
                 'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
                 'storage_mapper' => $config['storage_mapper'] ?? null,
                 // An empty AUDITOR_MASK_SECRET means no secret, as a missing one
@@ -142,11 +149,6 @@ class AuditorServiceProvider extends ServiceProvider
             __DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/auditor'),
         ], 'auditor-views');
 
-        // Publish migration stub
-        $this->publishes([
-            __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
-        ], 'auditor-migrations');
-
         // Load views
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'auditor');
 
@@ -161,7 +163,25 @@ class AuditorServiceProvider extends ServiceProvider
             $this->commands([
                 UpdateSchemaCommand::class,
                 CleanAuditLogsCommand::class,
+                InstallCommand::class,
+                CacheModelsCommand::class,
+                ClearModelsCommand::class,
             ]);
+        }
+
+        // "php artisan optimize" caches the discovered models, "optimize:clear" removes them
+        $this->optimizes(optimize: 'auditor:cache', clear: 'auditor:clear');
+
+        // The audit tables follow the configuration of the models, not the migrations: update them after each
+        // "migrate" (MigrationsEnded), also when no migration was pending (a model newly audited)
+        if (false !== filter_var($config['update_schema_on_migrate'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) {
+            $this->app['events']->listen([MigrationsEnded::class, NoPendingMigrations::class], function (MigrationsEnded|NoPendingMigrations $event): void {
+                if ('up' !== $event->method || ($event instanceof MigrationsEnded && true === ($event->options['pretend'] ?? false))) {
+                    return;
+                }
+
+                $this->app->make(SchemaManager::class)->updateAuditSchema();
+            });
         }
 
         // Reset auditor state before each queue job so long-running workers
@@ -195,6 +215,40 @@ class AuditorServiceProvider extends ServiceProvider
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
         ];
+    }
+
+    /**
+     * Where "auditor:cache" writes the discovered models.
+     */
+    public static function discoveredModelsCachePath(Application $app): string
+    {
+        return $app->bootstrapPath('cache/auditor.php');
+    }
+
+    /**
+     * The "entities" option, plus the models discovered with #[Auditable] in the "discover" directories (cached by
+     * "auditor:cache"). A listed model keeps its options; the attributes of every model are read by the provider.
+     *
+     * @param array<mixed> $config
+     *
+     * @return array<mixed>
+     */
+    private function auditedEntities(array $config): array
+    {
+        $entities = (array) ($config['entities'] ?? []);
+
+        $cache = self::discoveredModelsCachePath($this->app);
+        $discovered = is_file($cache)
+            ? (array) require $cache
+            : $this->app->make(ModelDiscovery::class)->discover((array) ($config['discover'] ?? []));
+
+        foreach ($discovered as $model) {
+            if (\is_string($model) && !\array_key_exists($model, $entities)) {
+                $entities[$model] = [];
+            }
+        }
+
+        return $entities;
     }
 
     /**
