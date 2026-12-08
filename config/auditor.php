@@ -95,6 +95,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Root resolver callable
+    |
+    | Extra audit roots of a model that no relation path reaches (see
+    | #[DH\Auditor\Attribute\AuditRoot] and the 'roots' model option),
+    | keyed by a path or a role of your choice. A callable, or an invokable
+    | class resolved from the container.
+    | Signature: callable(Model): array<string, ?Model>
+    |--------------------------------------------------------------------------
+    */
+    'root_resolver' => null,
+
+    /*
+    |--------------------------------------------------------------------------
     | Record the last state of a deleted model
     |
     | A "remove" entry records the last value of every audited column.
@@ -124,6 +137,8 @@ return [
     |           'roles'           => ['view' => ['admin', 'auditor']],
     |           // readable labels next to the values, as #[DiffLabel]
     |           'diff_label_resolvers' => ['category_id' => CategoryLabel::class],
+    |           // also in the history of its author, as #[AuditRoot]
+    |           'roots' => ['author'],
     |       ],
     |   ],
     |

@@ -16,6 +16,7 @@ PHP attributes provide an alternative to the `entities` array in `config/auditor
 | `#[Security]`  | Class    | Defines Gate abilities required to view audits   |
 | `#[Mask]`      | Class or property | Records the change of a field without its values |
 | `#[DiffLabel]` | Class or property | Stores a readable label next to the values of a field |
+| `#[AuditRoot]` | Class    | Indexes the entries of the model under a root model |
 
 All attributes are in the `DH\Auditor\Attribute` namespace.
 
@@ -163,6 +164,56 @@ class Product extends Model {}
 The resolver is built by the Laravel container, without registration. A property-level `#[DiffLabel]` (without
 `field`) wins over a class-level one for the same field, and the attributes of a class win over the ones it inherits.
 See [Diff Label Resolvers](../customization/diff-label-resolvers.md).
+
+## 🌳 #[AuditRoot]
+
+Indexes the entries of the model under a root model, so that the history of the root also holds the changes made to
+its satellites (the comments of a post, the lines of an order…).
+
+```php
+use DH\Auditor\Attribute\Auditable;
+use DH\Auditor\Attribute\AuditRoot;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Auditable]
+#[AuditRoot('post')]          // the post of the comment
+#[AuditRoot('post.author')]   // and the author of that post
+class Comment extends Model
+{
+    public function post(): BelongsTo
+    {
+        return $this->belongsTo(Post::class);
+    }
+}
+```
+
+- The path is a chain of single-valued relation methods (`belongsTo`, `hasOne`, `morphOne`, `morphTo`,
+  `hasOneThrough`); a collection relation throws an `InvalidArgumentException`. A path whose value is null is skipped.
+- The roots are resolved when the change is recorded (before the row is deleted, for a removal). A relation that is
+  not loaded is queried without the global scopes of the related model, and `Model::preventLazyLoading()` does not get
+  in the way.
+- The `roots` model option sets paths without attributes (`'roots' => ['post']`), added to those of the attributes.
+  For a root that no path reaches, see [`root_resolver`](index.md#root_resolver).
+- The index table (`audit_root`, with the `table_prefix`) is created by `audit:schema:update`, and after `migrate`
+  (see [`update_schema_on_migrate`](index.md#update_schema_on_migrate)).
+- After adding a root to a model whose entries already exist, `php artisan audit:roots:rebuild` indexes them (see
+  [Rebuilding the index](#rebuilding-the-index)). When `audit:clean` deletes entries of an audit table, it also deletes
+  the index rows of that table whose entry is gone (rows written by hand included). The rows of an audit table that is
+  no longer audited are left: delete them yourself.
+
+### Rebuilding the index
+
+```bash
+php artisan audit:roots:rebuild                                          # every model with root paths
+php artisan audit:roots:rebuild --entity="App\Models\Comment" --dry-run  # count the missing rows of one model
+```
+
+The diffs are replayed: a path is followed through the audit history of the models it goes through, as they were when
+each entry was written. Only `belongsTo` and `morphTo` relations can be replayed (their foreign key is a column of the
+model), through audited models whose foreign keys are neither ignored nor masked. Only missing rows are written and no
+row is ever deleted, so the command can be run again safely; rows of a `root_resolver` (which cannot be replayed) or
+written by hand are kept. Legacy entries (schema v1) are not indexed. The command fails when an `--entity` is not audited, or when the diffs
+of an entry cannot be read; with `--isolated`, a run started while another one runs fails without doing anything.
 
 ## 📝 Complete Example
 

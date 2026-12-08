@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel;
 
+use DH\Auditor\Attribute\AuditRoot;
 use DH\Auditor\Auditor;
 use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
@@ -21,6 +22,7 @@ use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
+use DH\AuditorLaravel\Console\RebuildRootsCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
@@ -144,6 +146,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'ignored_columns' => $this->ignoredColumns($config['ignored_columns'] ?? []),
                 'ignored_columns_resolver' => $this->resolveCallable($config['ignored_columns_resolver'] ?? null, 'ignored_columns_resolver'),
                 'entity_label_resolver' => $this->resolveCallable($config['entity_label_resolver'] ?? null, 'entity_label_resolver'),
+                'root_resolver' => $this->resolveCallable($config['root_resolver'] ?? null, 'root_resolver'),
                 'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
@@ -233,6 +236,7 @@ class AuditorServiceProvider extends ServiceProvider
                 InstallCommand::class,
                 CacheModelsCommand::class,
                 ClearModelsCommand::class,
+                RebuildRootsCommand::class,
             ]);
         }
 
@@ -343,8 +347,8 @@ class AuditorServiceProvider extends ServiceProvider
 
     /**
      * The "ignored_columns" and "audited_columns" options of a model: arrays of column names (keys do not matter, so
-     * that the result of array_diff() is accepted), or null (no column ignored, respectively every column audited).
-     * The provider would ignore another value silently.
+     * that the result of array_diff() is accepted), or null (no column ignored, respectively every column audited);
+     * its "roots" option: an array of relation paths, or null. The provider would ignore another value silently.
      *
      * @param array<mixed> $options
      *
@@ -357,6 +361,11 @@ class AuditorServiceProvider extends ServiceProvider
             if (null !== $columns && !$this->isColumnList($columns)) {
                 throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, $entity));
             }
+        }
+
+        $roots = $options['roots'] ?? null;
+        if (null !== $roots && (!$this->isColumnList($roots) || !array_all($roots, self::isRootPath(...)))) {
+            throw new \InvalidArgumentException(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', $entity));
         }
     }
 
@@ -375,6 +384,20 @@ class AuditorServiceProvider extends ServiceProvider
         if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !DiffLabelResolverLocator::isResolver($resolver))) {
             throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or interfaces and abstract classes extending it that are bound.', $entity, DiffLabelResolverInterface::class));
         }
+    }
+
+    /**
+     * Tells whether the path is valid for #[AuditRoot], which checks it when the change is recorded.
+     */
+    private static function isRootPath(string $path): bool
+    {
+        try {
+            new AuditRoot($path);
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
