@@ -93,6 +93,7 @@ php artisan auditor:cache                                         # cache the di
 php artisan auditor:clear                                         # remove that cache (run by optimize:clear)
 php artisan audit:clean --keep-days=90                            # delete the entries older than 90 days
 php artisan audit:clean --entity="App\Models\Post" --keep-days=30 # only the entries of one model
+php artisan audit:roots:rebuild                                   # index existing entries under their audit roots
 ```
 
 <a id="known-caveats"></a>

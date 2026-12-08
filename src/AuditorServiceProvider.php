@@ -21,6 +21,7 @@ use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
+use DH\AuditorLaravel\Console\RebuildRootsCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
@@ -144,6 +145,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'ignored_columns' => $this->ignoredColumns($config['ignored_columns'] ?? []),
                 'ignored_columns_resolver' => $this->resolveCallable($config['ignored_columns_resolver'] ?? null, 'ignored_columns_resolver'),
                 'entity_label_resolver' => $this->resolveCallable($config['entity_label_resolver'] ?? null, 'entity_label_resolver'),
+                'root_resolver' => $this->resolveCallable($config['root_resolver'] ?? null, 'root_resolver'),
                 'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
@@ -233,6 +235,7 @@ class AuditorServiceProvider extends ServiceProvider
                 InstallCommand::class,
                 CacheModelsCommand::class,
                 ClearModelsCommand::class,
+                RebuildRootsCommand::class,
             ]);
         }
 
@@ -343,8 +346,8 @@ class AuditorServiceProvider extends ServiceProvider
 
     /**
      * The "ignored_columns" and "audited_columns" options of a model: arrays of column names (keys do not matter, so
-     * that the result of array_diff() is accepted), or null (no column ignored, respectively every column audited).
-     * The provider would ignore another value silently.
+     * that the result of array_diff() is accepted), or null (no column ignored, respectively every column audited);
+     * its "roots" option: an array of relation paths, or null. The provider would ignore another value silently.
      *
      * @param array<mixed> $options
      *
@@ -352,10 +355,10 @@ class AuditorServiceProvider extends ServiceProvider
      */
     private function validateColumns(string $entity, array $options): void
     {
-        foreach (['ignored_columns', 'audited_columns'] as $option) {
-            $columns = $options[$option] ?? null;
-            if (null !== $columns && !$this->isColumnList($columns)) {
-                throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, $entity));
+        foreach (['ignored_columns' => 'column names', 'audited_columns' => 'column names', 'roots' => 'relation paths'] as $option => $names) {
+            $list = $options[$option] ?? null;
+            if (null !== $list && !$this->isColumnList($list)) {
+                throw new \InvalidArgumentException(\sprintf('The "%s" option of model "%s" must be an array of %s.', $option, $entity, $names));
             }
         }
     }

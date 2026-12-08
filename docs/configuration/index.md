@@ -28,6 +28,7 @@ return [
     'ignored_columns'      => [],
     'ignored_columns_resolver' => null,
     'entity_label_resolver'    => null,
+    'root_resolver'            => null,
     'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
     'entities'             => [],
@@ -51,7 +52,7 @@ return [
 ```
 
 > [!NOTE]
-> The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `user_provider`, `impersonator_resolver`,
+> The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `root_resolver`, `user_provider`, `impersonator_resolver`,
 > `security_provider`, `role_checker`, `extra_data_provider`) take a callable or the name of an invokable class. A class
 > is built by the container once, when the configuration is loaded: under Octane, read the request, the user or the
 > locale when it is called (`request()`, `Auth::user()`, `app()->getLocale()`) rather than in its constructor. Prefer
@@ -221,6 +222,43 @@ invokable class resolved from the container, implementing `DH\Auditor\Contract\E
 The label is written in clear when the entries are written: keep masked values out of it. See
 [Diff Label Resolvers](../customization/diff-label-resolvers.md#-labels-of-the-models).
 
+### root_resolver
+
+| Type                     | Default | Description                                                  |
+|--------------------------|---------|--------------------------------------------------------------|
+| `callable\|string\|null` | `null`  | Extra audit roots of a model that no relation path reaches   |
+
+[`#[AuditRoot]`](attributes.md#-auditroot) and the `roots` model option follow relations. When a root cannot be reached
+that way (a root computed from several columns, a model of another connection…), this callable returns extra roots of
+a model, keyed by a path or a role of your choice (`callable(Model): array<string, ?Model>`):
+
+```php
+namespace App\Audit;
+
+use App\Models\Customer;
+use App\Models\Payment;
+use Illuminate\Database\Eloquent\Model;
+
+final class PaymentRoots
+{
+    public function __invoke(Model $model): array
+    {
+        return $model instanceof Payment ? ['customer' => Customer::find($model->meta['customer_id'] ?? null)] : [];
+    }
+}
+```
+
+```php
+'root_resolver' => App\Audit\PaymentRoots::class,
+```
+
+- It is called for every change of every audited model: return an empty array for a model without extra roots; a
+  null root is skipped. Anything else than an array of models keyed by a non-empty string throws, which rolls the
+  transaction back. Use names as keys: PHP turns a numeric string such as `'2024'` into an integer, which is refused.
+- With a resolver, every audited model counts as having roots: run `audit:schema:update` (or `migrate`) after setting
+  it on an application that had no root yet, since writing an entry fails until the index table exists.
+- Its roots cannot be replayed by `audit:roots:rebuild`, which keeps them.
+
 ### full_snapshot_on_remove
 
 | Type   | Default | Description                                                       |
@@ -281,6 +319,7 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 | `audited_columns` | `?array` | `null`  | Allowlist: only these columns are audited (`null`: all) |
 | `roles.view`      | `array`  | `[]`    | Gate abilities required to view audits              |
 | `diff_label_resolvers` | `array` | `[]` | Label resolvers, `field => resolver class` (see [Diff Label Resolvers](../customization/diff-label-resolvers.md)) |
+| `roots`           | `array`  | `[]`    | Audit root paths, added to those of [`#[AuditRoot]`](attributes.md#-auditroot) |
 
 **Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -289,8 +328,8 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 - With `audited_columns`, an update that only changes other columns writes no audit entry; inserts and removals are
   still audited. `'audited_columns' => []` only records inserts and removals.
 - In `config('auditor.entities')`, `ignored_columns` and `audited_columns` must be arrays of column names, as the
-  global `ignored_columns`, and `diff_label_resolvers` must map field names to classes implementing
-  `DiffLabelResolverInterface`: anything else throws when the configuration is loaded.
+  global `ignored_columns`, `roots` an array of relation paths, and `diff_label_resolvers` must map field names to
+  resolvers: anything else throws when the configuration is loaded.
 
 **JSON columns.** A column cast to JSON (`array`, `json`, `object`, `collection`, `AsArrayObject`, `AsCollection`) is
 recorded as a deep diff: only the keys that changed, nested like the value, and the field is listed under
