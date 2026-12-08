@@ -35,9 +35,9 @@ final class QueueBlame
     public const string CONTEXT_KEY = 'auditor_blame';
 
     /**
-     * The jobs being processed, innermost last, with their blame context.
+     * The jobs being processed, innermost last, with their blame context and the user provider in place before them.
      *
-     * @var list<array{job: Job, context: BlameContext}>
+     * @var list<array{job: Job, context: BlameContext, previousProvider: mixed}>
      */
     private array $jobs = [];
 
@@ -90,35 +90,45 @@ final class QueueBlame
         }
 
         $blame = $context->getHidden(self::CONTEXT_KEY);
+        $dispatcher = \is_array($blame) ? self::user($blame) : null;
         $blameContext = new BlameContext(
             self::CONTEXT_TYPE,
             $job->resolveName(),
             ['connection' => $event->connectionName, 'queue' => $job->getQueue()],
-            \is_array($blame) ? self::user($blame) : null,
+            $dispatcher,
         );
 
-        $this->jobs[] = ['job' => $job, 'context' => $blameContext];
+        $this->jobs[] = ['job' => $job, 'context' => $blameContext, 'previousProvider' => $this->configuration->getUserProvider()];
+        // the dispatcher is also blamed in the contexts the job pushes, and is the dispatcher of the jobs it dispatches
+        if ($dispatcher instanceof User) {
+            $this->configuration->setUserProvider(static fn (): User => $dispatcher);
+        }
+
         $this->configuration->getBlameContextStack()->push($blameContext);
+    }
+
+    public function isProcessingJob(): bool
+    {
+        return [] !== $this->jobs;
     }
 
     public function onJobEnded(JobExceptionOccurred|JobFailed|JobProcessed $event): void
     {
-        $key = array_key_last($this->jobs);
         // a job this listener did not see start, or already ended (a failure raises two events)
-        if (null === $key || $this->jobs[$key]['job'] !== $event->job) {
+        $key = array_key_last(array_filter($this->jobs, static fn (array $processing): bool => $processing['job'] === $event->job));
+        if (null === $key) {
             return;
         }
 
-        $ended = array_pop($this->jobs);
-        $stack = $this->configuration->getBlameContextStack();
+        $ended = $this->jobs[$key];
+        $this->jobs = \array_slice($this->jobs, 0, $key);
 
-        // contexts pushed by the job and left on the stack are dropped with its own, so that they do not leak into the
-        // next job of the worker
-        while (!$stack->isEmpty() && $stack->current() !== $ended['context']) {
-            $stack->pop();
+        if (\is_callable($ended['previousProvider'])) {
+            $this->configuration->setUserProvider($ended['previousProvider']);
         }
 
-        $stack->pop();
+        // contexts pushed by the job and left on the stack go with its own, so that they do not leak into the next job
+        ContextUnwinder::unwindTo($this->configuration->getBlameContextStack(), $ended['context']);
     }
 
     /**

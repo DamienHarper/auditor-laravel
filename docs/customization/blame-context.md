@@ -37,7 +37,9 @@ emptied at the start of every request, task and tick, so a context left behind d
 Every command runs in a `console` context labelled with the command name: its audit entries get
 `"via": {"type": "console", "label": "app:import-users"}`, and the command name is the blamed user (see
 [User Provider](user-provider.md#-console-commands)). A command run with `Artisan::call()` from another one is blamed
-until it ends, then the outer command again.
+until it ends, then the outer command again. A command run with `Artisan::call()` from an HTTP request or a queued job
+is not: its changes keep the user and the context of the caller. Contexts that a command pushed and left on the stack
+are dropped when it ends.
 
 ## 📨 Queued jobs
 
@@ -48,8 +50,9 @@ The changes a worker makes while it processes a job are blamed on the user who d
   the payload of the job: its identifier, name and class, and its impersonator, if any.
 - When a worker processes the job, it runs in a `queue` context labelled with the job name
   (`"via": {"type": "queue", "label": "App\\Jobs\\ImportProducts", "data": {"connection": "redis", "queue": "default"}}`)
-  and the dispatcher is blamed instead of the worker command (`queue:work`). Contexts that the job pushed and left on
-  the stack are dropped when it ends.
+  and the dispatcher is blamed instead of the worker command (`queue:work`), also in the contexts the job pushes and as
+  the dispatcher of the jobs it dispatches. Contexts that the job pushed and left on the stack are dropped when it
+  ends.
 
 The user is stored with the job until it is processed, and in the failed jobs table if it fails. Set
 [`blame_job_dispatcher`](../configuration/index.md#blame_job_dispatcher) to `false` to keep it out: jobs then still run

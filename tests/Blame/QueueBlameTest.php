@@ -6,18 +6,23 @@ namespace DH\AuditorLaravel\Tests\Blame;
 
 use DH\Auditor\Blame\BlameContext;
 use DH\Auditor\Blame\BlameContextStack;
+use DH\Auditor\Configuration;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\User\User as AuditorUser;
 use DH\AuditorLaravel\Blame\QueueBlame;
+use DH\AuditorLaravel\Tests\Fixtures\Commands\ImportCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Jobs\CreatePost;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Log\Context\Repository as Context;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\WorkerOptions;
@@ -33,6 +38,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(QueueBlame::class)]
 final class QueueBlameTest extends TestCase
 {
+    use WithConsoleEvents;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -46,6 +53,7 @@ final class QueueBlameTest extends TestCase
             $table->unsignedInteger('available_at');
             $table->unsignedInteger('created_at');
         });
+        $this->app->make(Kernel::class)->registerCommand(new ImportCommand());
         $this->artisan('audit:schema:update')->assertExitCode(0);
     }
 
@@ -137,6 +145,59 @@ final class QueueBlameTest extends TestCase
         $this->assertSame('App\Jobs\Current', $stack->current()?->label);
         $queueBlame->onJobEnded(new JobProcessed('redis', $current));
         $this->assertTrue($stack->isEmpty());
+    }
+
+    public function testTheEndOfAnOuterJobEndsTheJobsStartedInIt(): void
+    {
+        $queueBlame = $this->app->make(QueueBlame::class);
+        $context = $this->app->make(Context::class);
+        $outer = $this->createStub(Job::class);
+        $inner = $this->createStub(Job::class);
+
+        $queueBlame->onJobProcessing(new JobProcessing('redis', $outer), $context);
+        $queueBlame->onJobProcessing(new JobProcessing('redis', $inner), $context);
+        $queueBlame->onJobEnded(new JobFailed('redis', $outer, new \RuntimeException()));
+
+        $this->assertFalse($queueBlame->isProcessingJob());
+        $this->assertTrue($this->app->make(BlameContextStack::class)->isEmpty());
+    }
+
+    public function testTheDispatcherIsBlamedInTheContextsOfTheJob(): void
+    {
+        $configuration = $this->app->make(Configuration::class);
+        $userProvider = $configuration->getUserProvider();
+        $this->actingAs($this->user());
+        CreatePost::dispatch('Queued', withContext: true)->onConnection('database');
+        $this->work();
+
+        $entry = $this->entries()[0];
+        $this->assertSame('42', (string) $entry->userId);
+        $this->assertSame(['type' => 'import'], $entry->via);
+        $this->assertSame($userProvider, $configuration->getUserProvider());
+    }
+
+    public function testAJobDispatchedByAJobHasTheSameDispatcher(): void
+    {
+        $this->actingAs($this->user());
+        CreatePost::dispatch('First', dispatchAnother: true)->onConnection('database');
+        $this->work();
+        $this->work();
+
+        $entries = $this->entries();
+        $this->assertCount(2, $entries);
+        $this->assertSame('42', (string) $entries[0]->userId);
+        $this->assertSame('First (next)', $entries[0]->getDiffs()['title']['new'] ?? null);
+    }
+
+    public function testACommandCalledFromAJobKeepsTheDispatcherAndTheJobContext(): void
+    {
+        $this->actingAs($this->user());
+        CreatePost::dispatch('Unused', command: 'app:import')->onConnection('database');
+        $this->work();
+
+        $entry = $this->entries()[0];
+        $this->assertSame('42', (string) $entry->userId);
+        $this->assertSame('queue', $entry->via['type'] ?? null);
     }
 
     public function testContextsLeftByAFailingJobAreDropped(): void

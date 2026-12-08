@@ -115,6 +115,17 @@ final class AuditingTest extends TestCase
         $this->assertSame(['title' => 'Listened'], $this->entries()[0]->extraData);
     }
 
+    public function testALaravelListenerCannotPreventTheEntryFromBeingWritten(): void
+    {
+        Event::listen(LifecycleEvent::class, static function (LifecycleEvent $event): void {
+            $event->stopPropagation();
+        });
+
+        Post::create(['title' => 'Stopped']);
+
+        $this->assertCount(1, $this->entries());
+    }
+
     #[DataProvider('provideAnOctaneOperationStartsWithoutStateOfThePreviousOneCases')]
     public function testAnOctaneOperationStartsWithoutStateOfThePreviousOne(string $event): void
     {

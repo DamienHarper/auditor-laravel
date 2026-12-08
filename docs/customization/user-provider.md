@@ -64,8 +64,9 @@ the [`impersonator_resolver`](../configuration/index.md#impersonator_resolver) o
 
 While an Artisan command runs, the user provider (the default one or a custom one) is replaced by one that returns the
 command name as identifier and username, as auditor-bundle does: the changes of `php artisan app:import-users` are
-blamed on `app:import-users`, and the provider is restored when the command ends. A queued job processed by
-`queue:work` is blamed on the user who dispatched it, see [Blame Context](blame-context.md).
+blamed on `app:import-users`, and the provider is restored when the command ends. A command run with `Artisan::call()`
+from an HTTP request or a queued job keeps the user of its caller. A queued job processed by `queue:work` is blamed on
+the user who dispatched it: the user provider returns that user while the job runs, see [Blame Context](blame-context.md).
 
 ## 🔧 Creating a Custom Provider
 

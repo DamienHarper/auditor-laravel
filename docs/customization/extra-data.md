@@ -124,8 +124,8 @@ Event::listen(function (LifecycleEvent $event): void {
 ```
 
 > [!IMPORTANT]
-> The listener must not be queued (`ShouldQueue`): a queued listener runs after the entry is written, on a copy of
-> the event.
+> Listeners get a copy of the event, whose payload is written: stopping its propagation does not prevent the entry
+> from being written. A listener must not be queued (`ShouldQueue`): a queued listener runs after the entry is written.
 
 ### Dedicated Listener Class
 

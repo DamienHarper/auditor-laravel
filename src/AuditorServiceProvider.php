@@ -65,9 +65,12 @@ class AuditorServiceProvider extends ServiceProvider
             $dispatcher = new EventDispatcher();
 
             // Laravel listeners of LifecycleEvent (Event::listen()) run before the entry is persisted, which happens
-            // at priority -1,000,000; the dispatcher is read at each entry, so that Event::fake() applies
+            // at priority -1,000,000; the dispatcher is read at each entry, so that Event::fake() applies. They get a
+            // copy, whose payload is kept: stopping its propagation cannot prevent the entry from being written
             $dispatcher->addListener(LifecycleEvent::class, static function (LifecycleEvent $event): void {
-                Container::getInstance()->make('events')->dispatch($event);
+                $copy = clone $event;
+                Container::getInstance()->make('events')->dispatch($copy);
+                $event->setPayload($copy->getPayload());
             });
 
             return $dispatcher;
@@ -112,7 +115,11 @@ class AuditorServiceProvider extends ServiceProvider
 
         // Blame contexts: the stack of the core configuration, the console and the queue
         $this->app->singleton(BlameContextStack::class, fn (): BlameContextStack => $this->app->make(AuditorConfiguration::class)->getBlameContextStack());
-        $this->app->singleton(ConsoleBlame::class, fn (): ConsoleBlame => new ConsoleBlame($this->app->make(AuditorConfiguration::class)));
+        $this->app->singleton(ConsoleBlame::class, fn (): ConsoleBlame => new ConsoleBlame(
+            $this->app->make(AuditorConfiguration::class),
+            $this->app->make(QueueBlame::class),
+            $this->app,
+        ));
         $this->app->singleton(QueueBlame::class, fn (): QueueBlame => new QueueBlame(
             $this->app->make(AuditorConfiguration::class),
             false !== filter_var($this->app->make('config')->get('auditor.blame_job_dispatcher', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
