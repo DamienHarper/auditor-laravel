@@ -48,24 +48,17 @@ jobs:
         php:
           - '8.4'
           - '8.5'
+          - '8.6'
         laravel:
-          - '11.*'
-          - '12.*'
+          - '13.*'
         include:
-          - laravel: '11.*'
-            testbench: '^9.0'
-          - laravel: '12.*'
-            testbench: '^10.0'
+          - laravel: '13.*'
+            testbench: '^11.0'
       fail-fast: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Checkout auditor-eloquent-provider
-        env:
-          AUDITOR_ELOQUENT_PAT: ${{ secrets.AUDITOR_ELOQUENT_PAT }}
-        run: git clone "https://x-access-token:${AUDITOR_ELOQUENT_PAT}@github.com/DamienHarper/auditor-eloquent-provider.git" ../auditor-eloquent-provider
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2

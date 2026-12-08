@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `auditor-laravel` is a Laravel integration package for [`damienharper/auditor`](https://github.com/DamienHarper/auditor). It wires the auditor core + `damienharper/auditor-eloquent-provider` into a Laravel application via a Service Provider, exactly as `auditor-bundle` does for Symfony.
 
+Active development targets **1.x** on `main` (PHP ≥ 8.4, Laravel 13, auditor 5, PHPUnit 12.5 or 13). auditor 5 requires Symfony ^8.1 components, which only Laravel 13 accepts.
+
+The Eloquent provider is not on Packagist yet: `composer.json` declares its GitHub repository (`vcs`), so `composer update` installs `dev-main`.
+
 ## Commands
 
 ```bash
@@ -45,6 +49,10 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
+`user_provider`, `role_checker` and `extra_data_provider` take a callable or the name of an invokable class, resolved from the container (`resolveCallable()`); anything else throws at boot. `mask_secret` (`AUDITOR_MASK_SECRET`, empty = none) is passed to the provider for `#[Mask(strategy: MaskStrategy::KeyedHash)]`.
+
+### #[Auditable] and the entities list
+The provider has no model discovery: a model is audited only when it is listed in `entities`; `#[Auditable]` alone is not enough (see `docs/configuration/attributes.md`). Tests list their fixtures in `getEnvironmentSetUp()`.
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Console;
 
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
-use DH\Auditor\Provider\Eloquent\Service\StorageService;
 use Illuminate\Console\Command;
 
 class CleanAuditLogsCommand extends Command
@@ -58,7 +57,6 @@ class CleanAuditLogsCommand extends Command
                 continue;
             }
 
-            /** @var StorageService $storageService */
             $storageService = $provider->getStorageServiceForEntity($entityClass);
             $connection = $storageService->getConnection();
 

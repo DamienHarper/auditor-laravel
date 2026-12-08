@@ -45,11 +45,11 @@ for the viewer, querying the audit logs and the full configuration.
 ## Version Information
 | Version | Status                      | Requirements                                 |
 |:--------|:----------------------------|:---------------------------------------------|
-| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 11 or 12, auditor >= 4.2 |
+| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 13, auditor >= 5.0       |
 
-> [!WARNING]
-> `auditor-eloquent-provider` now requires `auditor` 5, which only Laravel 13 can install: until
-> `auditor-laravel` is ported to `auditor` 5 and Laravel 13, it cannot be installed with the current provider.
+> [!IMPORTANT]
+> Until their first release, `auditor-laravel` and `auditor-eloquent-provider` are not on Packagist: see the
+> [installation guide](docs/getting-started/installation.md) for the repositories to declare.
 
 Changelog is available in the [releases](https://github.com/DamienHarper/auditor-laravel/releases).
 

@@ -12,6 +12,7 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
+use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -90,6 +91,12 @@ final class AuditorServiceProviderTest extends TestCase
     {
         $auditor = $this->app->make(Auditor::class);
         $this->assertTrue($auditor->hasProvider(EloquentProvider::class));
+    }
+
+    public function testEloquentProviderIsBuiltAtBoot(): void
+    {
+        // Built at boot, the provider listens to the model events before anything else asks for it
+        $this->assertTrue($this->app->resolved(EloquentProvider::class));
     }
 
     public function testAuditorUsesSymfonyDispatcher(): void
@@ -182,6 +189,55 @@ final class AuditorServiceProviderTest extends TestCase
         $this->app->forgetInstance(AuditorConfiguration::class);
 
         $this->assertSame($enabled, $this->app->make(AuditorConfiguration::class)->enabled);
+    }
+
+    #[TestWith(['s3cr3t', 's3cr3t'])]
+    #[TestWith(['', null])]
+    #[TestWith([null, null])]
+    public function testMaskSecretIsPassedToTheProvider(?string $value, ?string $expected): void
+    {
+        $this->app->make('config')->set('auditor.mask_secret', $value);
+        $this->app->forgetInstance(EloquentProviderConfiguration::class);
+
+        $this->assertSame($expected, $this->app->make(EloquentProviderConfiguration::class)->getMaskSecret());
+    }
+
+    #[TestWith(['user_provider'])]
+    #[TestWith(['role_checker'])]
+    #[TestWith(['extra_data_provider'])]
+    public function testCallableOptionTakesAnInvokableClass(string $option): void
+    {
+        $this->app->make('config')->set('auditor.'.$option, InvokableFixture::class);
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $configuration = $this->app->make(AuditorConfiguration::class);
+        $callable = match ($option) {
+            'user_provider' => $configuration->getUserProvider(),
+            'role_checker' => $configuration->getRoleChecker(),
+            default => $configuration->getExtraDataProvider(),
+        };
+
+        $this->assertInstanceOf(InvokableFixture::class, $callable);
+    }
+
+    public function testCallableOptionTakesAClosure(): void
+    {
+        $closure = static fn (): array => ['tenant' => 'acme'];
+        $this->app->make('config')->set('auditor.extra_data_provider', $closure);
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $this->assertSame($closure, $this->app->make(AuditorConfiguration::class)->getExtraDataProvider());
+    }
+
+    public function testCallableOptionRefusesAnythingElse(): void
+    {
+        $this->app->make('config')->set('auditor.user_provider', 'App\Audit\Missing');
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.user_provider" option must be a callable or the name of an invokable class, string given.');
+
+        $this->app->make(AuditorConfiguration::class);
     }
 
     #[DefineEnvironment('enableTheViewerWithAnEnvironmentValue')]

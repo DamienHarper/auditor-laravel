@@ -22,10 +22,18 @@ namespace DH\Auditor\User;
 
 interface UserInterface
 {
-    public function getIdentifier(): ?string;
-    public function getUsername(): ?string;
+    public ?string $identifier { get; }
+
+    public ?string $username { get; }
+
+    public ?string $fqdn { get; }
+
+    public ?UserInterface $impersonator { get; }
 }
 ```
+
+`DH\Auditor\User\User` implements it: `new User($id, $username, $fqdn, $impersonator)`. `fqdn` is the class of the
+user (stored as `user_fqdn` in the `blame` column), `impersonator` the user acting on their behalf, if any.
 
 ## 📦 Built-in Provider
 
@@ -45,9 +53,11 @@ public function __invoke(): ?UserInterface
     // Prefer email as display name, fall back to identifier
     $username = $user->email ?? $identifier;
 
-    return new User($identifier, $username);
+    return new User($identifier, $username, $user::class);
 }
 ```
+
+(simplified: the actual provider also skips a user without identifier nor email.)
 
 ## 🔧 Creating a Custom Provider
 
@@ -75,7 +85,8 @@ class CustomUserProvider implements UserProviderInterface
 
         return new User(
             (string) $user->id,
-            $user->email
+            $user->email,
+            $user::class,
         );
     }
 }
@@ -198,7 +209,8 @@ class CompositeUserProvider implements UserProviderInterface
         if (null !== $authUser) {
             return new User(
                 (string) $authUser->getAuthIdentifier(),
-                $authUser->email ?? (string) $authUser->getAuthIdentifier()
+                $authUser->email ?? (string) $authUser->getAuthIdentifier(),
+                $authUser::class,
             );
         }
 
