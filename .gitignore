@@ -18,3 +18,4 @@ composer.lock
 /phpunit.xml
 /.phpunit.cache/
 ###< phpunit/phpunit ###
+.claude/worktrees/
