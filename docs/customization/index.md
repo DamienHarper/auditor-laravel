@@ -6,11 +6,12 @@ This section covers how to customize the package's providers.
 
 ## 📋 Overview
 
-The package uses two providers that can be customized, plus an extra data provider for attaching contextual data:
+The package uses three providers that can be customized, plus an extra data provider for attaching contextual data:
 
 | Provider              | Purpose                                  | Default                                   |
 |-----------------------|------------------------------------------|-------------------------------------------|
 | User Provider         | Returns current user information         | `DH\AuditorLaravel\User\UserProvider`     |
+| Security Provider     | Returns the client IP and the guard      | `DH\AuditorLaravel\Security\SecurityProvider` |
 | Role Checker          | Checks if user can view entity audits    | `DH\AuditorLaravel\Security\RoleChecker`  |
 | Extra Data Provider   | Injects contextual data into audit entries | `null` (disabled)                       |
 
@@ -19,11 +20,13 @@ flowchart LR
     subgraph PROVIDERS["Customizable Providers"]
         direction TB
         UP["👤 UserProvider<br>Who made the change?"]
+        SP["🌐 SecurityProvider<br>From which IP and guard?"]
         RC["🛡️ RoleChecker<br>Who can view audits?"]
         ED["📦 ExtraDataProvider<br>Additional context"]
     end
 
     UP --> AUDIT["Audit Entry"]
+    SP --> AUDIT
     RC --> VIEWER["Audit Viewer"]
     ED --> AUDIT
 ```
@@ -37,6 +40,15 @@ The default `UserProvider`:
 - ✅ Gets the current user from `Auth::user()`
 - ✅ Extracts user ID via `getAuthIdentifier()`
 - ✅ Prefers `email` attribute for the username, falls back to identifier
+- ✅ Records the class of the user, and the impersonator given by `impersonator_resolver`
+
+### SecurityProvider
+
+The default `SecurityProvider`:
+
+- ✅ Records the client IP of the HTTP request (`Request::ip()`, trusted proxies applied)
+- ✅ Records the guard as the context (`user_firewall`)
+- ✅ Records nothing outside an HTTP request (commands, queued jobs)
 
 ### RoleChecker
 
@@ -45,7 +57,7 @@ The default `RoleChecker`:
 - ✅ Uses Laravel's `Gate::allows()`
 - ✅ Checks Gate abilities configured per entity
 - ✅ Grants access if no abilities configured
-- ✅ Grants access if no user is authenticated
+- ❌ Denies access to a model that sets abilities when no user is authenticated
 
 ## 🤔 When to Customize
 
@@ -71,5 +83,6 @@ The default `RoleChecker`:
 ## 📚 Customization Guides
 
 - 👤 [User Provider](user-provider.md) - Custom user identification
+- 🌐 [Security Provider](security-provider.md) - Custom IP and context detection
 - 🛡️ [Role Checker](role-checker.md) - Custom access control
 - 📦 [Extra Data](extra-data.md) - Attach additional data to audit entries

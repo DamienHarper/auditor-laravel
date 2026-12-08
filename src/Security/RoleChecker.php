@@ -8,8 +8,14 @@ use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Security\RoleCheckerInterface;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Grants a scope ("view") of an entity when the entity sets no role for it, or when the user authenticated by the
+ * default guard (the user of Gate::allows()) passes one of its Gate abilities. Without user, an entity that sets roles
+ * is refused, as in auditor-bundle: commands and queued jobs included.
+ */
 final readonly class RoleChecker implements RoleCheckerInterface
 {
     /**
@@ -22,14 +28,6 @@ final readonly class RoleChecker implements RoleCheckerInterface
     {
         $provider = $this->container->make(EloquentProvider::class);
 
-        $userProvider = $provider->getAuditor()->getConfiguration()->getUserProvider();
-        $user = null !== $userProvider ? $userProvider() : null;
-
-        if (null === $user) {
-            // No authenticated user — consider access granted (public context or no security configured)
-            return true;
-        }
-
         \assert($provider->getConfiguration() instanceof Configuration);
         $entities = $provider->getConfiguration()->getEntities();
 
@@ -39,16 +37,21 @@ final readonly class RoleChecker implements RoleCheckerInterface
         /** @var null|array<string, list<string>> $roles */
         $roles = \is_array($entityConfig) ? ($entityConfig['roles'] ?? null) : null;
 
-        if (null === $roles) {
-            // No roles configured → access granted
-            return true;
-        }
-
-        if (!\array_key_exists($scope, $roles)) {
+        if (null === $roles || !\array_key_exists($scope, $roles)) {
             // No roles for this scope → access granted
             return true;
         }
 
-        return array_any($roles[$scope], static fn (string $role): bool => Gate::allows($role));
+        // The user of the Gate, not the blame user provider: a custom user_provider or a failing impersonator_resolver
+        // must not change who is checked
+        $user = Auth::user();
+
+        if (null === $user) {
+            return false;
+        }
+
+        $gate = Gate::forUser($user);
+
+        return array_any($roles[$scope], static fn (string $role): bool => $gate->allows($role));
     }
 }

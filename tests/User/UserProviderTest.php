@@ -73,6 +73,49 @@ final class UserProviderTest extends TestCase
         $this->assertSame('42', $user->username);
     }
 
+    public function testAddsTheImpersonatorGivenByTheResolver(): void
+    {
+        $impersonated = new User(['email' => 'jane@example.com']);
+        $impersonated->id = 42;
+
+        $impersonator = new User(['email' => 'admin@example.com']);
+        $impersonator->id = 1;
+        Auth::shouldReceive('user')->andReturn($impersonated);
+
+        $user = new UserProvider(static fn (): User => $impersonator)();
+
+        $this->assertInstanceOf(AuditorUserInterface::class, $user);
+        $this->assertSame('jane@example.com', $user->username);
+        $this->assertInstanceOf(AuditorUserInterface::class, $user->impersonator);
+        $this->assertSame('1', $user->impersonator->identifier);
+        $this->assertSame('admin@example.com', $user->impersonator->username);
+        $this->assertSame(User::class, $user->impersonator->fqdn);
+    }
+
+    public function testNoImpersonatorWhenTheResolverReturnsNull(): void
+    {
+        $authUser = new User();
+        $authUser->id = 42;
+        Auth::shouldReceive('user')->andReturn($authUser);
+
+        $user = new UserProvider(static fn (): null => null)();
+
+        $this->assertInstanceOf(AuditorUserInterface::class, $user);
+        $this->assertNull($user->impersonator);
+    }
+
+    public function testRefusesAnImpersonatorThatIsNoUser(): void
+    {
+        $authUser = new User();
+        $authUser->id = 42;
+        Auth::shouldReceive('user')->andReturn($authUser);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('The impersonator resolver must return an Illuminate\Contracts\Auth\Authenticatable or null, string returned.');
+
+        new UserProvider(static fn (): string => 'admin')();
+    }
+
     public function testReturnsNullWhenUserHasNoIdentifier(): void
     {
         $authUser = $this->createStub(Authenticatable::class);

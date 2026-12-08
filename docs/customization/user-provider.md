@@ -57,7 +57,8 @@ public function __invoke(): ?UserInterface
 }
 ```
 
-(simplified: the actual provider also skips a user without identifier nor email.)
+(simplified: the actual provider also skips a user without identifier nor email, and adds the impersonator returned by
+the [`impersonator_resolver`](../configuration/index.md#impersonator_resolver) option.)
 
 ## 🔧 Creating a Custom Provider
 

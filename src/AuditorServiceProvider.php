@@ -19,7 +19,9 @@ use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
+use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
+use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -41,8 +43,11 @@ class AuditorServiceProvider extends ServiceProvider
         // 1. Symfony EventDispatcher (distinct from Laravel's illuminate/events)
         $this->app->singleton(EventDispatcher::class, static fn (): EventDispatcher => new EventDispatcher());
 
-        // 2. Default UserProvider
-        $this->app->singleton(UserProvider::class, static fn (): UserProvider => new UserProvider());
+        // 2. Default UserProvider and SecurityProvider
+        $this->app->singleton(UserProvider::class, fn (): UserProvider => new UserProvider(
+            $this->resolveCallable($this->app->make('config')->get('auditor.impersonator_resolver'), 'impersonator_resolver')
+        ));
+        $this->app->singleton(SecurityProvider::class, fn (): SecurityProvider => new SecurityProvider($this->app));
 
         // 3. Default RoleChecker (receives container, NOT EloquentProvider, to avoid circular dependency)
         $this->app->singleton(RoleChecker::class, fn (): RoleChecker => new RoleChecker($this->app));
@@ -58,6 +63,13 @@ class AuditorServiceProvider extends ServiceProvider
             ]);
 
             $coreConfig->setUserProvider($this->resolveCallable($config['user_provider'] ?? null, 'user_provider') ?? $this->app->make(UserProvider::class));
+
+            $securityProvider = $this->resolveCallable($config['security_provider'] ?? null, 'security_provider') ?? $this->app->make(SecurityProvider::class);
+            if (true === filter_var($config['anonymize_ip'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) {
+                $securityProvider = new IpAnonymizingSecurityProvider($securityProvider);
+            }
+
+            $coreConfig->setSecurityProvider($securityProvider);
             $coreConfig->setRoleChecker($this->resolveCallable($config['role_checker'] ?? null, 'role_checker') ?? $this->app->make(RoleChecker::class));
 
             $extraDataProvider = $this->resolveCallable($config['extra_data_provider'] ?? null, 'extra_data_provider');

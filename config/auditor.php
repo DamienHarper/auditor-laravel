@@ -123,9 +123,44 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Impersonator resolver callable
+    |
+    | Laravel has no impersonation of its own: return the user impersonating
+    | the authenticated one (an Authenticatable), or null. Stored as the
+    | impersonator of the blame. Used by the default user provider only.
+    | Signature: callable(): ?Authenticatable
+    |--------------------------------------------------------------------------
+    */
+    'impersonator_resolver' => null,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Security provider callable
+    |
+    | null = use the default SecurityProvider: client IP (Request::ip(), with
+    | the trusted proxies) and guard of the current HTTP request.
+    | Provide a callable, or an invokable class resolved from the container.
+    | Signature: callable(): array{0: ?string, 1: ?string}
+    |--------------------------------------------------------------------------
+    */
+    'security_provider' => null,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Anonymize the client IP
+    |
+    | Stores 192.168.1.0 for 192.168.1.42 (the last 8 bytes of an IPv6 are
+    | zeroed), whatever the security provider.
+    |--------------------------------------------------------------------------
+    */
+    'anonymize_ip' => env('AUDITOR_ANONYMIZE_IP', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Role checker callable
     |
-    | null = use the default RoleChecker (Gate::allows()).
+    | null = use the default RoleChecker (Gate::allows()): without user, a
+    | model that sets roles is refused.
     | Provide a callable, or an invokable class resolved from the container.
     |--------------------------------------------------------------------------
     */

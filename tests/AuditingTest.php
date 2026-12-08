@@ -10,7 +10,9 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -82,6 +84,18 @@ final class AuditingTest extends TestCase
         $this->assertSame(User::class, $entry->userFqdn);
     }
 
+    #[DefineEnvironment('resolveAnImpersonator')]
+    public function testTheImpersonatorIsBlamed(): void
+    {
+        $user = new User(['email' => 'jane@example.com']);
+        $user->id = 42;
+        $this->actingAs($user);
+
+        Post::create(['title' => 'First']);
+
+        $this->assertSame(['id' => '1', 'username' => 'admin@example.com', 'fqdn' => User::class], $this->entries()[0]->impersonator);
+    }
+
     public function testNothingIsAuditedWhenAuditingIsDisabled(): void
     {
         $this->app->make(Configuration::class)->disable();
@@ -89,6 +103,16 @@ final class AuditingTest extends TestCase
         Post::create(['title' => 'First']);
 
         $this->assertSame([], $this->entries());
+    }
+
+    protected function resolveAnImpersonator(Application $app): void
+    {
+        $app['config']->set('auditor.impersonator_resolver', static function (): User {
+            $impersonator = new User(['email' => 'admin@example.com']);
+            $impersonator->id = 1;
+
+            return $impersonator;
+        });
     }
 
     #[\Override]
