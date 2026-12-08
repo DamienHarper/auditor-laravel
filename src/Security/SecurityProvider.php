@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Security;
 
 use DH\Auditor\Security\SecurityProviderInterface;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 
@@ -17,29 +18,29 @@ use Illuminate\Http\Request;
  */
 final readonly class SecurityProvider implements SecurityProviderInterface
 {
-    public function __construct(private Application $app) {}
-
     /**
      * @return array{0: null|string, 1: null|string}
      */
     public function __invoke(): array
     {
-        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        // The current container: under Octane, each request has its own
+        $app = Container::getInstance();
+        $request = $app->bound('request') ? $app->make('request') : null;
 
-        if (!$request instanceof Request || !$this->servesHttpRequest($request)) {
+        if (!$request instanceof Request || !$this->servesHttpRequest($app, $request)) {
             return [null, null];
         }
 
         // The auth middleware makes the guard it authenticated with the default one (Auth::shouldUse())
-        $auth = $this->app->make('auth');
+        $auth = $app->make('auth');
         $guard = $auth->getDefaultDriver();
 
         return [$request->ip(), \is_string($guard) && $auth->guard($guard)->check() ? $guard : null];
     }
 
-    private function servesHttpRequest(Request $request): bool
+    private function servesHttpRequest(Container $app, Request $request): bool
     {
         // Before routing (a global middleware), the request has no route yet
-        return !$this->app->runningInConsole() || null !== $request->route();
+        return ($app instanceof Application && !$app->runningInConsole()) || null !== $request->route();
     }
 }

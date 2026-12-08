@@ -172,10 +172,22 @@ return [
     |
     | Called for every audit entry. Inject custom context into extra_data.
     | A callable, or an invokable class resolved from the container.
+    | DH\AuditorLaravel\ExtraData\ExtraDataProvider::class records the name
+    | of the route of the HTTP request.
     | Signature: callable(): ?array
     |--------------------------------------------------------------------------
     */
     'extra_data_provider' => null,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Blame the user who dispatched a queued job
+    |
+    | The current user travels with the job (hidden data of Laravel's
+    | Context) and is blamed for the changes the job makes in a worker.
+    |--------------------------------------------------------------------------
+    */
+    'blame_job_dispatcher' => env('AUDITOR_BLAME_JOB_DISPATCHER', true),
 
     /*
     |--------------------------------------------------------------------------

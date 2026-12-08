@@ -33,7 +33,10 @@ composer phpstan           # static analysis (level max)
 - `symfony/event-dispatcher` → used by `Auditor` core to route `LifecycleEvent` to storage providers
 - `illuminate/events` → used by `EloquentSubscriber` to capture Eloquent model events
 
-These are **two distinct instances**. The Symfony dispatcher is instantiated fresh in the container. Do NOT confuse them.
+These are **two distinct instances**. The Symfony dispatcher is instantiated fresh in the container. Do NOT confuse them. A listener of the Symfony dispatcher hands each `LifecycleEvent` to Laravel's (read from the current container, so `Event::fake()` applies) before it is persisted: applications use `Event::listen(LifecycleEvent::class, …)`.
+
+### Long-running processes
+Services built at boot read the request, the auth and the events through the current container (`Container::getInstance()`, facades): under Octane each request has its own. The Octane `RequestReceived` / `TaskReceived` / `TickReceived` events (listened by name, Octane is not a dependency) reset the provider and the blame context stack; a queued job (not `SyncJob`) resets the provider.
 
 ### Key classes
 
@@ -45,6 +48,9 @@ These are **two distinct instances**. The Symfony dispatcher is instantiated fre
 | `RoleChecker` | `src/Security/RoleChecker.php` | Gate abilities of `Auth::user()` (not the blame user provider) → `RoleCheckerInterface`; refuses without user when roles are set (as the bundle), console included |
 | `SecurityProvider` | `src/Security/SecurityProvider.php` | `[Request::ip(), default guard if it has a user]` of an HTTP request (app not running in the console, or a request with a route: tests), `[null, null]` otherwise |
 | `IpAnonymizingSecurityProvider` | `src/Security/IpAnonymizingSecurityProvider.php` | Wraps the security provider with `anonymize_ip` |
+| `ConsoleBlame` | `src/Blame/ConsoleBlame.php` | `CommandStarting` / `CommandFinished`: command name as user, `console` blame context (as the bundle); not for `Artisan::call()` from HTTP or a job |
+| `QueueBlame` | `src/Blame/QueueBlame.php` | Dispatcher in the hidden Context of a job (`blame_job_dispatcher`), `queue` blame context and dispatcher as user provider in the worker (not for `SyncJob`); `ContextUnwinder` drops the contexts a command or job leaves |
+| `ExtraDataProvider` | `src/ExtraData/ExtraDataProvider.php` | Opt-in `extra_data`: route name |
 | `UpdateSchemaCommand` | `src/Console/UpdateSchemaCommand.php` | `audit:schema:update` Artisan command |
 | `CleanAuditLogsCommand` | `src/Console/CleanAuditLogsCommand.php` | `audit:clean` Artisan command |
 | `InstallCommand` | `src/Console/InstallCommand.php` | `auditor:install`: publishes the config |

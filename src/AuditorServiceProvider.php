@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
+use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\Auditor\Provider\Eloquent\Service\AuditingService;
 use DH\Auditor\Provider\Eloquent\Service\StorageService;
+use DH\AuditorLaravel\Blame\ConsoleBlame;
+use DH\AuditorLaravel\Blame\QueueBlame;
 use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
@@ -25,29 +29,58 @@ use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\NoPendingMigrations;
+use Illuminate\Log\Context\Events\ContextDehydrating;
+use Illuminate\Log\Context\Repository as ContextRepository;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class AuditorServiceProvider extends ServiceProvider
 {
+    /**
+     * The Octane events that start an operation (a request, a task or a tick) in a worker.
+     */
+    private const array OCTANE_OPERATIONS = [
+        'Laravel\Octane\Events\RequestReceived',
+        'Laravel\Octane\Events\TaskReceived',
+        'Laravel\Octane\Events\TickReceived',
+    ];
+
     #[\Override]
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/auditor.php', 'auditor');
 
         // 1. Symfony EventDispatcher (distinct from Laravel's illuminate/events)
-        $this->app->singleton(EventDispatcher::class, static fn (): EventDispatcher => new EventDispatcher());
+        $this->app->singleton(EventDispatcher::class, static function (): EventDispatcher {
+            $dispatcher = new EventDispatcher();
+
+            // Laravel listeners of LifecycleEvent (Event::listen()) run before the entry is persisted, which happens
+            // at priority -1,000,000; the dispatcher is read at each entry, so that Event::fake() applies. They get a
+            // copy, whose payload is kept: stopping its propagation cannot prevent the entry from being written
+            $dispatcher->addListener(LifecycleEvent::class, static function (LifecycleEvent $event): void {
+                $copy = clone $event;
+                Container::getInstance()->make('events')->dispatch($copy);
+                $event->setPayload($copy->getPayload());
+            });
+
+            return $dispatcher;
+        });
 
         // 2. Default UserProvider and SecurityProvider
         $this->app->singleton(UserProvider::class, fn (): UserProvider => new UserProvider(
             $this->resolveCallable($this->app->make('config')->get('auditor.impersonator_resolver'), 'impersonator_resolver')
         ));
-        $this->app->singleton(SecurityProvider::class, fn (): SecurityProvider => new SecurityProvider($this->app));
+        $this->app->singleton(SecurityProvider::class, static fn (): SecurityProvider => new SecurityProvider());
 
         // 3. Default RoleChecker (receives container, NOT EloquentProvider, to avoid circular dependency)
         $this->app->singleton(RoleChecker::class, fn (): RoleChecker => new RoleChecker($this->app));
@@ -79,6 +112,18 @@ class AuditorServiceProvider extends ServiceProvider
 
             return $coreConfig;
         });
+
+        // Blame contexts: the stack of the core configuration, the console and the queue
+        $this->app->singleton(BlameContextStack::class, fn (): BlameContextStack => $this->app->make(AuditorConfiguration::class)->getBlameContextStack());
+        $this->app->singleton(ConsoleBlame::class, fn (): ConsoleBlame => new ConsoleBlame(
+            $this->app->make(AuditorConfiguration::class),
+            $this->app->make(QueueBlame::class),
+            $this->app,
+        ));
+        $this->app->singleton(QueueBlame::class, fn (): QueueBlame => new QueueBlame(
+            $this->app->make(AuditorConfiguration::class),
+            false !== filter_var($this->app->make('config')->get('auditor.blame_job_dispatcher', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+        ));
 
         // 5. Auditor core (uses Symfony EventDispatcher, NOT illuminate/events)
         $this->app->singleton(Auditor::class, fn (): Auditor => new Auditor(
@@ -187,19 +232,39 @@ class AuditorServiceProvider extends ServiceProvider
         // "php artisan optimize" caches the discovered models, "optimize:clear" removes them
         $this->optimizes(optimize: 'auditor:cache', clear: 'auditor:clear');
 
+        $events = $this->app['events'];
+
         // The audit tables follow the configuration of the models, not the migrations: update them after "migrate"
         if (false !== filter_var($config['update_schema_on_migrate'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) {
             $this->app->singleton(UpdateSchemaAfterMigrations::class);
-            $events = $this->app['events'];
             $events->listen(CommandStarting::class, [UpdateSchemaAfterMigrations::class, 'onCommandStarting']);
             $events->listen(CommandFinished::class, [UpdateSchemaAfterMigrations::class, 'onCommandFinished']);
             $events->listen([MigrationsEnded::class, NoPendingMigrations::class], [UpdateSchemaAfterMigrations::class, 'onMigrations']);
         }
 
-        // Reset auditor state before each queue job so long-running workers
-        // don't carry over stale PDO statement caches or pending transaction buffers.
-        $this->app['events']->listen(JobProcessing::class, function (): void {
+        // An Artisan command is blamed for its changes
+        $events->listen(CommandStarting::class, [ConsoleBlame::class, 'onCommandStarting']);
+        $events->listen(CommandFinished::class, [ConsoleBlame::class, 'onCommandFinished']);
+
+        // A queued job is blamed on the user who dispatched it
+        $events->listen(ContextDehydrating::class, fn (ContextDehydrating $event) => $this->app->make(QueueBlame::class)->onContextDehydrating($event->context));
+        $events->listen(JobProcessing::class, function (JobProcessing $event): void {
+            // A job of the "sync" connection runs inside the code that dispatched it
+            if ($event->job instanceof SyncJob) {
+                return;
+            }
+
+            // Long-running workers must not carry over stale prepared statements nor pending buffers
             $this->app->make(EloquentProvider::class)->reset();
+            // Laravel has hydrated the Context of the job before (its listener is registered first)
+            $this->app->make(QueueBlame::class)->onJobProcessing($event, $this->app->make(ContextRepository::class));
+        });
+        $events->listen([JobProcessed::class, JobExceptionOccurred::class, JobFailed::class], [QueueBlame::class, 'onJobEnded']);
+
+        // Octane: nothing of an operation leaks into the next one (the class names are strings: Octane is optional)
+        $events->listen(self::OCTANE_OPERATIONS, function (): void {
+            $this->app->make(EloquentProvider::class)->reset();
+            $this->app->make(BlameContextStack::class)->reset();
         });
     }
 

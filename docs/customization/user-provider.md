@@ -60,6 +60,14 @@ public function __invoke(): ?UserInterface
 (simplified: the actual provider also skips a user without identifier nor email, and adds the impersonator returned by
 the [`impersonator_resolver`](../configuration/index.md#impersonator_resolver) option.)
 
+### 🖥️ Console commands
+
+While an Artisan command runs, the user provider (the default one or a custom one) is replaced by one that returns the
+command name as identifier and username, as auditor-bundle does: the changes of `php artisan app:import-users` are
+blamed on `app:import-users`, and the provider is restored when the command ends. A command run with `Artisan::call()`
+from an HTTP request or a queued job keeps the user of its caller. A queued job processed by `queue:work` is blamed on
+the user who dispatched it: the user provider returns that user while the job runs, see [Blame Context](blame-context.md).
+
 ## 🔧 Creating a Custom Provider
 
 ### Basic Example
@@ -161,19 +169,15 @@ namespace App\Audit;
 use DH\Auditor\User\User;
 use DH\Auditor\User\UserInterface;
 use DH\Auditor\User\UserProviderInterface;
-use Illuminate\Http\Request;
 
 class OAuthUserProvider implements UserProviderInterface
 {
-    public function __construct(
-        private readonly Request $request,
-    ) {}
-
     public function __invoke(): ?UserInterface
     {
-        // User info from OAuth headers set by your gateway
-        $userId   = $this->request->header('X-User-Id');
-        $userName = $this->request->header('X-User-Email');
+        // User info from OAuth headers set by your gateway; read the request when the provider is called, as it is
+        // built once, at boot
+        $userId   = request()->header('X-User-Id');
+        $userName = request()->header('X-User-Email');
 
         if (null === $userId) {
             return null;

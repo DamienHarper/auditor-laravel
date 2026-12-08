@@ -35,6 +35,7 @@ return [
     'anonymize_ip'         => env('AUDITOR_ANONYMIZE_IP', false),
     'role_checker'         => null,
     'extra_data_provider'  => null,
+    'blame_job_dispatcher' => env('AUDITOR_BLAME_JOB_DISPATCHER', true),
 
     'viewer' => [
         'enabled'    => env('AUDITOR_VIEWER_ENABLED', false),
@@ -311,10 +312,20 @@ that sets abilities is refused.
 'extra_data_provider' => App\Audit\ExtraDataProvider::class,
 ```
 
-The callable must return `?array`.
+The callable must return `?array`. The built-in `DH\AuditorLaravel\ExtraData\ExtraDataProvider` records the name of the
+route of the HTTP request (`{"route": "posts.update"}`), as auditor-bundle's.
 
 > [!TIP]
 > See [Extra Data](../customization/extra-data.md) for details and examples.
+
+### blame_job_dispatcher
+
+| Type   | Default | Description                                                    |
+|--------|---------|----------------------------------------------------------------|
+| `bool` | `true`  | Blame the user who dispatched a queued job for its changes     |
+
+The user is added to the hidden data of Laravel's [Context](https://laravel.com/docs/context), which travels in the
+payload of the job (`AUDITOR_BLAME_JOB_DISPATCHER=false` to turn it off). See [Blame Context](../customization/blame-context.md#-queued-jobs).
 
 ## 👁️ Viewer Options
 
