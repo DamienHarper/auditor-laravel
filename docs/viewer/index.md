@@ -46,6 +46,7 @@ The viewer registers these routes, under the `viewer.prefix` (`audit` by default
 | Route name            | URL                              | Description                        |
 |-----------------------|----------------------------------|------------------------------------|
 | `auditor.index`       | `/audit`                         | Overview                           |
+| `auditor.export`      | `/audit/export`                  | Export of audit entries (streamed) |
 | `auditor.entity`      | `/audit/{entity}/{id?}`          | Stream of a model, or history of an object |
 | `auditor.transaction` | `/audit/transaction/{hash}`      | One action (database transaction)  |
 | `auditor.user`        | `/audit/user/{id}`               | Actions of one user                |
@@ -148,6 +149,33 @@ page.
 From the history of an object, **Compare two states** lists its revisions: pick two of them to see the state of the
 object before and after the changes made between them, field by field. The page links to the previous and next
 revisions, so that the comparison can be moved along the history.
+
+## 📤 Export
+
+`/audit/export` streams audit entries, so that large exports do not load everything in memory. The history of an
+object links to the export of its entries.
+
+| Parameter    | Description                                                                         |
+|--------------|-------------------------------------------------------------------------------------|
+| `format`     | `ndjson` (default, recommended for large exports), `json` or `csv`                  |
+| `entity`     | Model to export (`App-Models-Post`); all the models the user can view when omitted  |
+| `id`         | Object ID                                                                           |
+| `from`, `to` | Creation date range (`2026-01-01`, `2026-01-31 23:59:59`), read in the auditor timezone |
+| `blame_id`   | User ID                                                                             |
+| `anonymize`  | `1` to remove the user (ID, name, class, guard, impersonator) and the IP address    |
+
+```
+/audit/export?entity=App-Models-Post&format=csv&from=2026-01-01
+```
+
+It is the `AuditExporter` of the Eloquent provider, as the [`audit:export`](../maintenance/export.md) command: the same
+columns (`Entry::toArray()`, diffs and extra data as JSON in CSV), and a date without time is its midnight. The export
+follows the access rules of the viewer (see [Access Control](#-access-control)): a model the user cannot view is
+refused (403, before the model is even looked up), or left out when no model is given; a model that is not audited
+answers 404; an unknown format or an invalid date answers 400. The parameters are checked, and the queries built
+through the [`read_scope`](../configuration/index.md#read_scope), before the download starts: a model the read scope
+refuses answers 403 too (and is left out when no model is given). Once the download has started, an error (a database
+failure) can only cut it short.
 
 ## 📊 Activity Graph
 
@@ -255,8 +283,9 @@ give it a nullable one (`?User $user`) to decide for them too.
 
 ### Middleware
 
-The `viewer.middleware` option sets the middleware of every route of the viewer (`AuthorizeViewer`, which checks the
-gate, is added after them):
+The `viewer.middleware` option sets the middleware of every route of the viewer and of the export. The package adds
+its own around them: the [access log](#access-log) first (when it is on), then `EnsureAuditorIsEnabled` (404 while
+auditor is disabled), then yours, then `AuthorizeViewer`, which checks the gate:
 
 ```php
 'viewer' => [
@@ -298,6 +327,57 @@ those of the current tenant, set the [`read_scope`](../configuration/index.md#re
 through it, as the `Auditor` facade and the `Reader` do, and the counts and pages only cover the entries in the scope.
 The user and type lists of a model stream then come from the 2,000 most recent entries in the scope, and the activity
 graph, the counts and the authors of a history are not cached.
+
+### Access Log
+
+The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+`info` level, in a log channel of `config/logging.php`. It is off by default:
+
+```dotenv
+AUDITOR_VIEWER_ACCESS_LOG=true
+AUDITOR_VIEWER_ACCESS_LOG_CHANNEL=audit_access   # the default channel when empty
+```
+
+```
+Audit viewer request: auditor.export {"route":"auditor.export","route_params":[],"query":{"format":"csv","entity":"App-Models-Post","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
+```
+
+The context holds:
+
+- `route` and `route_params`: the page (the model, the object id, the transaction or the user it shows);
+- `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
+  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited model. A
+  searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
+- `unknown_params`: the number of the other parameters, whose names are not logged either;
+- `status`: the status code of the response. A request refused by the middleware (a guest sent to the login page),
+  by the `viewAudit` gate or by the `view` roles is logged (`302`, `403`…). For an export, the status is known when
+  the download starts: a `200` does not tell that the stream ended without error. Nothing is logged while auditor is
+  disabled;
+- `user`: the user of the [user provider](../customization/user-provider.md), as in the audit entries (the email of
+  the user, or their id), null for a guest; `impersonator`: the user who impersonates them (the
+  [`impersonator_resolver`](../configuration/index.md#impersonator_resolver)), null otherwise;
+- `ip`: the client IP given by the [security provider](../customization/security-provider.md), as in the audit
+  entries: anonymized when [`anonymize_ip`](../configuration/index.md#anonymize_ip) is on.
+
+To keep these lines apart, give them a channel of their own:
+
+```php
+// config/logging.php
+'channels' => [
+    'audit_access' => [
+        'driver' => 'daily',
+        'path' => storage_path('logs/audit-access.log'),
+        'level' => 'info',
+        'days' => 90,
+    ],
+],
+```
+
+> [!NOTE]
+> It is an application log, not an audit of reads: nothing is written to the audit tables. The histories that your
+> own pages read (the [`<x-auditor::history>`](../histories.md#-in-your-pages) component, `auditHistory()`) are not
+> logged.
 
 ## 🔗 URL Format
 
@@ -597,6 +677,8 @@ resources/views/vendor/auditor/
 │   ├── phrase.blade.php            # A phrase
 │   ├── object-reference.blade.php  # An object named by a phrase
 │   └── partials/                   # Icons, origin badges, day headings, values
+├── components/
+│   └── history.blade.php           # <x-auditor::history> component
 └── layout.blade.php                # Base layout
 ```
 
@@ -667,7 +749,8 @@ overridable in `lang/vendor/auditor/{locale}/viewer.php`; the phrases are descri
 AUDITOR_VIEWER_ENABLED=false
 ```
 
-Its routes are not registered: `/audit` answers 404. A model without audit table (disabled with
+Its routes are not registered: `/audit` answers 404. While auditor itself is disabled (`AUDITOR_ENABLED=false`, or
+`Configuration::disable()` at runtime), the viewer and the export answer 404 too. A model without audit table (disabled with
 `skip_disabled_entities`) has no pages either: they answer 404, and the overview leaves it out.
 
 ---

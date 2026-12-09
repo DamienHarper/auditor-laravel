@@ -262,6 +262,9 @@ class AuditorServiceProvider extends ServiceProvider
             __DIR__.'/../resources/dist' => $this->app->publicPath('vendor/auditor'),
         ], ['auditor-assets', 'laravel-assets']);
 
+        // <x-auditor::history>: the history of a model in the pages of the application
+        $this->app->make('blade.compiler')->componentNamespace('DH\AuditorLaravel\View\Components', 'auditor');
+
         // $auditor in the views of the package: the counterpart of the Twig functions of auditor-bundle
         $this->app->make('view')->composer('auditor::*', fn (View $view) => $view->with('auditor', $this->app->make(ViewerHelpers::class)));
 
@@ -374,7 +377,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -392,6 +395,24 @@ class AuditorServiceProvider extends ServiceProvider
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
             'activity_graph' => self::activityGraphOptions($viewer['activity_graph'] ?? []),
+            'access_log' => self::accessLogOptions($viewer['access_log'] ?? null),
+        ];
+    }
+
+    /**
+     * The access log of the viewer and of the export: off by default, written to a log channel of the "logging"
+     * config (null for the default one). A boolean or an environment value ("1", "off"…) turns it on or off.
+     *
+     * @return array{enabled: bool, channel: ?string}
+     */
+    public static function accessLogOptions(mixed $accessLog): array
+    {
+        $accessLog = \is_array($accessLog) ? $accessLog : ['enabled' => $accessLog];
+        $channel = $accessLog['channel'] ?? null;
+
+        return [
+            'enabled' => self::bool($accessLog['enabled'] ?? false, false),
+            'channel' => \is_string($channel) && '' !== $channel ? $channel : null,
         ];
     }
 

@@ -12,6 +12,7 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Http\Middleware\AuthorizeViewer;
+use DH\AuditorLaravel\Http\Middleware\EnsureAuditorIsEnabled;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
@@ -222,6 +223,40 @@ final class AuditorServiceProviderTest extends TestCase
         yield 'empty store, negative ttl' => [['cache' => ['store' => '', 'ttl' => -1]], array_replace($defaults, ['cache' => ['enabled' => true, 'store' => null, 'ttl' => 0]])];
     }
 
+    /**
+     * @param array{enabled: bool, channel: ?string} $expected
+     */
+    #[DataProvider('provideAccessLogOptionsCases')]
+    public function testAccessLogOptions(mixed $accessLog, array $expected): void
+    {
+        $this->assertSame($expected, AuditorServiceProvider::accessLogOptions($accessLog));
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions(['access_log' => $accessLog])['access_log']);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, array{enabled: bool, channel: ?string}}>
+     */
+    public static function provideAccessLogOptionsCases(): iterable
+    {
+        yield 'null: off' => [null, ['enabled' => false, 'channel' => null]];
+
+        yield 'empty: off' => [[], ['enabled' => false, 'channel' => null]];
+
+        yield 'true' => [true, ['enabled' => true, 'channel' => null]];
+
+        yield 'env "on"' => ['on', ['enabled' => true, 'channel' => null]];
+
+        yield 'env "1" and a channel' => [['enabled' => '1', 'channel' => 'audit'], ['enabled' => true, 'channel' => 'audit']];
+
+        yield 'env "false"' => [['enabled' => 'false', 'channel' => 'audit'], ['enabled' => false, 'channel' => 'audit']];
+
+        yield 'unreadable' => [['enabled' => 'maybe'], ['enabled' => false, 'channel' => null]];
+
+        yield 'empty channel: the default one' => [['enabled' => true, 'channel' => ''], ['enabled' => true, 'channel' => null]];
+
+        yield 'channel that is not a name' => [['enabled' => true, 'channel' => ['audit']], ['enabled' => true, 'channel' => null]];
+    }
+
     #[TestWith(['1', true])]
     #[TestWith(['0', false])]
     #[TestWith([null, false])]
@@ -392,7 +427,8 @@ final class AuditorServiceProviderTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertSame('audit', $route->getPrefix());
-        $this->assertSame(['web', 'auth', AuthorizeViewer::class], $route->middleware());
+        // no access log by default
+        $this->assertSame([EnsureAuditorIsEnabled::class, 'web', 'auth', AuthorizeViewer::class], $route->middleware());
     }
 
     public function testSymfonyDispatcherIsDistinctFromLaravelDispatcher(): void

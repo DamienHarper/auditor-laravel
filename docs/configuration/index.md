@@ -60,6 +60,10 @@ return [
             'layout'  => 'bottom',
             'cache'   => ['enabled' => true, 'store' => null, 'ttl' => 300],
         ],
+        'access_log'     => [
+            'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
+            'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
+        ],
     ],
     'change_describers' => [],
 ];
@@ -664,7 +668,7 @@ Environment values are read as booleans (`true`, `1`, `on`, `yes`; `false`, `0`,
 
 | Type  | Default | Description              |
 |-------|---------|--------------------------|
-| `int` | `50`    | Actions per page         |
+| `int` | `50`    | Actions per page of the viewer, and of the `<x-auditor::history>` component by default |
 
 An integer string (`'25'`) is accepted; a value below 1 or not an integer falls back to 50.
 
@@ -721,6 +725,24 @@ Result: viewer available at `/admin/audit`.
 `false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph; `'cache' => false` turns its cache off.
 A missing or null key keeps its default, a `days` value out of range is brought back to 1 or 30, an unknown layout
 falls back to `bottom`. See [Activity Graph](../viewer/index.md#-activity-graph).
+
+### viewer.access_log
+
+| Type          | Default | Description                                                         |
+|---------------|---------|---------------------------------------------------------------------|
+| `array\|bool` | off     | One log line per request of the viewer and of the export            |
+
+```php
+'viewer' => [
+    'access_log' => [
+        'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
+        'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),   // a channel of config/logging.php, null for the default one
+    ],
+],
+```
+
+`true` (or `AUDITOR_VIEWER_ACCESS_LOG` set to `1`, `on`…) turns it on, in the default channel; an empty channel is the
+default one. See [Access Log](../viewer/index.md#access-log).
 
 ## 💬 change_describers
 

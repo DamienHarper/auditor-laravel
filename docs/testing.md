@@ -78,6 +78,10 @@ it('renames a user', function () {
 
 The audit entries of a database transaction are written when it commits, and changes made outside a transaction right
 away. `RefreshDatabase` and `DatabaseTransactions` run each test in a transaction that is rolled back and never
-committed: the Eloquent provider does not write the entries of such a test yet. Use `DatabaseMigrations` or
-`DatabaseTruncation` in the tests that assert on audit entries. With `DatabaseMigrations`, the audit tables are
-created after the migrations (see [`update_schema_on_migrate`](configuration/index.md)).
+committed: the Eloquent provider recognizes that transaction and writes the entries of the test inside it, so the
+assertions see them, and they are rolled back with the test. A transaction that the test opens itself
+(`DB::transaction()`) writes its entries when it commits, and none when it rolls back, as in production.
+
+`DatabaseMigrations` and `DatabaseTruncation` work as well. With `RefreshDatabase` and `DatabaseMigrations`, the audit
+tables are created after the migrations (see [`update_schema_on_migrate`](configuration/index.md)); with
+`DatabaseTransactions`, create them with `audit:schema:update` like the tables of the test.
