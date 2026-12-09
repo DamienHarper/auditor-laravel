@@ -1,5 +1,5 @@
 ---
-description: "Read the history of a model in a Laravel application: the HasAuditHistory trait, audit roots, cursor pages, the last change of a field, the Auditor facade and the <x-auditor::history> component."
+description: "Read the history of a model in a Laravel application: the HasAuditHistory trait, audit roots, cursor pages, the last change of a field, the Auditor facade and the Blade history component."
 ---
 
 # Histories
