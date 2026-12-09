@@ -299,6 +299,47 @@ final class TeamScope
 'read_scope' => App\Audit\TeamScope::class,
 ```
 
+To keep the entries of the current tenant, record the tenant in the extra data of the entries with an
+[extra data provider](../customization/extra-data.md), and filter on it with a `JsonFilter`:
+
+```php
+namespace App\Audit;
+
+final class TenantExtraData
+{
+    public function __invoke(): ?array
+    {
+        $tenant = auth()->user()?->tenant_id;
+
+        return null === $tenant ? null : ['tenant' => (string) $tenant];
+    }
+}
+```
+
+```php
+namespace App\Audit;
+
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\JsonFilter;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
+
+final class TenantScope
+{
+    public function __invoke(Query $query, string $entity): void
+    {
+        // strict: refuse to run without native JSON support rather than fall back to approximate LIKE patterns
+        $query->addFilter(new JsonFilter('extra_data', 'tenant', (string) auth()->user()?->tenant_id, strict: true));
+    }
+}
+```
+
+```php
+'extra_data_provider' => App\Audit\TenantExtraData::class,
+'read_scope'          => App\Audit\TenantScope::class,
+```
+
+Native JSON support is needed (MySQL 5.7, MariaDB 10.2.3, PostgreSQL 9.4, SQLite 3.38 or later); see
+[Filtering by Extra Data](../customization/extra-data.md#-filtering-by-extra-data-jsonfilter).
+
 - The filters of the scope are ANDed with those of the caller, even on the same column, and `resetQueryPart('filters')`
   keeps them: a caller cannot widen the scope.
 - Read the user, the team or the tenant when the scope is called, not in its constructor: the class is built once,

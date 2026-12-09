@@ -10,6 +10,8 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Facades\Auditor;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use DH\AuditorLaravel\Tests\Fixtures\ReadScope\TenantExtraData;
+use DH\AuditorLaravel\Tests\Fixtures\ReadScope\TenantScope;
 use DH\AuditorLaravel\Tests\Fixtures\ReadScope\VisiblePostScope;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +86,19 @@ final class ReadScopeTest extends TestCase
         ;
     }
 
+    #[DefineEnvironment('scopeToTheCurrentTenant')]
+    public function testATenantScopeReadsTheExtraData(): void
+    {
+        $this->app->make('config')->set('audit_test.tenant', 'acme');
+        $acme = Post::create(['title' => 'Acme']);
+        $this->app->make('config')->set('audit_test.tenant', 'globex');
+        Post::create(['title' => 'Globex']);
+
+        $this->app->make('config')->set('audit_test.tenant', 'acme');
+
+        $this->assertSame([(string) $acme->id], $this->objectIds($this->app->make(Reader::class)->createQuery(Post::class)->execute()));
+    }
+
     public function testThereIsNoScopeByDefault(): void
     {
         $defaults = require __DIR__.'/../config/auditor.php';
@@ -107,6 +122,12 @@ final class ReadScopeTest extends TestCase
         $this->expectExceptionMessage('The "auditor.read_scope" option must be a callable or the name of an invokable class, string given.');
 
         $this->app->make(Configuration::class);
+    }
+
+    protected function scopeToTheCurrentTenant(Application $app): void
+    {
+        $app['config']->set('auditor.read_scope', TenantScope::class);
+        $app['config']->set('auditor.extra_data_provider', TenantExtraData::class);
     }
 
     protected function scopeToTheFirstPost(Application $app): void
