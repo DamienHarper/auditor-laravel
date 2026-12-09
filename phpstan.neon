@@ -5,6 +5,9 @@ parameters:
 
     paths:
         - src
+        # the users of the traits of src, which PHPStan only analyses where they are used
+        - tests/Fixtures/Post.php
+        - tests/PHPStan
 
     ignoreErrors:
         - identifier: missingType.iterableValue

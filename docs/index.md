@@ -26,6 +26,8 @@ slug: /
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
 - 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
+- 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last
+- 🧪 **Test assertions** - `assertAuditCount()` and `assertAuditFieldChanged()` in the tests of your application
 
 ## 🏗️ Architecture Overview
 
@@ -71,6 +73,8 @@ flowchart TB
 | `UserProvider`        | `DH\AuditorLaravel\User\UserProvider`                            | Gets current user from `Auth::user()`    |
 | `RoleChecker`         | `DH\AuditorLaravel\Security\RoleChecker`                         | Checks access via `Gate::allows()`       |
 | `Auditor` facade      | `DH\AuditorLaravel\Facades\Auditor`                              | Static access to the `Reader` service    |
+| `HasAuditHistory`     | `DH\AuditorLaravel\Concerns\HasAuditHistory`                     | Model trait: history and last changes    |
+| `InteractsWithAudits` | `DH\AuditorLaravel\Testing\InteractsWithAudits`                  | Test trait: assertions on audit entries  |
 | `AuditController`     | (internal)                                                       | Web UI for audit logs                    |
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
@@ -90,6 +94,8 @@ flowchart TB
 - 🏁 [Quick Start](getting-started/quick-start.md)
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
+- 📜 [Histories](histories.md)
+- 🧪 [Testing](testing.md)
 - 🧹 [Retention](maintenance/retention.md)
 - 📸 [Snapshots](maintenance/snapshots.md)
 - 📤 [Export](maintenance/export.md)
