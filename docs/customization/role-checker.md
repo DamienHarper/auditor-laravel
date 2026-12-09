@@ -61,7 +61,8 @@ blame does not take part in the check.
 
 > [!IMPORTANT]
 > Artisan commands, queued jobs, the scheduler and Tinker have no authenticated user: reading the audits of a model
-> that sets abilities is refused there (`AccessDeniedException`), as in auditor-bundle. To read them from the console,
+> that sets abilities is refused there (`AccessDeniedException`), as in auditor-bundle. `audit:export` fails for such
+> a model named, and leaves it out (listed on the error output) when it exports every model. To read them from the console,
 > register a checker that grants it, and delegates to the built-in one otherwise:
 >
 > ```php

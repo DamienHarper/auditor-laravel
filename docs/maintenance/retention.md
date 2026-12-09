@@ -140,5 +140,6 @@ as the Doctrine provider's command) and `--include`, and `--force` where the com
 
 ## 🚀 Next Steps
 
+- 📤 [Export](export.md) the entries before deleting them
 - ⚙️ [Configuration Reference](../configuration/index.md)
 - 🏷️ [Entity Attributes](../configuration/attributes.md)

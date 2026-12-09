@@ -91,6 +91,8 @@ flowchart TB
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
 - 🧹 [Retention](maintenance/retention.md)
+- 📸 [Snapshots](maintenance/snapshots.md)
+- 📤 [Export](maintenance/export.md)
 - 👁️ [Audit Viewer](viewer/index.md)
 
 ## 🔗 Related Projects
