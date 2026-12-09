@@ -126,6 +126,32 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Batch INSERT
+    |
+    | 0: each audit entry is written with its own INSERT. A positive value
+    | buffers the entries of the transaction being committed and writes them
+    | with multi-row INSERTs, right before the COMMIT or as soon as that many
+    | rows are buffered (100 to 1000 is a good start); in auto-commit mode,
+    | the entries of a change are written right after it, through the
+    | buffer. A buffered entry gets no 'id' in its LifecycleEvent payload
+    | (Event::listen() listeners never see one: they run before the write).
+    |--------------------------------------------------------------------------
+    */
+    'batch_size' => env('AUDITOR_BATCH_SIZE', 0),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Compressed audit columns (MariaDB only)
+    |
+    | Stores the 'diffs' and 'extra_data' columns compressed (JSON COMPRESSED).
+    | No effect on MySQL, PostgreSQL and SQLite. Run audit:schema:update (or
+    | migrate) after changing it to convert the existing audit tables.
+    |--------------------------------------------------------------------------
+    */
+    'compression' => env('AUDITOR_COMPRESSION', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Entities to audit (programmatic configuration)
     |
     | Example:
