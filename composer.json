@@ -28,6 +28,7 @@
     "php": ">=8.4",
     "damienharper/auditor": "^5.0",
     "damienharper/auditor-eloquent-provider": "^1.0",
+    "dragonmantank/cron-expression": "^3.4",
     "illuminate/auth": "^13.0",
     "illuminate/console": "^13.0",
     "illuminate/database": "^13.0",

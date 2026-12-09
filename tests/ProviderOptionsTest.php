@@ -186,8 +186,13 @@ final class ProviderOptionsTest extends TestCase
             ->doesntExpectOutputToContain('posts_audit')
             ->assertExitCode(0)
         ;
-        $this->artisan('audit:clean')->doesntExpectOutputToContain('posts_audit')->assertExitCode(0);
-        $this->artisan('audit:clean', ['--entity' => Post::class])
+        $this->artisan('audit:clean', ['--force' => true])
+            ->expectsOutputToContain('Cleaning 1 audit table')
+            ->expectsOutputToContain('comments_audit')
+            ->doesntExpectOutputToContain('posts_audit')
+            ->assertExitCode(0)
+        ;
+        $this->artisan('audit:clean', ['--include' => [Post::class]])
             ->expectsOutput(\sprintf('Entity "%s" has no audit table.', Post::class))
             ->assertExitCode(1)
         ;
@@ -205,6 +210,53 @@ final class ProviderOptionsTest extends TestCase
         $this->expectExceptionMessage(\sprintf('The "%s" option of model "%s" must be an array of column names.', $option, Post::class));
 
         $this->app->make(Configuration::class);
+    }
+
+    #[TestWith([['max_age' => 'P1Y', 'max_entries' => 100], true])]
+    #[TestWith([['max_age' => null, 'max_entries' => null], true])]
+    #[TestWith([['max_age' => '1 year'], false])]
+    #[TestWith([['max_age' => 'P0D'], false])]
+    #[TestWith([['max_age' => 365], false])]
+    #[TestWith([['max_entries' => 0], false])]
+    #[TestWith([['max_entries' => '1e2'], false])]
+    #[TestWith([['max_entries' => '99999999999999999999'], false])]
+    #[TestWith([['max_entries' => '-1'], false])]
+    #[TestWith([['max_entries' => 1.5], false])]
+    public function testTheRetentionOptionsOfAModelAreChecked(array $options, bool $valid): void
+    {
+        $this->app->make('config')->set('auditor.entities', [Post::class => $options]);
+        $this->app->forgetInstance(Configuration::class);
+
+        if (!$valid) {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage(\sprintf('The retention options of model "%s" are invalid: "max_age" must be an ISO 8601 duration greater than zero (such as "P12M"), "max_entries" a positive integer.', Post::class));
+        }
+
+        $this->assertArrayHasKey(Post::class, $this->app->make(Configuration::class)->getEntities());
+    }
+
+    /**
+     * Environment values: digits for "max_entries", an empty string for "nothing".
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $expected
+     */
+    #[TestWith([['max_age' => 'P1Y', 'max_entries' => '100'], ['max_age' => 'P1Y', 'max_entries' => 100]])]
+    #[TestWith([['max_entries' => '0100'], ['max_entries' => 100]])]
+    #[TestWith([['max_age' => '', 'max_entries' => ''], ['max_age' => null, 'max_entries' => null]])]
+    #[TestWith([['ignored_columns' => ['body']], ['ignored_columns' => ['body']]])]
+    public function testTheRetentionOptionsOfAModelAreNormalized(array $options, array $expected): void
+    {
+        $this->app->make('config')->set('auditor.entities', [Post::class => $options]);
+        $this->app->forgetInstance(Configuration::class);
+
+        $entity = $this->app->make(Configuration::class)->getEntities()[Post::class];
+
+        foreach ($expected as $option => $value) {
+            $this->assertSame($value, $entity[$option] ?? null, $option);
+        }
+
+        $this->assertSame(\array_key_exists('max_entries', $expected), \array_key_exists('max_entries', $entity));
     }
 
     public function testColumnListsMayHaveKeys(): void

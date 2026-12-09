@@ -56,6 +56,20 @@ class Post extends Model
 }
 ```
 
+### Retention Policy
+
+`maxAge` (an ISO 8601 duration) and `maxEntries` (a positive integer) set the retention policy of the model, applied by
+`audit:clean` (see [Retention](../maintenance/retention.md)):
+
+```php
+#[Auditable(maxAge: 'P2Y', maxEntries: 10000)]
+class Payment extends Model {}
+```
+
+The `max_age` and `max_entries` options of the model in `entities` override them key by key (`'max_age' => null`
+disables the attribute value). An invalid value throws when the attribute is read (at the first change of the model,
+or by `audit:clean`), while an invalid option throws when the configuration is loaded.
+
 ## 🚫 #[Ignore]
 
 Excludes a model property from being audited.
@@ -197,9 +211,9 @@ class Comment extends Model
 - The index table (`audit_root`, with the `table_prefix`) is created by `audit:schema:update`, and after `migrate`
   (see [`update_schema_on_migrate`](index.md#update_schema_on_migrate)).
 - After adding a root to a model whose entries already exist, `php artisan audit:roots:rebuild` indexes them (see
-  [Rebuilding the index](#rebuilding-the-index)). When `audit:clean` deletes entries of an audit table, it also deletes
-  the index rows of that table whose entry is gone (rows written by hand included). The rows of an audit table that is
-  no longer audited are left: delete them yourself.
+  [Rebuilding the index](#rebuilding-the-index)). When `audit:clean` cleans an audit table, it also deletes the index
+  rows of that table whose entry is gone (rows written by hand included). The rows of an audit table that is no longer
+  audited are left: delete them yourself.
 
 ### Rebuilding the index
 

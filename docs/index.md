@@ -90,6 +90,7 @@ flowchart TB
 - 🏁 [Quick Start](getting-started/quick-start.md)
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
+- 🧹 [Retention](maintenance/retention.md)
 - 👁️ [Audit Viewer](viewer/index.md)
 
 ## 🔗 Related Projects
