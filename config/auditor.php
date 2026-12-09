@@ -108,6 +108,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Read scope callable
+    |
+    | Applied to every query of the reader (viewer, Auditor facade, Reader),
+    | to restrict what can be read, e.g. the entries of the current tenant.
+    | Its filters are ANDed with those of the caller, who cannot widen them.
+    | A callable, or an invokable class resolved from the container.
+    | Signature: callable(Query $query, string $entity): void
+    |--------------------------------------------------------------------------
+    */
+    'read_scope' => null,
+
+    /*
+    |--------------------------------------------------------------------------
     | Record the last state of a deleted model
     |
     | A "remove" entry records the last value of every audited column.

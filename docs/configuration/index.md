@@ -29,6 +29,7 @@ return [
     'ignored_columns_resolver' => null,
     'entity_label_resolver'    => null,
     'root_resolver'            => null,
+    'read_scope'               => null,
     'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
     'batch_size'               => env('AUDITOR_BATCH_SIZE', 0),
@@ -54,7 +55,7 @@ return [
 ```
 
 > [!NOTE]
-> The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `root_resolver`, `user_provider`, `impersonator_resolver`,
+> The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `root_resolver`, `read_scope`, `user_provider`, `impersonator_resolver`,
 > `security_provider`, `role_checker`, `extra_data_provider`) take a callable or the name of an invokable class. A class
 > is built by the container once, when the configuration is loaded: under Octane, read the request, the user or the
 > locale when it is called (`request()`, `Auth::user()`, `app()->getLocale()`) rather than in its constructor. Prefer
@@ -264,6 +265,46 @@ final class PaymentRoots
 - With a resolver, every audited model counts as having roots: run `audit:schema:update` (or `migrate`) after setting
   it on an application that had no root yet, since writing an entry fails until the index table exists.
 - Its roots cannot be replayed by `audit:roots:rebuild`, which keeps them.
+
+### read_scope
+
+| Type                     | Default | Description                                                      |
+|--------------------------|---------|------------------------------------------------------------------|
+| `callable\|string\|null` | `null`  | Restricts every query of the reader, for instance to one tenant  |
+
+This callable is applied to every query the reader creates: the [viewer](../viewer/index.md), the `Auditor` facade and
+the `Reader` (`createQuery()`, `getLastChanges()`, `getFieldHistory()`, the transaction queries…). It receives the
+query and the class of the model it reads (`callable(Query $query, string $entity): void`), and adds filters to the
+query, for instance to keep the entries written by the members of the current team:
+
+```php
+namespace App\Audit;
+
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
+
+final class TeamScope
+{
+    public function __invoke(Query $query, string $entity): void
+    {
+        $members = auth()->user()?->team?->members()->pluck('id')->map(strval(...))->all() ?? [];
+
+        // no member (no user, no team): an id that matches no entry
+        $query->addFilter(new SimpleFilter(Query::USER_ID, [] === $members ? [''] : $members));
+    }
+}
+```
+
+```php
+'read_scope' => App\Audit\TeamScope::class,
+```
+
+- The filters of the scope are ANDed with those of the caller, even on the same column, and `resetQueryPart('filters')`
+  keeps them: a caller cannot widen the scope.
+- Read the user, the team or the tenant when the scope is called, not in its constructor: the class is built once,
+  when the configuration is loaded (see the note on callable options above).
+- The commands do not read through the reader: `audit:clean` deletes the old entries of every tenant, and
+  `audit:roots:rebuild` indexes every entry.
 
 ### full_snapshot_on_remove
 
