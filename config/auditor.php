@@ -178,6 +178,10 @@ return [
     |           'diff_label_resolvers' => ['category_id' => CategoryLabel::class],
     |           // also in the history of its author, as #[AuditRoot]
     |           'roots' => ['author'],
+    |           // retention policy, applied by audit:clean (as #[Auditable(maxAge:, maxEntries:)])
+    |           'max_age'     => 'P2Y',   // ISO 8601 duration
+    |           'max_entries' => 10000,   // keep the N most recent entries
+    |           // (null turns off the value of the attribute)
     |       ],
     |   ],
     |
@@ -186,6 +190,22 @@ return [
     |--------------------------------------------------------------------------
     */
     'entities' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Scheduled pruning
+    |
+    | 'schedule': a cron expression ("0 3 * * *", "@daily") that schedules
+    | "audit:clean --policies": only the retention policies of the models
+    | ('max_age', 'max_entries') apply, a model without policy is left
+    | alone, unless 'default_max_age' (ISO 8601 duration) is set. Off when
+    | null. Needs the Laravel scheduler (schedule:run or schedule:work).
+    |--------------------------------------------------------------------------
+    */
+    'retention' => [
+        'schedule' => env('AUDITOR_RETENTION_SCHEDULE'),
+        'default_max_age' => env('AUDITOR_RETENTION_DEFAULT_MAX_AGE'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -36,6 +36,10 @@ return [
     'compression'              => env('AUDITOR_COMPRESSION', false),
     'entities'             => [],
     'discover'             => [app_path('Models')],
+    'retention'            => [
+        'schedule'        => env('AUDITOR_RETENTION_SCHEDULE'),
+        'default_max_age' => env('AUDITOR_RETENTION_DEFAULT_MAX_AGE'),
+    ],
     'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
     'user_provider'        => null,
     'impersonator_resolver' => null,
@@ -463,6 +467,8 @@ converts the columns back, without losing data.
 | `roles.view`      | `array`  | `[]`    | Gate abilities required to view audits              |
 | `diff_label_resolvers` | `array` | `[]` | Label resolvers, `field => resolver class` (see [Diff Label Resolvers](../customization/diff-label-resolvers.md)) |
 | `roots`           | `array`  | `[]`    | Audit root paths, added to those of [`#[AuditRoot]`](attributes.md#-auditroot) |
+| `max_age`         | `?string` | `null` | Retention: entries older than this ISO 8601 duration are deleted by `audit:clean` (see [Retention](../maintenance/retention.md)) |
+| `max_entries`     | `?int`   | `null`  | Retention: only the N most recent entries are kept by `audit:clean` (digits accepted) |
 
 **Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -515,6 +521,16 @@ The audit tables follow the configuration of the models, not the migrations: the
 have run, and also when none was pending (a model newly audited). Rollbacks, `--pretend` and the migrations of
 another connection than the one of the audited models (`--database=…`, tenant databases) leave them alone. Set it to `false`
 (`AUDITOR_UPDATE_SCHEMA_ON_MIGRATE=false`) to run `php artisan audit:schema:update` yourself.
+
+### retention
+
+| Option                      | Type      | Default | Description                                                                |
+|-----------------------------|-----------|---------|----------------------------------------------------------------------------|
+| `retention.schedule`        | `?string` | `null`  | Cron expression (`'0 3 * * *'`, `'@daily'`) that schedules the pruning     |
+| `retention.default_max_age` | `?string` | `null`  | ISO 8601 duration applied by the scheduled pruning to the models without `max_age` |
+
+Nothing is deleted automatically unless `schedule` is set (`AUDITOR_RETENTION_SCHEDULE="0 3 * * *"`). The scheduled
+run applies the retention policies of the models only. See [Retention](../maintenance/retention.md).
 
 ### user_provider
 

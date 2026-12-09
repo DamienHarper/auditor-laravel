@@ -15,6 +15,8 @@ use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
 use DH\AuditorLaravel\User\UserProvider;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -192,6 +194,42 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertSame($enabled, $this->app->make(AuditorConfiguration::class)->enabled);
     }
 
+    public function testNoPruningIsScheduledByDefault(): void
+    {
+        $this->assertSame([], $this->auditCleanEvents());
+    }
+
+    #[DefineEnvironment('schedulePruning')]
+    public function testPruningIsScheduledWithTheRetentionPoliciesOnly(): void
+    {
+        $events = $this->auditCleanEvents();
+
+        $this->assertCount(1, $events);
+        $this->assertSame('0 3 * * *', $events[0]->expression);
+        $this->assertStringEndsWith("'artisan' audit:clean --policies --force --isolated", (string) $events[0]->command);
+    }
+
+    #[TestWith([null, ['schedule' => null, 'default_max_age' => null]])]
+    #[TestWith([['schedule' => '', 'default_max_age' => ''], ['schedule' => null, 'default_max_age' => null]])]
+    #[TestWith([['schedule' => '@daily', 'default_max_age' => 'P1Y'], ['schedule' => '@daily', 'default_max_age' => 'P1Y']])]
+    public function testRetentionOptionsAreNormalized(mixed $retention, array $expected): void
+    {
+        $this->assertSame($expected, AuditorServiceProvider::retentionOptions($retention));
+    }
+
+    #[TestWith(['daily', 'The "auditor.retention" option must be an array with the "schedule" and "default_max_age" keys.'])]
+    #[TestWith([['schedule' => 'every day'], 'The "auditor.retention.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; "every day" given.'])]
+    #[TestWith([['schedule' => 3], 'The "auditor.retention.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; int given.'])]
+    #[TestWith([['default_max_age' => 'P0D'], 'The "auditor.retention.default_max_age" option must be an ISO 8601 duration greater than zero, such as "P12M"; "P0D" given.'])]
+    #[TestWith([['default_max_age' => 365], 'The "auditor.retention.default_max_age" option must be an ISO 8601 duration greater than zero, such as "P12M"; int given.'])]
+    public function testInvalidRetentionOptionsAreRefused(mixed $retention, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        AuditorServiceProvider::retentionOptions($retention);
+    }
+
     #[TestWith(['Europe/Paris', 'Europe/Paris'])]
     #[TestWith(['+02:00', '+02:00'])]
     #[TestWith(['', 'UTC'])]
@@ -351,5 +389,21 @@ final class AuditorServiceProviderTest extends TestCase
     protected function enableTheViewerWithABoolean(Application $app): void
     {
         $app->make('config')->set('auditor.viewer', true);
+    }
+
+    protected function schedulePruning(Application $app): void
+    {
+        $app['config']->set('auditor.retention', ['schedule' => '0 3 * * *']);
+    }
+
+    /**
+     * @return list<Event>
+     */
+    private function auditCleanEvents(): array
+    {
+        return array_values(array_filter(
+            $this->app->make(Schedule::class)->events(),
+            static fn (Event $event): bool => str_contains((string) $event->command, 'audit:clean'),
+        ));
     }
 }

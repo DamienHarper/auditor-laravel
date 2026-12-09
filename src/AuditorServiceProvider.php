@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel;
 
+use Cron\CronExpression;
 use DH\Auditor\Attribute\AuditRoot;
 use DH\Auditor\Auditor;
 use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
 use DH\Auditor\Contract\DiffLabelResolverInterface;
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Exception\InvalidArgumentException as AuditorInvalidArgumentException;
+use DH\Auditor\Model\RetentionPolicy;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
@@ -33,6 +36,7 @@ use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\User\UserProvider;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Events\MigrationsEnded;
@@ -243,6 +247,17 @@ class AuditorServiceProvider extends ServiceProvider
             ]);
         }
 
+        // Scheduled pruning: the retention policies of the models only, as auditor-bundle's scheduled run
+        $schedule = self::retentionOptions($config['retention'] ?? null)['schedule'];
+        if (null !== $schedule) {
+            $this->callAfterResolving(Schedule::class, static function (Schedule $scheduler) use ($schedule): void {
+                $scheduler->command(CleanAuditLogsCommand::class, ['--policies', '--force', '--isolated'])
+                    ->cron($schedule)
+                    ->description('Prune the audit entries (auditor retention)')
+                ;
+            });
+        }
+
         // "php artisan optimize" caches the discovered models, "optimize:clear" removes them
         $this->optimizes(optimize: 'auditor:cache', clear: 'auditor:clear');
 
@@ -280,6 +295,38 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(EloquentProvider::class)->reset();
             $this->app->make(BlameContextStack::class)->reset();
         });
+    }
+
+    /**
+     * The "retention" options: "schedule", a cron expression ("0 3 * * *", "@daily") that schedules audit:clean
+     * --policies, and "default_max_age", the ISO 8601 duration of the entries kept by that run for the models without
+     * "max_age". Null or an empty string (an environment variable set to nothing) turn them off.
+     *
+     * @return array{schedule: null|string, default_max_age: null|string}
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function retentionOptions(mixed $retention): array
+    {
+        $retention ??= [];
+
+        if (!\is_array($retention)) {
+            throw new \InvalidArgumentException('The "auditor.retention" option must be an array with the "schedule" and "default_max_age" keys.');
+        }
+
+        $schedule = $retention['schedule'] ?? null;
+        $schedule = '' === $schedule ? null : $schedule;
+        if (null !== $schedule && (!\is_string($schedule) || !CronExpression::isValidExpression($schedule))) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.retention.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; %s given.', \is_string($schedule) ? '"'.$schedule.'"' : get_debug_type($schedule)));
+        }
+
+        $defaultMaxAge = $retention['default_max_age'] ?? null;
+        $defaultMaxAge = '' === $defaultMaxAge ? null : $defaultMaxAge;
+        if (null !== $defaultMaxAge && (!\is_string($defaultMaxAge) || !self::retentionPolicy($defaultMaxAge, null) instanceof RetentionPolicy)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.retention.default_max_age" option must be an ISO 8601 duration greater than zero, such as "P12M"; %s given.', \is_string($defaultMaxAge) ? '"'.$defaultMaxAge.'"' : get_debug_type($defaultMaxAge)));
+        }
+
+        return ['schedule' => $schedule, 'default_max_age' => $defaultMaxAge];
     }
 
     /**
@@ -329,7 +376,7 @@ class AuditorServiceProvider extends ServiceProvider
         $entities = (array) ($config['entities'] ?? []);
         foreach ($entities as $entity => $options) {
             if (\is_array($options)) {
-                $this->validateColumns((string) $entity, $options);
+                $entities[$entity] = $options = $this->validateColumns((string) $entity, $options);
                 $this->validateDiffLabelResolvers((string) $entity, $options['diff_label_resolvers'] ?? null);
             }
         }
@@ -351,13 +398,17 @@ class AuditorServiceProvider extends ServiceProvider
     /**
      * The "ignored_columns" and "audited_columns" options of a model: arrays of column names (keys do not matter, so
      * that the result of array_diff() is accepted), or null (no column ignored, respectively every column audited);
-     * its "roots" option: an array of relation paths, or null. The provider would ignore another value silently.
+     * its "roots" option: an array of relation paths, or null. The provider would ignore another value silently. Its
+     * retention options: "max_age", an ISO 8601 duration, and "max_entries", a positive integer (digits accepted, as
+     * environment values), an empty string being null.
      *
      * @param array<mixed> $options
      *
+     * @return array<mixed> the options, retention options normalized
+     *
      * @throws \InvalidArgumentException
      */
-    private function validateColumns(string $entity, array $options): void
+    private function validateColumns(string $entity, array $options): array
     {
         foreach (['ignored_columns', 'audited_columns'] as $option) {
             $columns = $options[$option] ?? null;
@@ -370,6 +421,35 @@ class AuditorServiceProvider extends ServiceProvider
         if (null !== $roots && (!$this->isColumnList($roots) || !array_all($roots, $this->isRootPath(...)))) {
             throw new \InvalidArgumentException(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', $entity));
         }
+
+        // the retention policy, read by audit:clean: checked here so that a typo fails at boot, not at the first run
+        $maxAge = $options['max_age'] ?? null;
+        $maxEntries = $options['max_entries'] ?? null;
+        if ('' === $maxAge) {
+            $maxAge = null;
+        }
+
+        if (\is_string($maxEntries)) {
+            $maxEntries = '' === $maxEntries ? null : (ctype_digit($maxEntries) && (string) (int) $maxEntries === mb_ltrim($maxEntries, '0') ? (int) $maxEntries : $maxEntries);
+        }
+
+        if ((null !== $maxAge || null !== $maxEntries) && (
+            (null !== $maxAge && !\is_string($maxAge))
+            || (null !== $maxEntries && !\is_int($maxEntries))
+            || !self::retentionPolicy($maxAge, $maxEntries) instanceof RetentionPolicy
+        )) {
+            throw new \InvalidArgumentException(\sprintf('The retention options of model "%s" are invalid: "max_age" must be an ISO 8601 duration greater than zero (such as "P12M"), "max_entries" a positive integer.', $entity));
+        }
+
+        if (\array_key_exists('max_age', $options)) {
+            $options['max_age'] = $maxAge;
+        }
+
+        if (\array_key_exists('max_entries', $options)) {
+            $options['max_entries'] = $maxEntries;
+        }
+
+        return $options;
     }
 
     /**
@@ -386,6 +466,18 @@ class AuditorServiceProvider extends ServiceProvider
 
         if (!\is_array($resolvers) || array_any($resolvers, static fn (mixed $resolver, int|string $field): bool => !\is_string($field) || !DiffLabelResolverLocator::isResolver($resolver))) {
             throw new \InvalidArgumentException(\sprintf('The "diff_label_resolvers" option of model "%s" must map field names to resolvers: instantiable classes implementing %s, or interfaces and abstract classes extending it that are bound.', $entity, DiffLabelResolverInterface::class));
+        }
+    }
+
+    /**
+     * The retention policy of these values, or null when they are invalid.
+     */
+    private static function retentionPolicy(?string $maxAge, ?int $maxEntries): ?RetentionPolicy
+    {
+        try {
+            return new RetentionPolicy($maxAge, $maxEntries);
+        } catch (AuditorInvalidArgumentException) {
+            return null;
         }
     }
 
