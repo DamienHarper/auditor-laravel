@@ -257,8 +257,11 @@ $query->addFilter(new JsonFilter('extra_data', 'department', 'IT%', 'LIKE'));
 // Filter by multiple values (IN)
 $query->addFilter(new JsonFilter('extra_data', 'status', ['active', 'pending'], 'IN'));
 
-// Nested JSON path
+// Nested JSON path: {"user": {"role": "admin"}}
 $query->addFilter(new JsonFilter('extra_data', 'user.role', 'admin'));
+
+// Key missing, set to null, or no extra data at all
+$query->addFilter(new JsonFilter('extra_data', 'department', operator: 'IS NULL'));
 
 $entries = $query->execute();
 ```
@@ -273,8 +276,23 @@ $entries = $query->execute();
 | `NOT LIKE`    | Negative pattern     | `new JsonFilter('extra_data', 'dept', '%temp%', 'NOT LIKE')`    |
 | `IN`          | Multiple values      | `new JsonFilter('extra_data', 'dept', ['IT', 'HR'], 'IN')`      |
 | `NOT IN`      | Exclude values       | `new JsonFilter('extra_data', 'dept', ['IT'], 'NOT IN')`        |
-| `IS NULL`     | Value is null        | `new JsonFilter('extra_data', 'dept', null, 'IS NULL')`         |
-| `IS NOT NULL` | Value exists         | `new JsonFilter('extra_data', 'dept', null, 'IS NOT NULL')`     |
+| `IS NULL`     | Key missing or null  | `new JsonFilter('extra_data', 'dept', operator: 'IS NULL')`     |
+| `IS NOT NULL` | Value exists         | `new JsonFilter('extra_data', 'dept', operator: 'IS NOT NULL')` |
+
+With native JSON support (MySQL 5.7, MariaDB 10.2.3, PostgreSQL 9.4, SQLite 3.38 or later), the value at the path is
+read with the JSON functions of the database (`JSON_EXTRACT()` on MySQL and MariaDB, `#>>` on PostgreSQL,
+`json_extract()` on SQLite) and compared as JSON writes it: `3` and `'3'` both match the number `3` and the string
+`"3"`, a boolean is compared as `true` or `false`. A missing key, a JSON `null` and an entry without extra data only
+match `IS NULL`: they never match `!=`, `NOT IN` nor `NOT LIKE`. The value must be a scalar or a `Stringable` (a finite
+number), and that of `IN` and `NOT IN` a non-empty array of them.
+
+> [!NOTE]
+> Without native JSON support, the filter falls back to `LIKE` patterns on the raw JSON text: they look for the last
+> key of the path anywhere in the document, compare typed values (`3` no longer matches `"3"`), `LIKE` and `NOT LIKE`
+> only match string values, and the negative operators may match entries without the key. Pass `strict: true` (fifth
+> argument) to throw an `InvalidArgumentException` instead, which a filter that protects data should do. See the
+> provider's [filters](https://github.com/DamienHarper/auditor-eloquent-provider/blob/main/docs/querying/filters.md#-jsonfilter)
+> documentation for the details.
 
 ---
 
