@@ -50,11 +50,18 @@ return [
     'blame_job_dispatcher' => env('AUDITOR_BLAME_JOB_DISPATCHER', true),
 
     'viewer' => [
-        'enabled'    => env('AUDITOR_VIEWER_ENABLED', false),
-        'page_size'  => 50,
-        'middleware' => ['web', 'auth'],
-        'prefix'     => 'audit',
+        'enabled'        => env('AUDITOR_VIEWER_ENABLED', false),
+        'page_size'      => 50,
+        'middleware'     => ['web', 'auth'],
+        'prefix'         => 'audit',
+        'activity_graph' => [
+            'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
+            'days'    => 30,
+            'layout'  => 'bottom',
+            'cache'   => ['enabled' => true, 'store' => null, 'ttl' => 300],
+        ],
     ],
+    'change_describers' => [],
 ];
 ```
 
@@ -657,7 +664,7 @@ Environment values are read as booleans (`true`, `1`, `on`, `yes`; `false`, `0`,
 
 | Type  | Default | Description              |
 |-------|---------|--------------------------|
-| `int` | `50`    | Audit entries per page   |
+| `int` | `50`    | Actions per page         |
 
 An integer string (`'25'`) is accepted; a value below 1 or not an integer falls back to 50.
 
@@ -669,9 +676,12 @@ An integer string (`'25'`) is accepted; a value below 1 or not an integer falls 
 
 ```php
 'viewer' => [
-    'middleware' => ['web', 'auth', 'can:view-audits'],
+    'middleware' => ['web', 'auth', 'verified'],
 ],
 ```
+
+The `viewAudit` gate, when it is defined, is checked after them on every page: see
+[Access Control](../viewer/index.md#-access-control).
 
 ### viewer.prefix
 
@@ -686,6 +696,48 @@ An integer string (`'25'`) is accepted; a value below 1 or not an integer falls 
 ```
 
 Result: viewer available at `/admin/audit`.
+
+### viewer.activity_graph
+
+| Type          | Default | Description                                   |
+|---------------|---------|-----------------------------------------------|
+| `array\|bool` | see below | Activity graph of the overview page         |
+
+```php
+'viewer' => [
+    'activity_graph' => [
+        'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
+        'days'    => 30,          // 1 to 30
+        'layout'  => 'bottom',    // or 'inline'
+        'cache'   => [
+            'enabled' => true,
+            'store'   => null,    // a store of config/cache.php, null for the default one
+            'ttl'     => 300,     // seconds
+        ],
+    ],
+],
+```
+
+`false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph; `'cache' => false` turns its cache off.
+A missing or null key keeps its default, a `days` value out of range is brought back to 1 or 30, an unknown layout
+falls back to `bottom`. See [Activity Graph](../viewer/index.md#-activity-graph).
+
+## 💬 change_describers
+
+| Type    | Default | Description                                         |
+|---------|---------|-----------------------------------------------------|
+| `array` | `[]`    | Classes that tell the changes of a model in phrases |
+
+```php
+'change_describers' => [
+    App\Audit\InitiativeDescriber::class,
+],
+```
+
+Each class implements `DH\AuditorLaravel\History\ChangeDescriberInterface` and carries
+`#[DH\AuditorLaravel\Attribute\AsChangeDescriber]` (the model, and optionally the attribute, it describes). Anything
+else, or two describers of the same changes, throws when the viewer first builds its phrases. See
+[Phrases](../viewer/index.md#with-php).
 
 ## 📝 Complete Example
 

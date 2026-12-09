@@ -1,0 +1,1 @@
+{{-- A raw value of a diff, as JSON. --}}<code class="dh:break-words dh:font-mono dh:text-xs">{{ null === $value ? 'null' : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</code>

@@ -2,6 +2,9 @@
 php ?= 8.4
 args ?=
 
+# Tailwind CSS standalone CLI used by build-assets (same version as auditor-bundle)
+tailwind_version ?= v4.3.1
+
 # Supported PHP versions (Laravel 13 only: auditor 5 needs Symfony ^8.1 components)
 valid_php = 8.4 8.5 8.6
 
@@ -23,6 +26,8 @@ help:
 	@echo "  phpstan      - Run PHPStan for static code analysis."
 	@echo "  rector       - Run Rector to apply automated refactorings."
 	@echo "  qa           - Run Rector, PHP-CS-Fixer and PHPStan, in this order (ignores args)."
+	@echo "  build-assets - Build resources/dist/app.css and preflight.css with the Tailwind CSS standalone CLI"
+	@echo "                 (downloaded to tools/tailwind/, no Node.js; tailwind_version=$(tailwind_version))."
 	@echo ""
 	@echo "Options:"
 	@echo "  php      - PHP version to use (default: $(php)). Supported: $(valid_php)"
@@ -40,6 +45,7 @@ help:
 	@echo "  make tests php=8.5"
 	@echo "  make tests args='--filter=TestClassName'"
 	@echo "  make qa"
+	@echo "  make build-assets"
 	@echo ""
 	@echo "Git worktrees (parallel development in .claude/worktrees/<name>/, host PHP):"
 	@echo "  wt-create branch=<b> [base=<ref>]   - Create a worktree (new branch from origin/HEAD) and install it."
@@ -111,6 +117,24 @@ qa: validate_php
 	sh -c "docker compose $(compose_files) run --rm --remove-orphans php-cli tools/php-cs-fixer/vendor/bin/php-cs-fixer fix --using-cache=no --verbose --ansi --allow-unsupported-php-version=yes"
 	PHP_VERSION=$(php) \
 	sh -c "docker compose $(compose_files) run --rm --remove-orphans php-cli tools/phpstan/vendor/bin/phpstan analyse --memory-limit=1G --ansi"
+
+# Tailwind CSS standalone CLI of the host (macOS or Linux, x64 or arm64), downloaded once per version
+_tailwind = tools/tailwind/tailwindcss-$(tailwind_version)
+
+$(_tailwind):
+	@mkdir -p tools/tailwind
+	@os=$$(uname -s | tr 'A-Z' 'a-z' | sed 's/darwin/macos/'); \
+	arch=$$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/'); \
+	echo "Downloading Tailwind CSS $(tailwind_version) ($$os-$$arch)..."; \
+	curl -sSLf -o "$@.download" "https://github.com/tailwindlabs/tailwindcss/releases/download/$(tailwind_version)/tailwindcss-$$os-$$arch" \
+		&& chmod +x "$@.download" && mv "$@.download" "$@"
+
+# Build the CSS of the viewer: the compiled files are committed, rebuild them after a change of the views or of
+# resources/css/ that uses classes no view used before
+.PHONY: build-assets
+build-assets: $(_tailwind)
+	$(_tailwind) -i resources/css/app.css -o resources/dist/app.css --minify
+	$(_tailwind) -i resources/css/preflight.css -o resources/dist/preflight.css --minify
 
 # Validate the PHP version
 .PHONY: validate_php

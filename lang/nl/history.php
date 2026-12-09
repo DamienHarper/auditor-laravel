@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+// ICU MessageFormat: see docs/viewer/index.md
+return [
+    'default' => [
+        'created' => 'heeft {entity} „{label}” aangemaakt',
+        'snapshot' => 'heeft de beginstatus van {entity} „{label}” vastgelegd',
+        'deleted' => 'heeft {entity} „{label}” verwijderd',
+        'set' => 'heeft {field} ingesteld: {new}',
+        'changed' => 'heeft {field} gewijzigd: {old} → {new}',
+        'edited' => 'heeft {field} bewerkt',
+        'cleared' => 'heeft {field} leeggemaakt ({old})',
+        'added' => 'heeft toegevoegd aan {field}: {names}',
+        'removed' => 'heeft verwijderd uit {field}: {names}',
+        'json' => 'heeft {field} bewerkt ({names})',
+        'unknown' => 'heeft {entity} „{label}” gewijzigd',
+        'bulk' => [
+            'created' => 'heeft {count} {entity} aangemaakt',
+            'snapshot' => 'heeft de beginstatus van {count} {entity} vastgelegd',
+            'deleted' => 'heeft {count} {entity} verwijderd',
+            'set' => 'heeft {field} ingesteld bij {count} {entity}',
+            'changed' => 'heeft {field} gewijzigd bij {count} {entity}',
+            'cleared' => 'heeft {field} leeggemaakt bij {count} {entity}',
+            'added' => 'heeft toegevoegd aan {field} bij {count} {entity}',
+            'removed' => 'heeft verwijderd uit {field} bij {count} {entity}',
+            'json' => 'heeft {field} bewerkt bij {count} {entity}',
+        ],
+    ],
+    'named' => '{summary}: {names}',
+    'field_of' => '{field} van {entity} „{label}”',
+    'value' => [
+        'yes' => 'ja',
+        'no' => 'nee',
+        'empty' => 'leeg',
+        'unreadable' => 'onleesbare waarde',
+    ],
+    'list' => [
+        'separator' => ', ',
+        'and' => ' en ',
+        'others' => '{count, plural, one {# andere} other {# andere}}',
+    ],
+    'author' => [
+        'system' => 'Systeem',
+        'console' => 'Opdrachtregel',
+        'anonymous' => 'Anonieme gebruiker',
+        'deleted' => 'Verwijderde gebruiker',
+        'unknown' => 'Gebruiker {id}',
+    ],
+    'context' => [
+        'object' => 'bij {entity} „{label}”',
+    ],
+    'more_changes' => '{count, plural, one {# andere wijziging} other {# andere wijzigingen}}',
+];
