@@ -192,6 +192,31 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertSame($enabled, $this->app->make(AuditorConfiguration::class)->enabled);
     }
 
+    #[TestWith(['Europe/Paris', 'Europe/Paris'])]
+    #[TestWith(['+02:00', '+02:00'])]
+    #[TestWith(['', 'UTC'])]
+    #[TestWith([null, 'UTC'])]
+    public function testTimezoneIsReadFromTheEnvironment(?string $value, string $expected): void
+    {
+        $this->app->make('config')->set('auditor.timezone', $value);
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $this->assertSame($expected, $this->app->make(AuditorConfiguration::class)->timezone);
+    }
+
+    #[TestWith(['Europe/Pari'])]
+    #[TestWith([2])]
+    public function testAnInvalidTimezoneIsRefused(mixed $value): void
+    {
+        $this->app->make('config')->set('auditor.timezone', $value);
+        $this->app->forgetInstance(AuditorConfiguration::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.timezone" option must be a timezone, such as "UTC" or "Europe/Paris".');
+
+        $this->app->make(AuditorConfiguration::class);
+    }
+
     #[TestWith(['s3cr3t', 's3cr3t'])]
     #[TestWith(['', null])]
     #[TestWith([null, null])]

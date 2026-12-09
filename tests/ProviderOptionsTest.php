@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests;
 
+use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 /**
  * The options of the Eloquent provider set in config/auditor.php.
@@ -48,6 +50,93 @@ final class ProviderOptionsTest extends TestCase
         $this->assertFalse($configuration->isFullSnapshotOnRemoveEnabled());
         $this->assertFalse($configuration->isSkipDisabledEntitiesEnabled());
         $this->assertNull($configuration->getIgnoredColumnsResolver());
+        $this->assertSame(0, $configuration->getBatchSize());
+        $this->assertFalse($configuration->isCompressionEnabled());
+    }
+
+    #[DefineEnvironment('batchInserts')]
+    public function testTheEntriesOfATransactionAreWrittenInBatchesWithBatchSize(): void
+    {
+        $this->assertSame(500, $this->providerConfiguration()->getBatchSize());
+
+        $payloads = $this->payloadsOfATransaction();
+
+        $this->assertSame(['Second', 'First'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        // a buffered entry is not written yet when it is persisted: its payload gets no id
+        $this->assertCount(2, $payloads);
+        $this->assertSame([false, false], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+    }
+
+    #[DefineEnvironment('batchInserts')]
+    public function testAChangeOutsideOfATransactionIsWrittenRightAwayWithBatchSize(): void
+    {
+        $payloads = [];
+        $this->app->make(EventDispatcher::class)->addListener(LifecycleEvent::class, static function (LifecycleEvent $event) use (&$payloads): void {
+            $payloads[] = $event->getPayload();
+        }, -1_000_001);
+
+        Post::create(['title' => 'Alone', 'body' => 'Auto-commit']);
+
+        $this->assertSame(['Alone'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        $this->assertCount(1, $payloads);
+        $this->assertArrayNotHasKey('id', $payloads[0]);
+    }
+
+    public function testEachEntryIsWrittenOnItsOwnWithoutBatchSize(): void
+    {
+        $payloads = $this->payloadsOfATransaction();
+
+        $this->assertCount(2, $payloads);
+        $this->assertSame([true, true], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+    }
+
+    #[TestWith(['', 0])]
+    #[TestWith([null, 0])]
+    #[TestWith(['0', 0])]
+    #[TestWith([' 250 ', 250])]
+    #[TestWith(['0500', 500])]
+    #[TestWith(['000', 0])]
+    #[TestWith(['9223372036854775807', PHP_INT_MAX])]
+    #[TestWith(['   ', 0])]
+    #[TestWith([100, 100])]
+    public function testTheBatchSizeIsReadFromTheEnvironment(mixed $value, int $expected): void
+    {
+        $this->app->make('config')->set('auditor.batch_size', $value);
+        $this->app->forgetInstance(Configuration::class);
+
+        $this->assertSame($expected, $this->providerConfiguration()->getBatchSize());
+    }
+
+    #[TestWith(['-1'])]
+    #[TestWith([-1])]
+    #[TestWith(['abc'])]
+    #[TestWith(['1.5'])]
+    #[TestWith(['+5'])]
+    #[TestWith(['99999999999999999999'])]
+    #[TestWith([2.0])]
+    #[TestWith([true])]
+    #[TestWith([[500]])]
+    public function testAnInvalidBatchSizeIsRefused(mixed $value): void
+    {
+        $this->app->make('config')->set('auditor.batch_size', $value);
+        $this->app->forgetInstance(Configuration::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.batch_size" option must be an integer greater than or equal to 0.');
+
+        $this->providerConfiguration();
+    }
+
+    #[TestWith(['true', true])]
+    #[TestWith(['1', true])]
+    #[TestWith(['false', false])]
+    #[TestWith(['', false])]
+    public function testCompressionIsReadFromTheEnvironment(string $value, bool $expected): void
+    {
+        $this->app->make('config')->set('auditor.compression', $value);
+        $this->app->forgetInstance(Configuration::class);
+
+        $this->assertSame($expected, $this->providerConfiguration()->isCompressionEnabled());
     }
 
     #[DefineEnvironment('recordFullSnapshots')]
@@ -171,6 +260,11 @@ final class ProviderOptionsTest extends TestCase
         $app['config']->set('auditor.full_snapshot_on_remove', 'true');
     }
 
+    protected function batchInserts(Application $app): void
+    {
+        $app['config']->set('auditor.batch_size', '500');
+    }
+
     protected function resolveIgnoredColumns(Application $app): void
     {
         $app['config']->set('auditor.ignored_columns_resolver', IgnoreDraftBody::class);
@@ -192,6 +286,27 @@ final class ProviderOptionsTest extends TestCase
     {
         $app['config']->set('auditor.skip_disabled_entities', true);
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => false]]);
+    }
+
+    /**
+     * The LifecycleEvent payloads of a transaction that creates two posts, as a listener of the auditor dispatcher
+     * running after the entries are persisted reads them (Laravel listeners run before, so never see an id).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function payloadsOfATransaction(): array
+    {
+        $events = [];
+        $this->app->make(EventDispatcher::class)->addListener(LifecycleEvent::class, static function (LifecycleEvent $event) use (&$events): void {
+            $events[] = $event;
+        }, -1_000_001);
+
+        DB::connection('testing')->transaction(static function (): void {
+            Post::create(['title' => 'First', 'body' => 'One']);
+            Post::create(['title' => 'Second', 'body' => 'Two']);
+        });
+
+        return array_map(static fn (LifecycleEvent $event): array => $event->getPayload(), $events);
     }
 
     private function providerConfiguration(): Configuration

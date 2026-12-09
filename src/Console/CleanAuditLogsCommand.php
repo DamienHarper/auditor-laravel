@@ -30,7 +30,9 @@ class CleanAuditLogsCommand extends Command
             return self::FAILURE;
         }
 
-        $cutoff = new \DateTimeImmutable()->modify(\sprintf('-%d days', $keepDays));
+        // created_at is written in the auditor timezone, which may differ from the application's
+        $timezone = new \DateTimeZone($provider->getAuditor()->getConfiguration()->timezone);
+        $cutoff = new \DateTimeImmutable('now', $timezone)->modify(\sprintf('-%d days', $keepDays));
         $cutoffString = $cutoff->format('Y-m-d H:i:s');
 
         // a model disabled by its configuration has no audit table with "skip_disabled_entities"

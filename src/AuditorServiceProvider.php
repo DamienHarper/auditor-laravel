@@ -96,7 +96,7 @@ class AuditorServiceProvider extends ServiceProvider
             $coreConfig = new AuditorConfiguration([
                 // "off", "no" or "0" from the environment disable auditing; an unreadable value leaves it on
                 'enabled' => filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
-                'timezone' => (string) $config['timezone'],
+                'timezone' => $this->timezone($config['timezone'] ?? null),
             ]);
 
             $coreConfig->setUserProvider($this->resolveCallable($config['user_provider'] ?? null, 'user_provider') ?? $this->app->make(UserProvider::class));
@@ -149,6 +149,8 @@ class AuditorServiceProvider extends ServiceProvider
                 'root_resolver' => $this->resolveCallable($config['root_resolver'] ?? null, 'root_resolver'),
                 'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+                'batch_size' => $this->batchSize($config['batch_size'] ?? null),
+                'compression' => true === filter_var($config['compression'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
                 'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
                 'storage_mapper' => $config['storage_mapper'] ?? null,
@@ -364,7 +366,7 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         $roots = $options['roots'] ?? null;
-        if (null !== $roots && (!$this->isColumnList($roots) || !array_all($roots, self::isRootPath(...)))) {
+        if (null !== $roots && (!$this->isColumnList($roots) || !array_all($roots, $this->isRootPath(...)))) {
             throw new \InvalidArgumentException(\sprintf('The "roots" option of model "%s" must be an array of relation paths, such as "post" or "post.author".', $entity));
         }
     }
@@ -389,7 +391,7 @@ class AuditorServiceProvider extends ServiceProvider
     /**
      * Tells whether the path is valid for #[AuditRoot], which checks it when the change is recorded.
      */
-    private static function isRootPath(string $path): bool
+    private function isRootPath(string $path): bool
     {
         try {
             new AuditRoot($path);
@@ -422,6 +424,59 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         return $columns;
+    }
+
+    /**
+     * The "timezone" option, checked here: the audit entries and "audit:clean" read it. Null and an empty string
+     * (AUDITOR_TIMEZONE set to nothing) mean UTC, the default.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function timezone(mixed $value): string
+    {
+        if (null === $value || '' === $value) {
+            return 'UTC';
+        }
+
+        try {
+            if (\is_string($value)) {
+                new \DateTimeZone($value);
+
+                return $value;
+            }
+        } catch (\Exception) {
+            // refused below
+        }
+
+        throw new \InvalidArgumentException('The "auditor.timezone" option must be a timezone, such as "UTC" or "Europe/Paris".');
+    }
+
+    /**
+     * The "batch_size" option: an integer >= 0, or its digits read from the environment. Null and an empty string
+     * (AUDITOR_BATCH_SIZE set to nothing) mean 0, the default: one INSERT per entry.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function batchSize(mixed $value): int
+    {
+        if (\is_string($value)) {
+            $value = mb_trim($value);
+        }
+
+        if (null === $value || '' === $value) {
+            return 0;
+        }
+
+        if (\is_int($value) && $value >= 0) {
+            return $value;
+        }
+
+        // digits, leading zeros allowed (FILTER_VALIDATE_INT refuses "0500"), up to PHP_INT_MAX, which (int) caps them to
+        if (\is_string($value) && ctype_digit($value) && (string) (int) $value === (mb_ltrim($value, '0') ?: '0')) {
+            return (int) $value;
+        }
+
+        throw new \InvalidArgumentException('The "auditor.batch_size" option must be an integer greater than or equal to 0.');
     }
 
     /**

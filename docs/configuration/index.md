@@ -31,6 +31,8 @@ return [
     'root_resolver'            => null,
     'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
+    'batch_size'               => env('AUDITOR_BATCH_SIZE', 0),
+    'compression'              => env('AUDITOR_COMPRESSION', false),
     'entities'             => [],
     'discover'             => [app_path('Models')],
     'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
@@ -84,6 +86,10 @@ When `false`, no changes are audited until re-enabled at runtime.
 ```php
 'timezone' => 'Europe/Paris',
 ```
+
+The `created_at` column of the audit entries is written in this timezone, whatever the application's `app.timezone`;
+`audit:clean` computes its cutoff in this timezone too. An empty value (`AUDITOR_TIMEZONE=`) means `UTC`; a value
+that is not a timezone throws when the configuration is loaded.
 
 ### connection
 
@@ -282,6 +288,61 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 > [!WARNING]
 > An audit table created before the option was turned on is left as it is: it is no longer cleaned by `audit:clean`
 > nor shown in the viewer. Clean or drop it yourself, or keep the model enabled while its history matters.
+
+### batch_size
+
+| Type        | Default | Description                                                       |
+|-------------|---------|-------------------------------------------------------------------|
+| `int` (≥ 0) | `0`     | Write the audit entries of a transaction with multi-row `INSERT`s |
+
+With `0`, each audit entry is written with its own `INSERT`. A positive value (`AUDITOR_BATCH_SIZE=500`) buffers the
+audit entries of the database transaction being committed and writes them with multi-row `INSERT`s, right before the
+`COMMIT` of the outermost transaction or as soon as `batch_size` rows are buffered: transactions that change many
+models make fewer round trips to the database. Values between `100` and `1000` are a good start.
+
+- In a transaction, the entries are still written in the same database transaction, and a failure to write them
+  fails the commit, which rolls the transaction back.
+- In auto-commit mode (a change made outside of `DB::transaction()`), the entries of the change are written right
+  after it, as with `0`, but through the buffer too (so without `id`). The change is already committed then: if its
+  entries cannot be written, it stays without them, with or without the option.
+- The `LifecycleEvent` payload of a buffered entry gets no `id`, since the entry is not written yet when it is
+  persisted. This is why the default stays `0`. Laravel listeners (`Event::listen(LifecycleEvent::class, …)`) are not
+  concerned: they run before the entry is written, so they never get an `id`, with or without the option. Only a
+  listener added to the auditor's Symfony `EventDispatcher` with a priority below `-1000000`, or another storage
+  provider, can read `$payload['id']`: keep `0` if yours does.
+- The value must be an integer of at least `0` (a string of digits from the environment is fine, leading zeros and
+  surrounding spaces included, and an empty string means `0`); anything else, a number larger than PHP can hold
+  included, throws when the configuration is loaded.
+
+See the provider's
+[Batch INSERT](https://github.com/DamienHarper/auditor-eloquent-provider/blob/main/docs/providers/eloquent/configuration.md#-batch-insert)
+documentation for the per-statement limits and `max_allowed_packet` on MySQL and MariaDB.
+
+### compression
+
+| Type   | Default | Description                                                          |
+|--------|---------|----------------------------------------------------------------------|
+| `bool` | `false` | Store the `diffs` and `extra_data` columns compressed (MariaDB only) |
+
+On MySQL and MariaDB, audit tables can become the largest tables of a database, almost entirely because of the
+`diffs` column. On **MariaDB**, this option (`AUDITOR_COMPRESSION=true`) declares `diffs` and `extra_data` as
+compressed columns (`JSON COMPRESSED`): MariaDB compresses and decompresses them transparently, so the viewer, the
+`Reader`, `JsonFilter` and JSON functions in SQL keep working unchanged. Compression trades CPU for disk space and
+I/O: reads served from memory get slower, reads that hit the disk get faster.
+
+The option has no effect on other platforms: PostgreSQL already compresses large values (TOAST), MySQL and SQLite
+have no column compression. MariaDB is detected from the server version, so a `mysql` connection to a MariaDB server
+counts.
+
+New audit tables are created compressed. **Existing audit tables are converted** by the next schema update:
+
+```bash
+php artisan audit:schema:update
+```
+
+`php artisan migrate` does it too, unless [`update_schema_on_migrate`](#update_schema_on_migrate) is off. Converting
+rewrites the table, which takes a while on large audit tables. Turning the option off and updating the schema again
+converts the columns back, without losing data.
 
 ### entities
 
@@ -581,6 +642,8 @@ return [
 'storage_connection' => env('AUDITOR_STORAGE_CONNECTION', null),
 'table_prefix'       => env('AUDITOR_TABLE_PREFIX', ''),
 'table_suffix'       => env('AUDITOR_TABLE_SUFFIX', '_audit'),
+'batch_size'         => env('AUDITOR_BATCH_SIZE', 0),
+'compression'        => env('AUDITOR_COMPRESSION', false),
 ```
 
 Corresponding `.env` entries:
@@ -590,6 +653,8 @@ AUDITOR_ENABLED=true
 AUDITOR_TIMEZONE=Europe/Paris
 AUDITOR_STORAGE_CONNECTION=audit_db
 AUDITOR_VIEWER_ENABLED=true
+AUDITOR_BATCH_SIZE=500
+AUDITOR_COMPRESSION=false
 ```
 
 ---
