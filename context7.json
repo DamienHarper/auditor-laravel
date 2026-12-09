@@ -1,0 +1,13 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "auditor-laravel",
+  "description": "Laravel package for the auditor PHP audit log library: automatic Eloquent model audit logs, model change history and an audit log viewer.",
+  "folders": [
+    "docs",
+    "skills"
+  ],
+  "rules": [
+    "auditor-laravel needs Laravel 13 and PHP 8.4: auditor 5 requires Symfony 8.1 components, which older Laravel versions cannot install.",
+    "The configuration lives in config/auditor.php; the auditing classes come from DH\\Auditor (attributes in DH\\Auditor\\Attribute) and DH\\Auditor\\Provider\\Eloquent, the Laravel wiring from DH\\AuditorLaravel."
+  ]
+}
