@@ -73,7 +73,7 @@ final readonly class LogViewerAccess
         [$query, $unknown] = $this->query($request);
         $user = $this->user();
 
-        $this->log->channel(AuditorServiceProvider::viewerOptions($this->config->get('auditor.viewer'))['access_log']['channel'])->info('Audit viewer request: {route}', [
+        $this->log->channel(AuditorServiceProvider::viewerOptions($this->config->get('auditor.viewer'))['access_log']['channel'])->info('Audit viewer request: '.($route?->getName() ?? $request->path()), [
             'route' => $route?->getName(),
             'route_params' => $route?->parameters() ?? [],
             'query' => $query,

@@ -57,7 +57,8 @@ final class LogViewerAccessTest extends TestCase
 
         $record = $this->record();
         $this->assertSame(Level::Info, $record->level);
-        $this->assertSame('Audit viewer request: {route}', $record->message);
+        // the route in the message itself: a channel without "replace_placeholders" would leave a placeholder
+        $this->assertSame('Audit viewer request: auditor.entity', $record->message);
         $this->assertSame([
             'route' => 'auditor.entity',
             'route_params' => ['entity' => self::POST, 'id' => (string) $post->id],

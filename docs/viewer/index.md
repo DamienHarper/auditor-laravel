@@ -172,8 +172,10 @@ It is the `AuditExporter` of the Eloquent provider, as the [`audit:export`](../m
 columns (`Entry::toArray()`, diffs and extra data as JSON in CSV), and a date without time is its midnight. The export
 follows the access rules of the viewer (see [Access Control](#-access-control)): a model the user cannot view is
 refused (403, before the model is even looked up), or left out when no model is given; a model that is not audited
-answers 404; an unknown format or an invalid date answers 400. The parameters are checked before the download starts:
-once it has, an error (a database failure) can only cut it short.
+answers 404; an unknown format or an invalid date answers 400. The parameters are checked, and the queries built
+through the [`read_scope`](../configuration/index.md#read_scope), before the download starts: a model the read scope
+refuses answers 403 too (and is left out when no model is given). Once the download has started, an error (a database
+failure) can only cut it short.
 
 ## 📊 Activity Graph
 

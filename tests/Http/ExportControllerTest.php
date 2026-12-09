@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Http;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Exception\AccessDeniedException;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
 use DH\AuditorLaravel\Http\Controllers\ExportController;
@@ -233,6 +234,26 @@ final class ExportControllerTest extends TestCase
         $this->assertSame(['7'], array_map(static fn (array $row): string => (string) $row['blame_id'], $rows));
     }
 
+    #[DefineEnvironment('refuseThePostsInTheReadScope')]
+    public function testAModelTheReadScopeRefusesIsRefusedBeforeTheDownload(): void
+    {
+        RootedNote::create(['body' => 'Public']);
+
+        $this->get('/audit/export?entity='.self::POST)->assertForbidden();
+        // without model, it is left out, as the exporter leaves it out
+        $this->assertSame([[RootedNote::class, 'insert']], $this->entitiesAndTypes($this->ndjson($this->get('/audit/export'))));
+    }
+
+    #[DefineEnvironment('breakTheReadScope')]
+    public function testAnErrorOfTheReadScopeFailsBeforeTheDownload(): void
+    {
+        $this->withoutExceptionHandling();
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Broken read scope.');
+
+        $this->get('/audit/export?format=json');
+    }
+
     public function testTheViewAuditGateGuardsTheExport(): void
     {
         Gate::define(AuthorizeViewer::ABILITY, static fn (?User $user): bool => false);
@@ -278,6 +299,22 @@ final class ExportControllerTest extends TestCase
     {
         $app['config']->set('auditor.read_scope', static function (Query $query): void {
             $query->addFilter(new SimpleFilter(Query::USER_ID, ['7']));
+        });
+    }
+
+    protected function refuseThePostsInTheReadScope(Application $app): void
+    {
+        $app['config']->set('auditor.read_scope', static function (Query $query, string $entity): void {
+            if (Post::class === $entity) {
+                throw new AccessDeniedException('Not your posts.');
+            }
+        });
+    }
+
+    protected function breakTheReadScope(Application $app): void
+    {
+        $app['config']->set('auditor.read_scope', static function (): never {
+            throw new \RuntimeException('Broken read scope.');
         });
     }
 

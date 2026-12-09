@@ -44,7 +44,7 @@ final class History extends Component
      * @param null|HistoryGrouper $grouper         grouping of the entries into actions (one per transaction by default)
      * @param null|int            $limit           actions per page (the page size of the viewer by default); with a grouper that has a key of its own, entries per page, more when needed to keep the last action whole
      * @param bool                $attached        whether the actions on the models attached to the subject are included
-     * @param bool|string         $details         technical details of the actions: false, true, or the Gate ability that sees them
+     * @param bool|string         $details         technical details of the actions: false, true ("true", "1", "false" and "0" too), or the Gate ability that sees them
      * @param null|string         $after           cursor of the page to read (read from the query string by default); unlike the one of the query string, an invalid cursor given here is an error
      * @param string              $cursorParameter query string parameter of the cursor
      * @param null|string         $elementView     view that renders one element of the application, given as $element (by default: its HTML when it is Htmlable, its text otherwise)
@@ -202,6 +202,11 @@ final class History extends Component
     {
         if (\is_bool($this->details)) {
             return $this->details;
+        }
+
+        // details="true" (without the colon of a PHP expression) is the string "true", not an ability
+        if (\in_array($this->details, ['true', '1', 'false', '0'], true)) {
+            return \in_array($this->details, ['true', '1'], true);
         }
 
         $gate = $container->make(Gate::class);

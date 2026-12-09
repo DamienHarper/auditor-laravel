@@ -138,7 +138,7 @@ auditor-bundle.
 | `grouper`          | one action per transaction            | A `DH\Auditor\History\HistoryGrouper` with a key of your own |
 | `limit`            | the page size of the viewer (`viewer.page_size`) | Actions per page, as in the viewer; with a `grouper` that has a key of its own (an action may then span several transactions), entries per page, more when needed to keep the last action whole |
 | `attached`         | `true`                                | Whether the actions on the attached models are included |
-| `details`          | `false`                               | Technical details of the actions: `true`, or a Gate ability (`details="viewAuditDetails"`) |
+| `details`          | `false`                               | Technical details of the actions: `:details="true"`, or a Gate ability (`details="viewAuditDetails"`) |
 | `after`            | from the query string                 | Cursor of the page to show (an invalid one is an error, unlike in the query string) |
 | `cursor-parameter` | `auditor_after`                       | Query string parameter of the cursor |
 | `element-view`     | none                                  | View that renders one element of your application (see below) |

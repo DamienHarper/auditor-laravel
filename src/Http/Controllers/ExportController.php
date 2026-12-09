@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Http\Controllers;
 
 use DH\Auditor\Attribute\Security;
+use DH\Auditor\Exception\AccessDeniedException;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Export\AuditExporter;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+use DH\Auditor\Provider\Eloquent\Persistence\Retention\RetentionPruner;
 use DH\AuditorLaravel\Helper\UrlHelper;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
@@ -20,7 +23,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * export of auditor-bundle. The "view" roles of the models and the "read_scope" option apply: a model the user may not
  * view is refused, or left out when no model is given.
  *
- * Every parameter is checked before the response starts: once it has, an error can only cut the stream.
+ * The parameters are checked, and the queries built, before the response starts: once it has, an error (a database
+ * failure) can only cut the stream.
  */
 final readonly class ExportController
 {
@@ -49,6 +53,8 @@ final readonly class ExportController
         if (null !== $entity) {
             $this->checkEntity($entity);
         }
+
+        $this->checkQueries($entity);
 
         $id = $request->query->getString('id');
         $blameId = $request->query->getString('blame_id');
@@ -103,6 +109,25 @@ final readonly class ExportController
 
         if (!$this->provider->hasAuditTable($entity)) {
             throw new NotFoundHttpException(\sprintf("Model '%s' is not audited.", $entity));
+        }
+    }
+
+    /**
+     * Builds the queries of the export once before the download starts, as the exporter builds them, so that the read
+     * scope refusing a model named (403), or failing, is an error response rather than a download cut short. Without
+     * model, the exporter leaves out the models it may not read: so does this check.
+     */
+    private function checkQueries(?string $entity): void
+    {
+        $reader = new Reader($this->provider);
+        foreach (null === $entity ? new RetentionPruner($this->provider)->getAuditableEntities() : [$entity] as $model) {
+            try {
+                $reader->createQuery($model, ['page_size' => null]);
+            } catch (AccessDeniedException $exception) {
+                if (null !== $entity) {
+                    throw new AccessDeniedHttpException(\sprintf("Access denied to the audit log of '%s'.", $entity), $exception);
+                }
+            }
         }
     }
 

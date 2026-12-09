@@ -355,6 +355,10 @@ final class HistoryTest extends TestCase
         $this->assertCount(5, $this->render(['model' => $this->post, 'details' => true])->querySelectorAll('[data-dh-auditor-details]'));
         $this->assertCount(0, $this->render(['model' => $this->post, 'details' => 'viewAuditDetails'])->querySelectorAll('[data-dh-auditor-details]'), 'An ability the reader is not granted.');
 
+        // an attribute without colon is a string: "true" and "false" are not abilities
+        $html = Blade::render('<x-auditor::history :model="$model" details="true" /><x-auditor::history :model="$model" details="false" />', ['model' => $this->post]);
+        $this->assertSame(5, mb_substr_count($html, 'data-dh-auditor-details'));
+
         Gate::define('viewAuditDetails', static fn (?User $user): bool => true);
         $this->assertCount(5, $this->render(['model' => $this->post, 'details' => 'viewAuditDetails'])->querySelectorAll('[data-dh-auditor-details]'), 'An ability the reader is granted.');
     }
