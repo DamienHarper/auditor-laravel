@@ -147,6 +147,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'ignored_columns_resolver' => $this->resolveCallable($config['ignored_columns_resolver'] ?? null, 'ignored_columns_resolver'),
                 'entity_label_resolver' => $this->resolveCallable($config['entity_label_resolver'] ?? null, 'entity_label_resolver'),
                 'root_resolver' => $this->resolveCallable($config['root_resolver'] ?? null, 'root_resolver'),
+                'read_scope' => $this->resolveCallable($config['read_scope'] ?? null, 'read_scope'),
                 'full_snapshot_on_remove' => true === filter_var($config['full_snapshot_on_remove'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'batch_size' => $this->batchSize($config['batch_size'] ?? null),

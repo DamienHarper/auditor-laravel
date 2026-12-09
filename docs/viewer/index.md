@@ -131,6 +131,12 @@ Route::middleware(['auth', 'can:view-audits'])->prefix('audit')->group(function 
 > [!TIP]
 > The simplest approach is to use `viewer.middleware`. Reserve per-entity `roles` for finer-grained control within an already-authenticated area.
 
+### Restricting the Entries (Read Scope)
+
+Roles decide whether a model's history can be viewed at all. To restrict which entries are shown, for instance those
+of the current tenant, set the [`read_scope`](../configuration/index.md#read_scope) option: the viewer reads through
+it, as the `Auditor` facade and the `Reader` do, and the counts and pages only cover the entries in the scope.
+
 ## 🔗 URL Format
 
 Model namespaces use hyphens instead of backslashes in URLs:
