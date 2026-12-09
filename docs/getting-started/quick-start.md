@@ -64,6 +64,9 @@ use DH\AuditorLaravel\Facades\Auditor;
 $entries = Auditor::createQuery(Post::class)->execute();
 ```
 
+To read the history of a model, with the models attached to it, and who changed a field last, see
+[Histories](../histories.md); to assert in your tests what was recorded, see [Testing](../testing.md).
+
 ## 🔗 Many-to-Many Relations
 
 Pivot changes are only audited when the relation uses a custom pivot model, with `->using()`:

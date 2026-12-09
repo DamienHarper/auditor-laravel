@@ -77,7 +77,7 @@ Services built at boot read the request, the auth and the events through the cur
 | Class | Path | Purpose |
 |---|---|---|
 | `AuditorServiceProvider` | `src/AuditorServiceProvider.php` | Laravel service provider — main wiring |
-| `Auditor` (facade) | `src/Facades/Auditor.php` | Facade for `Reader` access |
+| `Auditor` (facade) | `src/Facades/Auditor.php` | The `Reader` (`createQuery`, `createRootQuery`, `find`, `getReadableEntities`, `getLastChanges`…) |
 | `UserProvider` | `src/User/UserProvider.php` | `Auth::user()` → `AuditorUserInterface` (id, email or id, class), impersonator from `impersonator_resolver` |
 | `RoleChecker` | `src/Security/RoleChecker.php` | Gate abilities of `Auth::user()` (not the blame user provider) → `RoleCheckerInterface`; refuses without user when roles are set (as the bundle), console included |
 | `SecurityProvider` | `src/Security/SecurityProvider.php` | `[Request::ip(), default guard if it has a user]` of an HTTP request (app not running in the console, or a request with a route: tests), `[null, null]` otherwise |
@@ -95,6 +95,8 @@ Services built at boot read the request, the auth and the events through the cur
 | `CacheModelsCommand`, `ClearModelsCommand` | `src/Console/` | `auditor:cache`, `auditor:clear` (discovered models) |
 | `ModelDiscovery` | `src/Discovery/ModelDiscovery.php` | Finds the `#[Auditable]` models in directories |
 | `UpdateSchemaAfterMigrations` | `src/Schema/UpdateSchemaAfterMigrations.php` | Audit tables updated after `migrate` |
+| `HasAuditHistory` | `src/Concerns/HasAuditHistory.php` | Model trait: `auditHistory()` (the provider's `RootQuery`), `lastAuditChange(s)()`, through the `Reader` (roles and `read_scope` apply) |
+| `InteractsWithAudits` | `src/Testing/InteractsWithAudits.php` | Test trait, as the bundle's `AuditAssertionsTrait`: `getAuditEntries()`, `assertAuditCount()`, `assertAuditFieldChanged()` (model, or class and key), read without roles nor `read_scope`, field changes from insert / update entries only (no snapshot); nothing is written under `RefreshDatabase` / `DatabaseTransactions` until the provider handles the test transaction |
 | `AuditController` | `src/Http/Controllers/AuditController.php` | Viewer: lists entities & audit history |
 
 ### Config file
