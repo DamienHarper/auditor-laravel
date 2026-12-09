@@ -348,8 +348,9 @@ Native JSON support is needed (MySQL 5.7, MariaDB 10.2.3, PostgreSQL 9.4, SQLite
   keeps them: a caller cannot widen the scope.
 - Read the user, the team or the tenant when the scope is called, not in its constructor: the class is built once,
   when the configuration is loaded (see the note on callable options above).
-- The commands do not read through the reader: `audit:clean` deletes the old entries of every tenant, and
-  `audit:roots:rebuild` indexes every entry.
+- `audit:export` reads through the reader, so the scope applies to it (read the tenant from the command's context, or
+  let the scope through in the console). The other commands do not: `audit:clean` deletes the old entries of every
+  tenant, `audit:snapshot` snapshots every row and `audit:roots:rebuild` indexes every entry.
 
 ### full_snapshot_on_remove
 

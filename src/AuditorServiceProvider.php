@@ -24,8 +24,10 @@ use DH\AuditorLaravel\Blame\QueueBlame;
 use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
+use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\RebuildRootsCommand;
+use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
@@ -244,6 +246,8 @@ class AuditorServiceProvider extends ServiceProvider
                 CacheModelsCommand::class,
                 ClearModelsCommand::class,
                 RebuildRootsCommand::class,
+                SnapshotCommand::class,
+                ExportAuditLogsCommand::class,
             ]);
         }
 

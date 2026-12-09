@@ -94,6 +94,8 @@ php artisan auditor:clear                                         # remove that 
 php artisan audit:clean                                           # delete the entries older than 12 months (or the model's max_age)
 php artisan audit:clean P90D --include="App\Models\Post"           # keep the last 90 days of one model
 php artisan audit:roots:rebuild                                   # index existing entries under their audit roots
+php artisan audit:snapshot --all                                  # record the current state of the existing models
+php artisan audit:export --format=csv --output=audit.csv          # export the entries (ndjson, json or csv)
 ```
 
 <a id="known-caveats"></a>
