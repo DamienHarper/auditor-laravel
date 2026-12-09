@@ -3,17 +3,28 @@
 declare(strict_types=1);
 
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Http\Controllers\ExportController;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
 use DH\AuditorLaravel\Http\Middleware\AuthorizeViewer;
+use DH\AuditorLaravel\Http\Middleware\EnsureAuditorIsEnabled;
+use DH\AuditorLaravel\Http\Middleware\LogViewerAccess;
 use Illuminate\Support\Facades\Route;
 
 $config = AuditorServiceProvider::viewerOptions(config('auditor.viewer'));
 
-Route::middleware([...$config['middleware'], AuthorizeViewer::class])
+// the access log comes first, so that the requests the other middleware refuse are logged with their status
+Route::middleware([
+    ...($config['access_log']['enabled'] ? [LogViewerAccess::class] : []),
+    EnsureAuditorIsEnabled::class,
+    ...$config['middleware'],
+    AuthorizeViewer::class,
+])
     ->prefix($config['prefix'])
     ->name('auditor.')
     ->group(static function (): void {
         Route::get('/', [ViewerController::class, 'index'])->name('index');
+        // before the pages of a model, whose name would take "export"
+        Route::get('/export', ExportController::class)->name('export');
         Route::get('/transaction/{hash}', [ViewerController::class, 'transaction'])->name('transaction');
         Route::get('/user/{id}', [ViewerController::class, 'user'])->name('user')->where('id', '.{1,255}');
         // an object id may hold slashes (string keys), which the URL generator does not encode: the pages of an

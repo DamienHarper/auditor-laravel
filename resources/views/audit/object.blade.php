@@ -40,10 +40,8 @@
         <div class="dh:flex dh:gap-2">
             <a href="{{ route('auditor.revisions', ['entity' => $entityParam, 'id' => $id]) }}"
                class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium">{{ __('auditor::viewer.audit.history.compare') }}</a>
-            @if (Route::has('auditor.export'))
-                <a href="{{ route('auditor.export', ['entity' => $entityParam, 'id' => $id]) }}"
-                   class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium">{{ __('auditor::viewer.audit.history.export') }}</a>
-            @endif
+            <a href="{{ route('auditor.export', ['entity' => $entityParam, 'id' => $id]) }}"
+               class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium">{{ __('auditor::viewer.audit.history.export') }}</a>
         </div>
     </div>
 

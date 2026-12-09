@@ -321,6 +321,10 @@ return [
     | at the bottom of each model card or inline next to its name; its counts
     | are kept "ttl" seconds in a cache store (null: the default store;
     | clear them with "php artisan audit:cache:clear"). false turns it off.
+    |
+    | access_log: one line per request of the viewer and of the export, who
+    | read or exported what (filter values left out), in a log channel of
+    | config/logging.php (null: the default channel).
     |--------------------------------------------------------------------------
     */
     'viewer' => [
@@ -337,6 +341,10 @@ return [
                 'store'   => null,
                 'ttl'     => 300,
             ],
+        ],
+        'access_log'     => [
+            'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
+            'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
     ],
 

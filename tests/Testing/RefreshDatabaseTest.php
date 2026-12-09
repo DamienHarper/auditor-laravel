@@ -48,7 +48,7 @@ final class RefreshDatabaseTest extends TestCase
         Post::create(['title' => 'Kept']);
 
         try {
-            DB::transaction(static function (): void {
+            DB::transaction(static function (): never {
                 Post::create(['title' => 'Rolled back']);
 
                 throw new \RuntimeException('Rolled back');
@@ -69,7 +69,7 @@ final class RefreshDatabaseTest extends TestCase
      */
     protected function migrateFreshUsing(): array
     {
-        return ['--path' => \dirname(__DIR__).'/Fixtures/migrations/posts', '--realpath' => true];
+        return ['--path' => __DIR__.'/../Fixtures/migrations/posts', '--realpath' => true];
     }
 
     /**

@@ -4,7 +4,7 @@
 
 `php artisan audit:export` writes audit entries, model after model, most recent first, to the standard output or a
 file. It wraps the `AuditExporter` of the Eloquent provider, with the options of `audit:export` of the Doctrine
-provider.
+provider. The [viewer](../viewer/index.md#-export) offers the same export over HTTP, at `/audit/export`.
 
 ## 📤 Exporting
 

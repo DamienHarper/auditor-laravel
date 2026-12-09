@@ -22,11 +22,13 @@ slug: /
 - 🔌 **Automatic wiring** - Services are automatically configured via `AuditorServiceProvider`
 - 🔒 **Auth integration** - Uses `Auth::user()` and `Gate::allows()` for user tracking and access control
 - 🌐 **Built-in viewer** - Blade pages to browse audit logs at `/audit`, actions told as phrases in 9 languages, guarded by the `viewAudit` gate
+- 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`, or `php artisan audit:export`)
+- 🕵️ **Access log** - Tell who read or exported the audit: one log line per viewer or export request, without filter values (opt-in `viewer.access_log`)
 - ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
 - 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
-- 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last
+- 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last, `<x-auditor::history>` shows it in your own pages
 - 🧪 **Test assertions** - `assertAuditCount()` and `assertAuditFieldChanged()` in the tests of your application
 
 ## 🏗️ Architecture Overview

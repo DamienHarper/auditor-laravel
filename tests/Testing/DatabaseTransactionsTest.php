@@ -56,7 +56,7 @@ final class DatabaseTransactionsTest extends TestCase
         Post::create(['title' => 'Kept']);
 
         try {
-            DB::transaction(static function (): void {
+            DB::transaction(static function (): never {
                 Post::create(['title' => 'Rolled back']);
 
                 throw new \RuntimeException('Rolled back');
