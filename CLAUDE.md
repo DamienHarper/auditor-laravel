@@ -10,6 +10,8 @@ Active development targets **1.x** on `main` (PHP ≥ 8.4, Laravel 13, auditor 5
 
 The Eloquent provider is not on Packagist yet: `composer.json` declares its GitHub repository (`vcs`), so `composer update` installs `dev-main`.
 
+`docs/` is published to the documentation site (auditor-docs, section `auditor-laravel`) by `.github/workflows/sync-docs.yml` on each `X.Y.Z` tag. `skills/auditor-laravel/SKILL.md` (Agent Skill, shipped in the package: `skills/` is not export-ignored) and `context7.json` describe the package for AI agents: keep the skill in step with the configuration, the commands and the viewer.
+
 ## Commands
 
 ```bash

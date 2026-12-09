@@ -55,7 +55,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:cache:clear<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:cache:clear<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -83,6 +83,7 @@ flowchart TB
 | `ClearActivityCacheCommand` | (internal)                                                 | `audit:cache:clear` Artisan command      |
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
+| `ExportAuditLogsCommand`, `SnapshotCommand`, `RebuildRootsCommand` | (internal)             | `audit:export`, `audit:snapshot`, `audit:roots:rebuild` |
 | `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |
 | `InstallCommand`      | (internal)                                                       | `auditor:install` Artisan command        |
 | `CacheModelsCommand`, `ClearModelsCommand` | (internal)                                  | `auditor:cache`, `auditor:clear` (run by `optimize`, `optimize:clear`) |
@@ -109,6 +110,7 @@ flowchart TB
 ## 🔗 Related Projects
 
 - **[auditor](https://github.com/DamienHarper/auditor)** - The core audit library (required)
+- **[auditor-eloquent-provider](https://github.com/DamienHarper/auditor-eloquent-provider)** - The Eloquent ORM provider (required)
 - **[auditor-bundle](https://github.com/DamienHarper/auditor-bundle)** - Symfony integration
 
 ## 📜 License
