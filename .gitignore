@@ -19,3 +19,4 @@ composer.lock
 /.phpunit.cache/
 ###< phpunit/phpunit ###
 .claude/worktrees/
+/tools/tailwind/

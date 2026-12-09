@@ -10,6 +10,7 @@ use DH\Auditor\Auditor;
 use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
 use DH\Auditor\Contract\DiffLabelResolverInterface;
+use DH\Auditor\Contract\FieldLabelResolverInterface;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Exception\InvalidArgumentException as AuditorInvalidArgumentException;
 use DH\Auditor\Model\RetentionPolicy;
@@ -23,6 +24,7 @@ use DH\AuditorLaravel\Blame\ConsoleBlame;
 use DH\AuditorLaravel\Blame\QueueBlame;
 use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
+use DH\AuditorLaravel\Console\ClearActivityCacheCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
@@ -30,17 +32,35 @@ use DH\AuditorLaravel\Console\RebuildRootsCommand;
 use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
+use DH\AuditorLaravel\History\AuthorNameResolverInterface;
+use DH\AuditorLaravel\History\ChangeDescriberLocator;
+use DH\AuditorLaravel\History\HistoryPhraser;
+use DH\AuditorLaravel\History\ObjectUrlResolverInterface;
+use DH\AuditorLaravel\History\TranslatedFieldLabelResolver;
+use DH\AuditorLaravel\History\ValueFormatter;
+use DH\AuditorLaravel\History\ViewerObjectUrlResolver;
+use DH\AuditorLaravel\Http\Controllers\ViewerController;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
+use DH\AuditorLaravel\Translation\HistoryTranslator;
 use DH\AuditorLaravel\User\UserProvider;
+use DH\AuditorLaravel\View\ViewerHelpers;
+use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
+use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorLaravel\Viewer\ObjectExistence;
+use DH\AuditorLaravel\Viewer\ObjectHistory;
+use DH\AuditorLaravel\Viewer\Overview;
+use DH\AuditorLaravel\Viewer\ViewableEntity;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Log\Context\Events\ContextDehydrating;
@@ -210,6 +230,8 @@ class AuditorServiceProvider extends ServiceProvider
 
         // 10. 'auditor' alias → Auditor
         $this->app->alias(Auditor::class, 'auditor');
+
+        $this->registerViewerServices();
     }
 
     public function boot(): void
@@ -228,8 +250,20 @@ class AuditorServiceProvider extends ServiceProvider
             __DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/auditor'),
         ], 'auditor-views');
 
-        // Load views
+        // Load views and translations
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'auditor');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'auditor');
+
+        // Publish the translations and the compiled CSS and JavaScript of the viewer
+        $this->publishes([
+            __DIR__.'/../lang' => $this->app->langPath('vendor/auditor'),
+        ], 'auditor-translations');
+        $this->publishes([
+            __DIR__.'/../resources/dist' => $this->app->publicPath('vendor/auditor'),
+        ], ['auditor-assets', 'laravel-assets']);
+
+        // $auditor in the views of the package: the counterpart of the Twig functions of auditor-bundle
+        $this->app->make('view')->composer('auditor::*', fn (View $view) => $view->with('auditor', $this->app->make(ViewerHelpers::class)));
 
         // Load routes conditionally
         $config = $this->app->make('config')->get('auditor');
@@ -248,6 +282,7 @@ class AuditorServiceProvider extends ServiceProvider
                 RebuildRootsCommand::class,
                 SnapshotCommand::class,
                 ExportAuditLogsCommand::class,
+                ClearActivityCacheCommand::class,
             ]);
         }
 
@@ -339,7 +374,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -352,10 +387,43 @@ class AuditorServiceProvider extends ServiceProvider
         $prefix = $viewer['prefix'] ?? 'audit';
 
         return [
-            'enabled' => true === filter_var($viewer['enabled'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+            'enabled' => self::bool($viewer['enabled'] ?? false, false),
             'page_size' => \is_int($pageSize) ? $pageSize : Reader::PAGE_SIZE,
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
+            'activity_graph' => self::activityGraphOptions($viewer['activity_graph'] ?? []),
+        ];
+    }
+
+    /**
+     * The activity graph of the viewer home page, as auditor-bundle normalizes it: on by default, 1 to 30 days, a
+     * "bottom" or "inline" layout, its data kept 300 seconds in the default cache store (a cache store name of the
+     * "cache" config, null for the default one). A null option keeps the defaults; a boolean or an environment value
+     * ("0", "off"…) turns the graph, or its cache, on or off.
+     *
+     * @return array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}
+     */
+    public static function activityGraphOptions(mixed $graph): array
+    {
+        // null (a key left empty) keeps the defaults; true, false or an environment value turns it on or off
+        $graph = \is_array($graph) ? $graph : (null === $graph ? [] : ['enabled' => $graph]);
+        $cache = $graph['cache'] ?? [];
+        $cache = \is_array($cache) ? $cache : ['enabled' => $cache];
+
+        $days = filter_var($graph['days'] ?? null, FILTER_VALIDATE_INT);
+        $ttl = filter_var($cache['ttl'] ?? null, FILTER_VALIDATE_INT);
+        $layout = $graph['layout'] ?? null;
+        $store = $cache['store'] ?? null;
+
+        return [
+            'enabled' => self::bool($graph['enabled'] ?? true, true),
+            'days' => \is_int($days) ? max(1, min(30, $days)) : 30,
+            'layout' => \in_array($layout, ['bottom', 'inline'], true) ? $layout : 'bottom',
+            'cache' => [
+                'enabled' => self::bool($cache['enabled'] ?? true, true),
+                'store' => \is_string($store) && '' !== $store ? $store : null,
+                'ttl' => \is_int($ttl) ? max(0, $ttl) : 300,
+            ],
         ];
     }
 
@@ -365,6 +433,79 @@ class AuditorServiceProvider extends ServiceProvider
     public static function discoveredModelsCachePath(Application $app): string
     {
         return $app->bootstrapPath('cache/auditor.php');
+    }
+
+    /**
+     * The services of the viewer, also used by the views of the application (the phrases of a history, the
+     * last changes of a model): bound whether the viewer is enabled or not, as auditor-bundle does.
+     */
+    private function registerViewerServices(): void
+    {
+        // the phrases of the histories are ICU messages: a Symfony translator, fed from the "auditor::history"
+        // and "auditor::fields" language files, in the locale of the Laravel translator
+        $this->app->singleton(HistoryTranslator::class);
+        $this->app->singleton(ValueFormatter::class, fn (): ValueFormatter => new ValueFormatter($this->app->make(HistoryTranslator::class)));
+        $this->app->singletonIf(FieldLabelResolverInterface::class, fn (): FieldLabelResolverInterface => new TranslatedFieldLabelResolver($this->app->make(HistoryTranslator::class)));
+        $this->app->singleton(ChangeDescriberLocator::class, function (): ChangeDescriberLocator {
+            $describers = $this->app->make('config')->get('auditor.change_describers', []);
+
+            return new ChangeDescriberLocator(\is_array($describers) ? array_values($describers) : [$describers]);
+        });
+        $this->app->singleton(HistoryPhraser::class, fn (): HistoryPhraser => new HistoryPhraser(
+            $this->app->make(HistoryTranslator::class),
+            $this->app->make(FieldLabelResolverInterface::class),
+            $this->app->make(ValueFormatter::class),
+            $this->app->make(ChangeDescriberLocator::class),
+            // read from the current container at each use: an application may bind it scoped (Octane)
+            static function (): ?AuthorNameResolverInterface {
+                $container = Container::getInstance();
+                $resolver = $container->bound(AuthorNameResolverInterface::class) ? $container->make(AuthorNameResolverInterface::class) : null;
+
+                return $resolver instanceof AuthorNameResolverInterface ? $resolver : null;
+            },
+        ));
+
+        // the deleted objects a page names, read once per request
+        $this->app->scoped(ObjectExistence::class);
+
+        $this->app->singleton(ActivityGraphProvider::class, function (): ?ActivityGraphProvider {
+            $graph = self::viewerOptions($this->app->make('config')->get('auditor.viewer'))['activity_graph'];
+            if (!$graph['enabled']) {
+                return null;
+            }
+
+            $cache = $graph['cache']['enabled'] ? $this->app->make('cache')->store($graph['cache']['store']) : null;
+
+            return new ActivityGraphProvider($graph['days'], $graph['layout'], $graph['cache']['ttl'], $cache instanceof CacheRepository ? $cache : null);
+        });
+        $this->app->singleton(Overview::class, fn (): Overview => new Overview($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
+        $this->app->singleton(ObjectHistory::class, fn (): ObjectHistory => new ObjectHistory($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
+
+        // the URL generator of Laravel holds the current request: built at each use
+        $this->app->bind(AuditViewerUrlGenerator::class, fn (): AuditViewerUrlGenerator => new AuditViewerUrlGenerator(
+            $this->app->make(EloquentProvider::class),
+            $this->app->make('url'),
+            self::viewerOptions($this->app->make('config')->get('auditor.viewer'))['enabled'],
+        ));
+        $this->app->singleton(ViewableEntity::class, fn (): ViewableEntity => new ViewableEntity($this->app->make(EloquentProvider::class)));
+        $this->app->bindIf(ObjectUrlResolverInterface::class, ViewerObjectUrlResolver::class);
+        // given to every view of the package (view composer): built once per request (scoped: Octane requests too)
+        $this->app->scoped(ViewerHelpers::class, fn (): ViewerHelpers => new ViewerHelpers(
+            $this->app->make(HistoryPhraser::class),
+            $this->app->make(Reader::class),
+            $this->app->make(FieldLabelResolverInterface::class),
+            $this->app->make(AuditViewerUrlGenerator::class),
+            $this->app->make(ViewableEntity::class),
+            $this->app->make(ObjectUrlResolverInterface::class),
+        ));
+
+        $this->app->bind(ViewerController::class, fn (): ViewerController => new ViewerController(
+            $this->app->make('view'),
+            $this->app->make(Reader::class),
+            $this->app->make(HistoryPhraser::class),
+            $this->app->make(ObjectExistence::class),
+            $this->app->make(ActivityGraphProvider::class),
+        ));
     }
 
     /**
@@ -574,6 +715,14 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         throw new \InvalidArgumentException('The "auditor.batch_size" option must be an integer greater than or equal to 0.');
+    }
+
+    /**
+     * A boolean option read from the environment ("1", "0", "on"…), $default when it is neither.
+     */
+    private static function bool(mixed $value, bool $default): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? $default;
     }
 
     /**

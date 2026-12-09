@@ -1,48 +1,70 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Audit Log') — Auditor</title>
-    <style>
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #1e293b; }
-        .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
-        nav { background: #1e293b; padding: 1rem 1.5rem; }
-        nav a { color: #94a3b8; text-decoration: none; font-weight: 500; }
-        nav a:hover { color: #fff; }
-        nav .brand { color: #fff; font-size: 1.1rem; font-weight: 700; margin-right: 1.5rem; }
-        h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
-        h2 { font-size: 1.15rem; font-weight: 600; margin-bottom: 0.75rem; }
-        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 0.5rem; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
-        th { background: #f1f5f9; text-align: left; padding: 0.75rem 1rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
-        td { padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.9rem; vertical-align: top; }
-        tr:hover td { background: #f8fafc; }
-        a { color: #2563eb; text-decoration: none; }
-        a:hover { text-decoration: underline; }
-        .badge { display: inline-block; padding: 0.2em 0.55em; border-radius: 0.3rem; font-size: 0.75rem; font-weight: 600; }
-        .badge-insert { background: #dcfce7; color: #15803d; }
-        .badge-update { background: #fef9c3; color: #854d0e; }
-        .badge-remove { background: #fee2e2; color: #b91c1c; }
-        .badge-associate { background: #dbeafe; color: #1d4ed8; }
-        .badge-dissociate { background: #ede9fe; color: #6d28d9; }
-        .pagination { display: flex; gap: 0.5rem; align-items: center; margin-top: 1.25rem; }
-        .pagination a, .pagination span { padding: 0.4rem 0.8rem; border: 1px solid #e2e8f0; border-radius: 0.375rem; font-size: 0.875rem; }
-        .pagination a:hover { background: #f1f5f9; text-decoration: none; }
-        .pagination .current { background: #2563eb; color: #fff; border-color: #2563eb; }
-        .empty { text-align: center; color: #64748b; padding: 3rem 1rem; }
-        .breadcrumb { font-size: 0.875rem; color: #64748b; margin-bottom: 1rem; }
-        .breadcrumb a { color: #2563eb; }
-        pre { white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; }
-    </style>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@yield('title', 'auditor')</title>
+    @section('stylesheets')
+        {{-- Preflight (reset) of Tailwind CSS for the whole page, then the viewer: app.css only resets the content of
+             the viewer, so that a layout of the application that yields its content leaves the rest of its page as it
+             is. The files are published by "php artisan vendor:publish --tag=auditor-assets". --}}
+        <link rel="stylesheet" href="{{ asset('vendor/auditor/preflight.css') }}">
+        <link rel="stylesheet" href="{{ asset('vendor/auditor/app.css') }}">
+    @show
+    {{-- External script (no inline JS, CSP friendly), loaded synchronously: it applies the theme before the first paint. --}}
+    <script src="{{ asset('vendor/auditor/viewer.js') }}"></script>
 </head>
-<body>
-<nav>
-    <a href="{{ route('auditor.index') }}" class="brand">Auditor</a>
-    <a href="{{ route('auditor.index') }}">Entities</a>
-</nav>
-<div class="container">
-    @yield('content')
-</div>
+<body class="dh:bg-dh-background dh:text-dh-foreground dh:antialiased">
+    <header class="dh:sticky dh:top-0 dh:z-50 dh:backdrop-blur dh:bg-dh-background/80 dh:border-b dh:border-dh-border">
+        <div class="dh:max-w-6xl dh:mx-auto dh:px-4 dh:sm:px-6 dh:h-16
+                    dh:flex dh:items-center dh:justify-between dh:gap-4">
+            <a href="{{ route('auditor.index') }}"
+               class="dh:flex dh:items-center dh:gap-3 dh:group">
+                {{-- Logo of auditor, inline (no extra request, no style attribute: strict CSP). Its gradient comes from the
+                     --dh-brand-from / --dh-brand-to tokens, lighter in the dark theme so that it keeps its contrast. --}}
+                <svg class="dh:h-8 dh:w-auto dh:shrink-0" viewBox="0 0 122 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+                    <defs>
+                        <linearGradient id="dh-auditor-logo-gradient" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" class="dh:[stop-color:var(--dh-brand-from)]"/>
+                            <stop offset="1" class="dh:[stop-color:var(--dh-brand-to)]"/>
+                        </linearGradient>
+                    </defs>
+                    <path fill="url(#dh-auditor-logo-gradient)" d="M68.325 37.236c0 0-.437 1.935-1.946 4.144c-.419.699-.868 1.333-1.354 1.895c-.795.919-1.728 1.645-2.829 2.127c-3.937 2.449-10.268 3.67-20.324.198c14.389 8.792 22.388 7.478 27.564 1.491c8.014-9.263 6.976-26.65 13.985-36.453c4.952-6.927 14.732-7.822 37.728 8.621C109.559 7.301 88.966-7.148 78.668 7.254C74.73 12.759 73.178 20 71.44 26.471C70.481 30.282 69.531 34.044 68.325 37.236z"/>
+                    <path fill="url(#dh-auditor-logo-gradient)" d="M27.21 27.262c-34.758-30.065 7.576-16.556 42.427-2.996l1.479-5.681C26.818 1.359-34-17.969 23.394 31.673c7.142 6.178 13.245 10.725 18.504 13.935c10.041 3.46 16.365 2.24 20.299-.207c.017-.007.031-.017.048-.024C56.661 47.873 46.643 44.071 27.21 27.262zM108.642 34.107c-.128-.056-12.053-5.342-27.951-11.733l-1.451 5.7c15.124 6.101 26.936 11.333 27.048 11.383C110.894 41.421 112.542 35.995 108.642 34.107z"/>
+                </svg>
+                <div class="dh:leading-tight">
+                    {{-- Package name --}}
+                    <div class="dh:text-lg dh:font-semibold dh:tracking-tight">auditor</div>
+                    {{-- Punchline --}}
+                    <div class="dh:hidden dh:text-[11px] dh:text-dh-muted-foreground dh:sm:block">The missing audit log library.</div>
+                </div>
+            </a>
+
+            <nav class="dh:ml-auto dh:flex dh:items-center dh:gap-4 dh:text-sm dh:font-medium dh:text-dh-muted-foreground">
+                <a href="{{ route('auditor.index') }}" class="dh:hover:text-dh-foreground">{{ __('auditor::viewer.audit.header.home') }}</a>
+            </nav>
+
+            {{-- Theme toggle button --}}
+            <button type="button"
+                    data-dh-auditor-theme-toggle
+                    class="dh:p-2 dh:rounded-lg dh:text-dh-muted-foreground dh:hover:text-dh-foreground dh:hover:bg-dh-accent dh:transition-colors"
+                    title="{{ __('auditor::viewer.audit.theme.toggle') }}">
+                {{-- Sun icon (visible in dark mode) --}}
+                <svg class="dh:w-5 dh:h-5 dh:hidden dh:dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+                {{-- Moon icon (visible in light mode) --}}
+                <svg class="dh:w-5 dh:h-5 dh:block dh:dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="dh:max-w-6xl dh:mx-auto dh:px-4 dh:sm:px-6 dh:py-4">
+        @yield('dh_auditor_content')
+    </main>
+
+@yield('javascripts')
 </body>
 </html>

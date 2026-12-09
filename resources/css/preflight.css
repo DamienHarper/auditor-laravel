@@ -1,0 +1,9 @@
+/*
+ * Preflight of Tailwind CSS (resources/dist/preflight.css), for the whole page, loaded by the layout of the package only: app.css
+ * only resets the content of the viewer (see viewer.css), so that a layout of the application that yields the viewer content
+ * leaves the rest of its page as it is.
+ */
+
+@layer theme, base;
+@import "tailwindcss/theme.css" layer(theme) prefix(dh);
+@import "tailwindcss/preflight.css" layer(base);

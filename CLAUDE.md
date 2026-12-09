@@ -38,6 +38,7 @@ composer agent-qa          # agent-rector + agent-cs-fix + agent-phpstan
 make tests php=8.5                      # PHPUnit in Docker (PHP 8.4–8.6, Laravel 13); no db option
 make tests args='--filter=AuditingTest'
 make qa                                 # rector + cs-fix + phpstan in Docker
+make build-assets                       # rebuild resources/dist/app.css and preflight.css (Tailwind standalone CLI)
 make help                               # all targets and options
 ```
 
@@ -97,7 +98,14 @@ Services built at boot read the request, the auth and the events through the cur
 | `UpdateSchemaAfterMigrations` | `src/Schema/UpdateSchemaAfterMigrations.php` | Audit tables updated after `migrate` |
 | `HasAuditHistory` | `src/Concerns/HasAuditHistory.php` | Model trait: `auditHistory()` (the provider's `RootQuery`), `lastAuditChange(s)()`, through the `Reader` (roles and `read_scope` apply) |
 | `InteractsWithAudits` | `src/Testing/InteractsWithAudits.php` | Test trait, as the bundle's `AuditAssertionsTrait`: `getAuditEntries()`, `assertAuditCount()`, `assertAuditFieldChanged()` (model, or class and key), read without roles nor `read_scope`, field changes from insert / update entries only (no snapshot); nothing is written under `RefreshDatabase` / `DatabaseTransactions` until the provider handles the test transaction |
-| `AuditController` | `src/Http/Controllers/AuditController.php` | Viewer: lists entities & audit history |
+| `ViewerController` | `src/Http/Controllers/ViewerController.php` | Viewer pages, as the bundle's `ViewerController` (overview, model stream / object history, transaction, user, revisions, compare); older actions as a fragment (`X-DH-Auditor-Fragment` header) |
+| `AuthorizeViewer` | `src/Http/Middleware/AuthorizeViewer.php` | Checks the `viewAudit` gate on every viewer route, only when the application defines it |
+| `HistoryPhraser`, `ValueFormatter`, `Part\*` | `src/History/` | Ported from the bundle (Damien's choice: no extraction to core): an action told as a `Phrase` of `Fragment`s; values read through the casts of the model |
+| `ChangeDescriberLocator` | `src/History/ChangeDescriberLocator.php` | PSR-11 locator of the `change_describers` option (`#[AsChangeDescriber]`, keys `FQCN::field` / `FQCN`), built by the current container at each use |
+| `HistoryTranslator` | `src/Translation/HistoryTranslator.php` | Symfony `Translator` (ICU) fed with the `auditor::history` / `auditor::fields` language files of Laravel, following its locale and fallback |
+| `ViewerHelpers` | `src/View/ViewerHelpers.php` | `$auditor` of the package views (view composer on `auditor::*`): the counterpart of the bundle's Twig functions |
+| `Overview`, `ObjectHistory`, `ActivityGraphProvider`, `ObjectExistence`, `AuditViewerUrlGenerator`… | `src/Viewer/` | Data of the viewer pages, as the bundle's `src/Viewer/`; the graph cache is a Laravel cache store (tag `dh_auditor.activity` when the store has tags) |
+| `ClearActivityCacheCommand` | `src/Console/ClearActivityCacheCommand.php` | `audit:cache:clear` (`--entity`) |
 
 ### Config file
 `config/auditor.php` is published to the application's `config/` directory. All options have sensible defaults.
@@ -108,6 +116,21 @@ Services built at boot read the request, the auth and the events through the cur
 The provider only audits the models in `entities`: `auditedEntities()` adds the models marked `#[Auditable]` found by `ModelDiscovery` (files containing `Auditable` only, classes read from tokens then autoloaded, a file that fails to load skipped) in the `discover` directories (`app/Models` by default), or read from `bootstrap/cache/auditor.php` (`auditor:cache` / `auditor:clear`, registered with `optimizes()`). `UpdateSchemaAfterMigrations` updates the audit tables after `migrate` (`MigrationsEnded` / `NoPendingMigrations`, method `up`), not with `--pretend` (read from `CommandStarting`, as `NoPendingMigrations` has no options) nor when the migrated connection is not an auditing one, unless `update_schema_on_migrate` is false. Command events are only dispatched in tests that use `WithConsoleEvents`; `TestCase::setUp()` deletes a leftover `bootstrap/cache/auditor.php` of the Testbench skeleton. Tests set `auditor.discover` and `auditor.entities` in `getEnvironmentSetUp()`; a test that rebuilds `EloquentProviderConfiguration` must give it a provider (`new EloquentProvider($configuration)`) for the attributes to be read.
 
 Testbench applies `#[DefineEnvironment]` before `getEnvironmentSetUp()`: a key set by both keeps the value of `getEnvironmentSetUp()`, so a test that varies an option at boot sets it only through `#[DefineEnvironment]`. A test that only checks how an option is read (often with `#[TestWith]` values) may set it after boot and rebuild the singleton that reads it (`config()->set()`, then `forgetInstance(EloquentProviderConfiguration::class)`), as long as `getEnvironmentSetUp()` does not set that key. Defaults of a test class go in a class-level `#[DefineEnvironment]`, applied before the method-level ones (see `RootsTest`).
+
+### Viewer
+Blade port of the bundle viewer: views in `resources/views/` (`audit/` pages, `history/` rows and phrases), every
+Tailwind class `dh:`-prefixed (`ViewerControllerTest::testEveryClassOfTheViewsCarriesThePrefix`), no inline script nor
+style. CSS sources in `resources/css/` (copied from the bundle), compiled files **committed** in `resources/dist/`
+(`app.css`, `preflight.css`, plus `viewer.js`), published to `public/vendor/auditor` (tags `auditor-assets` and
+`laravel-assets`; `auditor:install` publishes them with `--force`). After a view or CSS change that uses new classes,
+run `make build-assets` (Tailwind standalone CLI, pinned like the bundle) and commit `resources/dist/`. Page texts in
+`lang/{locale}/viewer.php` (Laravel syntax, 9 locales, same keys in every locale: `LanguageFilesTest`), phrases in
+`lang/{locale}/history.php` (ICU). Eloquent has no text nor time cast: a long text is told by its length, a time is
+shown as stored, a model without label is named `#id`. The `queue` blame context is the `system` origin.
+
+Blade traps: never mix inline `@php(...)` with `@php … @endphp` blocks in one file (the views use blocks only); a
+directive glued to a word character (`@endif@endforeach`) is not parsed; `@include` passes the parent's variables, so
+partials get theirs explicitly; compiled views are cached under `vendor/orchestra/testbench-core/laravel/storage/framework/views/`.
 
 ### Pivot M2M caveat
 Many-to-many auditing requires `->using(CustomPivot::class)` on the Eloquent relation. Standard `attach()`/`detach()` bypass Eloquent events and are not audited.

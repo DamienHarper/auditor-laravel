@@ -21,7 +21,7 @@ slug: /
 
 - 🔌 **Automatic wiring** - Services are automatically configured via `AuditorServiceProvider`
 - 🔒 **Auth integration** - Uses `Auth::user()` and `Gate::allows()` for user tracking and access control
-- 🌐 **Built-in viewer** - Web interface to browse audit logs at `/audit`
+- 🌐 **Built-in viewer** - Blade pages to browse audit logs at `/audit`, actions told as phrases in 9 languages, guarded by the `viewAudit` gate
 - ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
@@ -48,12 +48,12 @@ flowchart TB
             RC["RoleChecker<br>(Gate::allows())"]
         end
 
-        subgraph VIEWER["AuditController"]
-            VC["Web interface for<br>browsing audit logs"]
+        subgraph VIEWER["Viewer"]
+            VC["ViewerController + Blade views<br>HistoryPhraser (phrases)"]
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:cache:clear<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -75,7 +75,10 @@ flowchart TB
 | `Auditor` facade      | `DH\AuditorLaravel\Facades\Auditor`                              | Static access to the `Reader` service    |
 | `HasAuditHistory`     | `DH\AuditorLaravel\Concerns\HasAuditHistory`                     | Model trait: history and last changes    |
 | `InteractsWithAudits` | `DH\AuditorLaravel\Testing\InteractsWithAudits`                  | Test trait: assertions on audit entries  |
-| `AuditController`     | (internal)                                                       | Web UI for audit logs                    |
+| `ViewerController`    | (internal)                                                       | Pages of the viewer (`viewAudit` gate)   |
+| `HistoryPhraser`      | `DH\AuditorLaravel\History\HistoryPhraser`                       | Tells an action as a phrase              |
+| `AuditViewerUrlGenerator` | `DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator`           | URLs of the viewer pages                 |
+| `ClearActivityCacheCommand` | (internal)                                                 | `audit:cache:clear` Artisan command      |
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
 | `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |

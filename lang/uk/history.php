@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+// ICU MessageFormat: see docs/viewer/index.md
+return [
+    'default' => [
+        'created' => 'створив(ла) {entity} «{label}»',
+        'snapshot' => 'зафіксував(ла) початковий стан {entity} «{label}»',
+        'deleted' => 'видалив(ла) {entity} «{label}»',
+        'set' => 'встановив(ла) {field}: {new}',
+        'changed' => 'змінив(ла) {field}: {old} → {new}',
+        'edited' => 'відредагував(ла) {field}',
+        'cleared' => 'очистив(ла) {field} ({old})',
+        'added' => 'додав(ла) до {field}: {names}',
+        'removed' => 'прибрав(ла) з {field}: {names}',
+        'json' => 'відредагував(ла) {field} ({names})',
+        'unknown' => 'змінив(ла) {entity} «{label}»',
+        'bulk' => [
+            'created' => 'створив(ла) {entity}: {count}',
+            'snapshot' => 'зафіксував(ла) початковий стан {entity}: {count}',
+            'deleted' => 'видалив(ла) {entity}: {count}',
+            'set' => 'встановив(ла) {field} у {entity}: {count}',
+            'changed' => 'змінив(ла) {field} у {entity}: {count}',
+            'cleared' => 'очистив(ла) {field} у {entity}: {count}',
+            'added' => 'додав(ла) до {field} у {entity}: {count}',
+            'removed' => 'прибрав(ла) з {field} у {entity}: {count}',
+            'json' => 'відредагував(ла) {field} у {entity}: {count}',
+        ],
+    ],
+    'named' => '{summary}: {names}',
+    'field_of' => '{field} у {entity} «{label}»',
+    'value' => [
+        'yes' => 'так',
+        'no' => 'ні',
+        'empty' => 'порожньо',
+        'unreadable' => 'нечитабельне значення',
+    ],
+    'list' => [
+        'separator' => ', ',
+        'and' => ' і ',
+        'others' => '{count, plural, one {ще #} few {ще #} many {ще #} other {ще #}}',
+    ],
+    'author' => [
+        'system' => 'Система',
+        'console' => 'Командний рядок',
+        'anonymous' => 'Анонімний користувач',
+        'deleted' => 'Видалений користувач',
+        'unknown' => 'Користувач {id}',
+    ],
+    'context' => [
+        'object' => 'у {entity} «{label}»',
+    ],
+    'more_changes' => '{count, plural, one {ще # зміна} few {ще # зміни} many {ще # змін} other {ще # зміни}}',
+];

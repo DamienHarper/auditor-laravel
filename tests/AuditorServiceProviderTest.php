@@ -11,6 +11,7 @@ use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Http\Middleware\AuthorizeViewer;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
 use DH\AuditorLaravel\Tests\Fixtures\InvokableFixture;
@@ -169,6 +170,56 @@ final class AuditorServiceProviderTest extends TestCase
         $options = AuditorServiceProvider::viewerOptions(['enabled' => true, 'middleware' => ['web'], 'prefix' => 'history']);
         $this->assertSame(['web'], $options['middleware']);
         $this->assertSame('history', $options['prefix']);
+    }
+
+    /**
+     * @param array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}} $expected
+     */
+    #[DataProvider('provideActivityGraphOptionsCases')]
+    public function testActivityGraphOptions(mixed $graph, array $expected): void
+    {
+        $this->assertSame($expected, AuditorServiceProvider::activityGraphOptions($graph));
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions(['activity_graph' => $graph])['activity_graph']);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}}>
+     */
+    public static function provideActivityGraphOptionsCases(): iterable
+    {
+        $defaults = ['enabled' => true, 'days' => 30, 'layout' => 'bottom', 'cache' => ['enabled' => true, 'store' => null, 'ttl' => 300]];
+
+        yield 'defaults' => [[], $defaults];
+
+        yield 'null: the defaults' => [null, $defaults];
+
+        yield 'false' => [false, array_replace($defaults, ['enabled' => false])];
+
+        yield 'env "0"' => [['enabled' => '0'], array_replace($defaults, ['enabled' => false])];
+
+        yield 'env "true"' => [['enabled' => 'true'], $defaults];
+
+        yield 'days as a string' => [['days' => '7'], array_replace($defaults, ['days' => 7])];
+
+        yield 'days above 30' => [['days' => 90], $defaults];
+
+        yield 'days below 1' => [['days' => 0], array_replace($defaults, ['days' => 1])];
+
+        yield 'days unreadable' => [['days' => 'week'], $defaults];
+
+        yield 'inline layout' => [['layout' => 'inline'], array_replace($defaults, ['layout' => 'inline'])];
+
+        yield 'unknown layout' => [['layout' => 'top'], $defaults];
+
+        yield 'cache off' => [['cache' => false], array_replace($defaults, ['cache' => ['enabled' => false, 'store' => null, 'ttl' => 300]])];
+
+        yield 'cache env "off"' => [['cache' => ['enabled' => 'off']], array_replace($defaults, ['cache' => ['enabled' => false, 'store' => null, 'ttl' => 300]])];
+
+        yield 'cache store and ttl' => [['cache' => ['store' => 'redis', 'ttl' => '60']], array_replace($defaults, ['cache' => ['enabled' => true, 'store' => 'redis', 'ttl' => 60]])];
+
+        yield 'cache null: the defaults' => [['cache' => null], $defaults];
+
+        yield 'empty store, negative ttl' => [['cache' => ['store' => '', 'ttl' => -1]], array_replace($defaults, ['cache' => ['enabled' => true, 'store' => null, 'ttl' => 0]])];
     }
 
     #[TestWith(['1', true])]
@@ -341,7 +392,7 @@ final class AuditorServiceProviderTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertSame('audit', $route->getPrefix());
-        $this->assertSame(['web', 'auth'], $route->middleware());
+        $this->assertSame(['web', 'auth', AuthorizeViewer::class], $route->middleware());
     }
 
     public function testSymfonyDispatcherIsDistinctFromLaravelDispatcher(): void

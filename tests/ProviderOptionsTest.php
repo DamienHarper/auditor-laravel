@@ -12,6 +12,7 @@ use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\Nested\AuditedComment;
 use DH\AuditorLaravel\Tests\Fixtures\IgnoreDraftBody;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -196,7 +197,18 @@ final class ProviderOptionsTest extends TestCase
             ->expectsOutput(\sprintf('Entity "%s" has no audit table.', Post::class))
             ->assertExitCode(1)
         ;
-        $this->get('/audit')->assertOk()->assertSee('comments_audit')->assertDontSee('posts_audit');
+        $schema->create('comments', static function (Blueprint $table): void {
+            $table->id();
+            $table->text('body');
+            $table->timestamps();
+        });
+        AuditedComment::create(['body' => 'Audited']);
+        $this->get('/audit')
+            ->assertOk()
+            ->assertSee('data-dh-auditor-entity="'.e(AuditedComment::class).'"', false)
+            ->assertDontSee('data-dh-auditor-entity="'.e(Post::class).'"', false)
+        ;
+        $schema->drop('comments');
     }
 
     #[TestWith(['ignored_columns', 'title'])]

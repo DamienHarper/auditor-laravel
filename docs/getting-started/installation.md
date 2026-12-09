@@ -65,13 +65,15 @@ And add the facade alias to `config/app.php`:
 
 ## ⚙️ Publish Configuration
 
-Publish the configuration file to `config/auditor.php`:
+Publish the configuration file to `config/auditor.php`, and the stylesheets and script of the viewer to
+`public/vendor/auditor/`:
 
 ```bash
 php artisan auditor:install
 ```
 
-(`php artisan vendor:publish --tag=auditor-config` does the same; `--force` overwrites a published file.)
+(`php artisan vendor:publish --tag=auditor-config` and `--tag=auditor-assets` do the same; `--force` overwrites a
+published configuration, the assets are always replaced.)
 
 The defaults audit the models of `app/Models` that declare `#[Auditable]`: you only need to edit
 `config/auditor.php` to audit models elsewhere (`discover`) or to set the options of a model (`entities`):
@@ -108,15 +110,19 @@ php artisan audit:schema:update
 Nothing changes on a rollback, with `--pretend`, nor when the migrations run on another connection than the one of
 the audited models (`--database=tenant`, the migrations of a tenancy package): run `audit:schema:update` for those
 databases.
-## 🎨 Publish Views (Optional)
 
-Publish Blade views to customise the built-in viewer:
+## 👁️ Viewer (Optional)
+
+Set `AUDITOR_VIEWER_ENABLED=true` to browse the audits under `/audit`, and define the `viewAudit` gate to choose who
+can open it. The assets of the viewer are part of the `laravel-assets` tag, which the `post-update-cmd` script of the
+Laravel skeleton publishes after each `composer update`; otherwise, publish them again after an update of the package:
 
 ```bash
-php artisan vendor:publish --tag=auditor-views
+php artisan vendor:publish --tag=auditor-assets --force
 ```
 
-Views are published to `resources/views/vendor/auditor/`.
+To customise its pages, publish the Blade views to `resources/views/vendor/auditor/` (`--tag=auditor-views`) and its
+texts to `lang/vendor/auditor/` (`--tag=auditor-translations`). See [Audit Viewer](../viewer/index.md).
 
 ## ✅ Verification
 

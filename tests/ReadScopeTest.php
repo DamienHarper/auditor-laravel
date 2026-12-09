@@ -78,11 +78,13 @@ final class ReadScopeTest extends TestCase
 
     public function testTheViewerShowsTheEntriesInTheScope(): void
     {
+        [$first, $second] = DB::connection('testing')->table('posts_audit')->orderBy('id')->pluck('transaction_id')->all();
+
         $this->get('/audit/'.str_replace('\\', '-', Post::class))
             ->assertOk()
-            ->assertSee('1 entry total')
-            ->assertSee(\sprintf('<code>%d</code>', $this->first->id), false)
-            ->assertDontSee(\sprintf('<code>%d</code>', $this->second->id), false)
+            ->assertSee('1 action')
+            ->assertSee(\sprintf('data-dh-auditor-action="%s"', $first), false)
+            ->assertDontSee(\sprintf('data-dh-auditor-action="%s"', $second), false)
         ;
     }
 
