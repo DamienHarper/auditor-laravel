@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Active development targets **1.x** on `main` (PHP ≥ 8.4, Laravel 13, auditor 5, PHPUnit 12.5 or 13). auditor 5 requires Symfony ^8.1 components, which only Laravel 13 accepts.
 
-`docs/` is published to the documentation site (auditor-docs, section `auditor-laravel`) by `.github/workflows/sync-docs.yml` on each `X.Y.Z` tag. `skills/auditor-laravel/SKILL.md` (Agent Skill, shipped in the package: `skills/` is not export-ignored) and `context7.json` describe the package for AI agents: keep the skill in step with the configuration, the commands and the viewer.
+`docs/` is published to the documentation site (auditor-docs, section `auditor-laravel`), which reads it from the highest tag of each major: `.github/workflows/docs-release.yml` asks auditor-docs to publish on each `X.Y.Z` tag, and `docs-check.yml` builds the site with the `docs/` of a pull request. `skills/auditor-laravel/SKILL.md` (Agent Skill, shipped in the package: `skills/` is not export-ignored) and `context7.json` describe the package for AI agents: keep the skill in step with the configuration, the commands and the viewer.
 
 ## Commands
 
