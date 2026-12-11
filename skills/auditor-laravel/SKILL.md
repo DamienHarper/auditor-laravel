@@ -1,6 +1,6 @@
 ---
 name: auditor-laravel
-description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x and auditor-eloquent-provider 1.x. Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages and asserting audit entries in application tests.
+description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x (>= 5.1) and auditor-eloquent-provider 1.x. Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages and asserting audit entries in application tests.
 ---
 
 # auditor-laravel (Laravel audit logs, 1.x)
@@ -13,7 +13,7 @@ The work is split over three packages; auditor-laravel requires the other two:
 
 | Package | Role |
 |---|---|
-| `damienharper/auditor` (5.x) | Core: `Auditor`, `Configuration`, attributes (`DH\Auditor\Attribute\*`), `Entry` model, blame, events |
+| `damienharper/auditor` (5.x, >= 5.1) | Core: `Auditor`, `Configuration`, attributes (`DH\Auditor\Attribute\*`), `Entry` model, blame, events |
 | `damienharper/auditor-eloquent-provider` (1.x) | `EloquentProvider`: change detection, audit tables, `Reader`, retention, snapshot and export services |
 | `damienharper/auditor-laravel` (1.x) | Laravel wiring (`config/auditor.php`), user/security/role providers from Auth and Gate, viewer at `/audit`, export, Artisan commands, console and queue blame, scheduled retention, Blade component, test assertions |
 
@@ -25,7 +25,7 @@ Run `composer show damienharper/auditor-laravel` (or read `composer.lock`). This
 
 | auditor-laravel | auditor | auditor-eloquent-provider | PHP | Laravel |
 |---|---|---|---|---|
-| 1.x | 5.x | 1.x | >= 8.4, `ext-intl` | 13 |
+| 1.x | >= 5.1 | 1.x | >= 8.4, `ext-intl` | 13 |
 
 auditor 5 requires Symfony ^8.1 components, which only Laravel 13 accepts: Laravel 12 and older cannot install it.
 

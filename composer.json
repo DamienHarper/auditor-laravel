@@ -16,18 +16,10 @@
       "email": "damien.harper@gmail.com"
     }
   ],
-  "repositories": [
-    {
-      "type": "vcs",
-      "url": "https://github.com/DamienHarper/auditor-eloquent-provider"
-    }
-  ],
-  "minimum-stability": "dev",
-  "prefer-stable": true,
   "require": {
     "php": ">=8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.0",
+    "damienharper/auditor": "^5.1",
     "damienharper/auditor-eloquent-provider": "^1.0",
     "dragonmantank/cron-expression": "^3.4",
     "illuminate/auth": "^13.0",
