@@ -10,7 +10,7 @@ This guide covers the installation of auditor-laravel in a Laravel application.
 |---------------------------------------|------------|
 | PHP                                   | >= 8.4     |
 | Laravel                               | 13         |
-| auditor                               | >= 5.0     |
+| auditor                               | >= 5.1     |
 | auditor-eloquent-provider             | >= 1.0     |
 
 ## 📦 Install via Composer
@@ -18,22 +18,6 @@ This guide covers the installation of auditor-laravel in a Laravel application.
 ```bash
 composer require damienharper/auditor-laravel
 ```
-
-> [!IMPORTANT]
-> Until their first release, `auditor-laravel` and `auditor-eloquent-provider` are not on Packagist, and Composer does
-> not read the repositories declared by a dependency: declare both in the `composer.json` of the application, and
-> allow their development versions.
->
-> ```json
-> {
->     "repositories": [
->         {"type": "vcs", "url": "https://github.com/DamienHarper/auditor-laravel"},
->         {"type": "vcs", "url": "https://github.com/DamienHarper/auditor-eloquent-provider"}
->     ],
->     "minimum-stability": "dev",
->     "prefer-stable": true
-> }
-> ```
 
 This installs the package along with the `auditor` core library and the Eloquent provider.
 

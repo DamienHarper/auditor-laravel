@@ -34,31 +34,38 @@ class Post extends Model
 
 Models under `app/Models` that declare `#[Auditable]` are discovered, and `php artisan migrate` creates their audit
 tables (`php artisan audit:schema:update` does it on demand).
-See the [installation guide](docs/getting-started/installation.md) and the [quick start](docs/getting-started/quick-start.md)
+See the [installation guide](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/installation) and the [quick start](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/quick-start)
 for the viewer, querying the audit logs and the full configuration.
 
 
+## Using an AI coding agent?
+This package ships an [Agent Skill](https://agentskills.io) in [`skills/auditor-laravel/`](skills/auditor-laravel/SKILL.md)
+(`vendor/damienharper/auditor-laravel/skills/` once installed) describing the package. The copy in `vendor/` matches your installed version; the marketplace serves the current major.
+With Claude Code:
+```
+/plugin marketplace add DamienHarper/auditor
+/plugin install auditor-laravel@auditor
+```
+The documentation is also available as [llms.txt](https://damienharper.github.io/auditor-docs/llms.txt).
+
+
 ## Official Documentation
-`auditor-laravel` documentation can be found in the [docs/](docs/) folder.
+`auditor-laravel` official documentation can be found [here](https://damienharper.github.io/auditor-docs/auditor-laravel).
 
 
 ## Version Information
 | Version | Status                      | Requirements                                 |
 |:--------|:----------------------------|:---------------------------------------------|
-| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 13, auditor >= 5.0       |
-
-> [!IMPORTANT]
-> Until their first release, `auditor-laravel` and `auditor-eloquent-provider` are not on Packagist: see the
-> [installation guide](docs/getting-started/installation.md) for the repositories to declare.
+| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 13, auditor >= 5.1       |
 
 Changelog is available in the [releases](https://github.com/DamienHarper/auditor-laravel/releases).
 
 
 ## Usage
 Once installed and configured, any change to an audited Eloquent model is logged automatically, and
-the [viewer](docs/viewer/index.md), when enabled, shows the history at `/audit`.
+the [viewer](https://damienharper.github.io/auditor-docs/auditor-laravel/viewer), when enabled, shows the history at `/audit`.
 Many-to-many changes are only audited through a custom pivot model, and bulk queries
-(`Model::query()->update([...])`) are not audited: see the [known caveats](docs/getting-started/quick-start.md#known-caveats).
+(`Model::query()->update([...])`) are not audited: see the [known caveats](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/quick-start#known-caveats).
 
 
 ## Contributing
