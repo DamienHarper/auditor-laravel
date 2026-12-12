@@ -1,3 +1,7 @@
+---
+description: "Customize how the user of each change is identified in a Laravel application: the built-in Auth provider, impersonation, and a custom user provider."
+---
+
 # User Provider
 
 > **Customize how the current user is identified in audit entries**

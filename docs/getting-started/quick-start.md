@@ -1,3 +1,7 @@
+---
+description: "Audit your first Eloquent model in a Laravel application: mark it, create its audit table, read its history, and handle many-to-many relations."
+---
+
 # Quick Start
 
 > **Audit your first Eloquent model**
@@ -66,6 +70,8 @@ $entries = Auditor::createQuery(Post::class)->execute();
 
 To read the history of a model, with the models attached to it, and who changed a field last, see
 [Histories](../histories.md); to assert in your tests what was recorded, see [Testing](../testing.md).
+What an entry records (operations, diffs, blame, transactions) is described in
+[Audit entries](https://damienharper.github.io/auditor-docs/auditor/concepts/entries).
 
 ## 🔗 Many-to-Many Relations
 

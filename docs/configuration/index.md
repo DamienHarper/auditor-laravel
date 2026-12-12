@@ -1,3 +1,7 @@
+---
+description: "Reference of every option of config/auditor.php: models, discovery, providers and resolvers, retention, masks, viewer and phrases, and their env variables."
+---
+
 # Configuration Reference
 
 > **All configuration options available in auditor-laravel**

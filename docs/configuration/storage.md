@@ -1,3 +1,7 @@
+---
+description: "Configure where a Laravel application stores its audit tables: table naming, a separate audit database, and how the audit schema is created and updated."
+---
+
 # Storage Configuration
 
 > **Configure audit storage, including multi-database setups**

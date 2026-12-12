@@ -1,4 +1,5 @@
 ---
+description: "Overview of auditor-laravel, the Laravel integration of auditor: what it records, how it fits with the Eloquent provider, and the versions that work together."
 id: index
 title: Introduction
 slug: /

@@ -1,3 +1,7 @@
+---
+description: "Attach extra data to the audit entries of a Laravel application with the extra_data_provider option or a LifecycleEvent listener, then read and filter it."
+---
+
 # Extra Data
 
 > **Store additional contextual information in audit entries**

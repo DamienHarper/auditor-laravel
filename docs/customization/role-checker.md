@@ -1,3 +1,7 @@
+---
+description: "Control who can read the audit entries of each model in a Laravel application: the built-in Gate checker, roles per model, and a custom role checker."
+---
+
 # Role Checker
 
 > **Customize access control for the audit viewer**

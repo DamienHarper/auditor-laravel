@@ -1,3 +1,7 @@
+---
+description: "Record how a change was made in a Laravel application: the blame context of Artisan commands and queued jobs, your own contexts, and reading them back."
+---
+
 # Blame Context
 
 > **Record how a change was made: an Artisan command, a queued job, an import…**
