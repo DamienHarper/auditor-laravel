@@ -112,6 +112,7 @@ flowchart TB
 - **[auditor](https://github.com/DamienHarper/auditor)** - The core audit library (required)
 - **[auditor-eloquent-provider](https://github.com/DamienHarper/auditor-eloquent-provider)** - The Eloquent ORM provider (required)
 - **[auditor-bundle](https://github.com/DamienHarper/auditor-bundle)** - Symfony integration
+- **[auditor-laravel-demo](https://github.com/DamienHarper/auditor-laravel-demo)** - A demo application: a small Laravel blog with its audit trail, histories and viewer
 
 ## 📜 License
 
