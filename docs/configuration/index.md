@@ -18,41 +18,43 @@ php artisan vendor:publish --tag=auditor-config
 
 ## 🔍 Quick Reference
 
+<!-- reference:config -->
 ```php
 // config/auditor.php
 return [
-    'enabled'              => env('AUDITOR_ENABLED', true),
-    'timezone'             => env('AUDITOR_TIMEZONE', 'UTC'),
-    'connection'           => env('DB_CONNECTION', 'mysql'),
-    'storage_connection'   => env('AUDITOR_STORAGE_CONNECTION', null),
-    'storage_mapper'       => null,
-    'table_prefix'         => env('AUDITOR_TABLE_PREFIX', ''),
-    'table_suffix'         => env('AUDITOR_TABLE_SUFFIX', '_audit'),
-    'mask_secret'          => env('AUDITOR_MASK_SECRET'),
-    'ignored_columns'      => [],
+    'enabled' => env('AUDITOR_ENABLED', true),
+    'timezone' => env('AUDITOR_TIMEZONE', 'UTC'),
+    'connection' => env('DB_CONNECTION', 'mysql'),
+    'storage_connection' => env('AUDITOR_STORAGE_CONNECTION', null),
+    'storage_mapper' => null,
+    'table_prefix' => env('AUDITOR_TABLE_PREFIX', ''),
+    'table_suffix' => env('AUDITOR_TABLE_SUFFIX', '_audit'),
+    'mask_secret' => env('AUDITOR_MASK_SECRET'),
+    'ignored_columns' => [],
     'ignored_columns_resolver' => null,
-    'entity_label_resolver'    => null,
-    'root_resolver'            => null,
-    'read_scope'               => null,
-    'full_snapshot_on_remove'  => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
-    'skip_disabled_entities'   => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
-    'batch_size'               => env('AUDITOR_BATCH_SIZE', 0),
-    'compression'              => env('AUDITOR_COMPRESSION', false),
-    'entities'             => [],
-    'discover'             => [app_path('Models')],
-    'retention'            => [
-        'schedule'        => env('AUDITOR_RETENTION_SCHEDULE'),
+    'entity_label_resolver' => null,
+    'root_resolver' => null,
+    'read_scope' => null,
+    'full_snapshot_on_remove' => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
+    'skip_disabled_entities' => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
+    'batch_size' => env('AUDITOR_BATCH_SIZE', 0),
+    'compression' => env('AUDITOR_COMPRESSION', false),
+    'entities' => [],
+    'retention' => [
+        'schedule' => env('AUDITOR_RETENTION_SCHEDULE'),
         'default_max_age' => env('AUDITOR_RETENTION_DEFAULT_MAX_AGE'),
     ],
+    'discover' => [
+        app_path('Models'),
+    ],
     'update_schema_on_migrate' => env('AUDITOR_UPDATE_SCHEMA_ON_MIGRATE', true),
-    'user_provider'        => null,
+    'user_provider' => null,
     'impersonator_resolver' => null,
-    'security_provider'    => null,
-    'anonymize_ip'         => env('AUDITOR_ANONYMIZE_IP', false),
-    'role_checker'         => null,
-    'extra_data_provider'  => null,
+    'security_provider' => null,
+    'anonymize_ip' => env('AUDITOR_ANONYMIZE_IP', false),
+    'role_checker' => null,
+    'extra_data_provider' => null,
     'blame_job_dispatcher' => env('AUDITOR_BLAME_JOB_DISPATCHER', true),
-
     'viewer' => [
         'enabled'        => env('AUDITOR_VIEWER_ENABLED', false),
         'page_size'      => 50,
@@ -62,7 +64,11 @@ return [
             'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
             'days'    => 30,
             'layout'  => 'bottom',
-            'cache'   => ['enabled' => true, 'store' => null, 'ttl' => 300],
+            'cache'   => [
+                'enabled' => true,
+                'store'   => null,
+                'ttl'     => 300,
+            ],
         ],
         'access_log'     => [
             'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
@@ -72,6 +78,7 @@ return [
     'change_describers' => [],
 ];
 ```
+<!-- /reference -->
 
 > [!NOTE]
 > The callable options (`ignored_columns_resolver`, `entity_label_resolver`, `root_resolver`, `read_scope`, `user_provider`, `impersonator_resolver`,
