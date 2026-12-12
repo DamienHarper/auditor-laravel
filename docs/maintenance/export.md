@@ -1,3 +1,7 @@
+---
+description: "Export the audit entries of a Laravel application as NDJSON, JSON or CSV with php artisan audit:export and its filters; the viewer has its own export."
+---
+
 # Export
 
 > **Export audit entries as NDJSON, JSON or CSV with `audit:export`**

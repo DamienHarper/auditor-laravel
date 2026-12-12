@@ -1,3 +1,7 @@
+---
+description: "Start the history of the models that existed before auditing was enabled, with one snapshot entry per model written by php artisan audit:snapshot."
+---
+
 # Snapshots
 
 > **Record the current state of existing models with `audit:snapshot`**

@@ -1,3 +1,7 @@
+---
+description: "Install auditor-laravel in a Laravel application: requirements, Composer, the configuration file, the audit tables, the viewer and queue workers."
+---
+
 # Installation
 
 > **Install auditor-laravel in your Laravel application**

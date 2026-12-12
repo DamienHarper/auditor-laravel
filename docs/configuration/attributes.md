@@ -1,3 +1,7 @@
+---
+description: "Declare the audited models of a Laravel application with #[Auditable], #[Ignore], #[Security], #[Mask], #[DiffLabel] and #[AuditRoot], found by discovery."
+---
+
 # Entity Attributes
 
 > **Configure auditing with PHP 8 attributes**
@@ -137,6 +141,7 @@ class User extends Model
 
 Records that a field changed without storing its values. Eloquent models seldom declare a property per column: put
 the attribute on the class and name the field (it is repeatable).
+[Masking sensitive fields](https://damienharper.github.io/auditor-docs/auditor/concepts/masking) explains the strategies and their limits.
 
 ```php
 <?php

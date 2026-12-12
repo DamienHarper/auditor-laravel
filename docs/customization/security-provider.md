@@ -1,3 +1,7 @@
+---
+description: "Customize how the client IP and the guard of each change are recorded in a Laravel application, anonymize the IP, or write your own security provider."
+---
+
 # Security Provider
 
 > **Customize how the client IP and the guard are recorded in audit entries**

@@ -1,3 +1,7 @@
+---
+description: "Reference of every option of config/auditor.php: models, discovery, providers and resolvers, retention, masks, viewer and phrases, and their env variables."
+---
+
 # Configuration Reference
 
 > **All configuration options available in auditor-laravel**
@@ -177,7 +181,8 @@ AUDITOR_MASK_SECRET=change-me
 ```
 
 > [!TIP]
-> See [Entity Attributes](attributes.md#-mask) for `#[Mask]`.
+> See [Entity Attributes](attributes.md#-mask) for `#[Mask]`, and [The mask secret](https://damienharper.github.io/auditor-docs/auditor/concepts/masking#-the-mask-secret) for where to keep the
+> secret and what changing it does.
 
 ### ignored_columns
 

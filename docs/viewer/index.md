@@ -1,3 +1,7 @@
+---
+description: "The Blade audit viewer of auditor-laravel: enabling it, its routes and pages, export, activity graph, theme, access control, phrases, views and translations."
+---
+
 # Audit Viewer
 
 > **Web interface for browsing audit logs**

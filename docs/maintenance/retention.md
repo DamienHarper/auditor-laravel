@@ -1,3 +1,7 @@
+---
+description: "Delete old audit entries in a Laravel application with php artisan audit:clean, set retention policies per model, and prune on the Laravel scheduler."
+---
+
 # Retention
 
 > **Delete the old audit entries with `audit:clean`, by hand or on a schedule**

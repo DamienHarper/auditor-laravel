@@ -1,3 +1,7 @@
+---
+description: "What can be customized in auditor-laravel: the built-in user, security and extra data providers, the role checker, and when to replace them."
+---
+
 # Customization
 
 > **Customize the package's providers for your specific needs**
