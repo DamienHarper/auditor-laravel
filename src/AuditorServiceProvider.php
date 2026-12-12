@@ -13,6 +13,8 @@ use DH\Auditor\Contract\DiffLabelResolverInterface;
 use DH\Auditor\Contract\FieldLabelResolverInterface;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Exception\InvalidArgumentException as AuditorInvalidArgumentException;
+use DH\Auditor\Mcp\Options as McpOptions;
+use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Model\RetentionPolicy;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -28,6 +30,7 @@ use DH\AuditorLaravel\Console\ClearActivityCacheCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
+use DH\AuditorLaravel\Console\McpServerCommand;
 use DH\AuditorLaravel\Console\RebuildRootsCommand;
 use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
@@ -39,8 +42,10 @@ use DH\AuditorLaravel\History\ObjectUrlResolverInterface;
 use DH\AuditorLaravel\History\TranslatedFieldLabelResolver;
 use DH\AuditorLaravel\History\ValueFormatter;
 use DH\AuditorLaravel\History\ViewerObjectUrlResolver;
+use DH\AuditorLaravel\Http\Controllers\McpController;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
+use DH\AuditorLaravel\Mcp\PhraserHistoryDescriber;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
@@ -59,6 +64,7 @@ use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Events\MigrationsEnded;
@@ -72,6 +78,9 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Log\LoggerInterface;
+use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class AuditorServiceProvider extends ServiceProvider
@@ -232,6 +241,7 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app->alias(Auditor::class, 'auditor');
 
         $this->registerViewerServices();
+        $this->registerMcpServices();
     }
 
     public function boot(): void
@@ -270,6 +280,17 @@ class AuditorServiceProvider extends ServiceProvider
 
         // Load routes conditionally
         $config = $this->app->make('config')->get('auditor');
+
+        // The MCP server: its options are checked at boot, its endpoint comes before the viewer routes, whose pages of
+        // a model would take "mcp"
+        $mcp = self::mcpOptions($config['mcp'] ?? null);
+        if ($mcp['enabled']) {
+            self::assertMcpIsInstalled($mcp['http']['enabled']);
+            if ($mcp['http']['enabled']) {
+                $this->loadRoutesFrom(__DIR__.'/../routes/mcp.php');
+            }
+        }
+
         if (self::viewerOptions($config['viewer'] ?? false)['enabled']) {
             $this->loadRoutesFrom(__DIR__.'/../routes/auditor.php');
         }
@@ -287,6 +308,10 @@ class AuditorServiceProvider extends ServiceProvider
                 ExportAuditLogsCommand::class,
                 ClearActivityCacheCommand::class,
             ]);
+
+            if ($mcp['enabled']) {
+                $this->commands([McpServerCommand::class]);
+            }
         }
 
         // Scheduled pruning: the retention policies of the models only, as auditor-bundle's scheduled run
@@ -449,6 +474,78 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
+     * The "mcp" options, as auditor-bundle validates its "dh_auditor.mcp" tree: "enabled" and "http.enabled" read as
+     * booleans (environment values included, off by default), the limits as integers (digit strings accepted), the
+     * privacy switches as booleans, "redacted_fields" as a list of field names, "http.middleware" as a list of
+     * middleware, "http.guard" as a guard ("sanctum" by default, null for the default guard), "required_ability" as a
+     * Gate ability or null (the "viewAudit" ability when the application defines it, any authenticated user
+     * otherwise), "log_channel" as a log channel or null (no log). "options" are the options of DH\Auditor\Mcp\Options, checked here.
+     *
+     * @return array{enabled: bool, options: array{default_limit: int, max_limit: int, max_diff_entries: int, max_value_length: int, expose_ip: bool, expose_username: bool, expose_extra_data: bool, redacted_fields: list<string>, value_search: bool}, log_channel: ?string, http: array{enabled: bool, middleware: list<string>, guard: ?string, required_ability: ?string}}
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function mcpOptions(mixed $mcp): array
+    {
+        $mcp = \is_array($mcp) ? $mcp : ['enabled' => $mcp];
+        $http = $mcp['http'] ?? [];
+        $http = \is_array($http) ? $http : ['enabled' => $http];
+
+        $redacted = $mcp['redacted_fields'] ?? [];
+        if (!\is_array($redacted) || array_any($redacted, static fn (mixed $field): bool => !\is_string($field) || '' === $field)) {
+            throw new \InvalidArgumentException('The "auditor.mcp.redacted_fields" option must be a list of field names, such as "email" or "App\Models\User::phone".');
+        }
+
+        $middleware = $http['middleware'] ?? ['api'];
+        if (!\is_array($middleware) || array_any($middleware, static fn (mixed $name): bool => !\is_string($name) || '' === $name)) {
+            throw new \InvalidArgumentException('The "auditor.mcp.http.middleware" option must be a list of middleware, such as ["api", "throttle:api"].');
+        }
+
+        $guard = \array_key_exists('guard', $http) ? $http['guard'] : 'sanctum';
+        if (null !== $guard && !\is_string($guard)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.http.guard" option must be the name of a guard, or null for the default one; %s given.', get_debug_type($guard)));
+        }
+
+        $ability = $http['required_ability'] ?? null;
+        if (null !== $ability && '' !== $ability && !\is_string($ability)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.http.required_ability" option must be the name of a Gate ability, or null for any authenticated user; %s given.', get_debug_type($ability)));
+        }
+
+        $channel = $mcp['log_channel'] ?? null;
+        if (null !== $channel && !\is_string($channel)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.log_channel" option must be the name of a log channel, or null; %s given.', get_debug_type($channel)));
+        }
+
+        $options = [
+            'default_limit' => self::mcpInt($mcp, 'default_limit', 20, 1),
+            'max_limit' => self::mcpInt($mcp, 'max_limit', 100, 1),
+            'max_diff_entries' => self::mcpInt($mcp, 'max_diff_entries', 500, 1),
+            'max_value_length' => self::mcpInt($mcp, 'max_value_length', 500, 0),
+            'expose_ip' => self::mcpBool($mcp, 'expose_ip', false),
+            'expose_username' => self::mcpBool($mcp, 'expose_username', true),
+            'expose_extra_data' => self::mcpBool($mcp, 'expose_extra_data', false),
+            'redacted_fields' => array_values($redacted),
+            'value_search' => self::mcpBool($mcp, 'value_search', true),
+        ];
+
+        if ($options['max_limit'] < $options['default_limit']) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.max_limit" option (%d) must be at least the "auditor.mcp.default_limit" option (%d).', $options['max_limit'], $options['default_limit']));
+        }
+
+        return [
+            'enabled' => self::bool($mcp['enabled'] ?? false, false),
+            'options' => $options,
+            'log_channel' => '' === $channel ? null : $channel,
+            'http' => [
+                'enabled' => self::bool($http['enabled'] ?? false, false),
+                'middleware' => array_values($middleware),
+                'guard' => '' === $guard ? null : $guard,
+                'required_ability' => '' === $ability ? null : $ability,
+            ],
+        ];
+    }
+
+    /**
      * Where "auditor:cache" writes the discovered models.
      */
     public static function discoveredModelsCachePath(Application $app): string
@@ -527,6 +624,108 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(ObjectExistence::class),
             $this->app->make(ActivityGraphProvider::class),
         ));
+    }
+
+    /**
+     * The read-only MCP server: its options, the tools on the reader, with the phrases of the viewer, the audit:mcp
+     * command and the controller of the HTTP endpoint. Bound only when damienharper/auditor-mcp is installed; boot()
+     * refuses an enabled server without it.
+     */
+    private function registerMcpServices(): void
+    {
+        if (!class_exists(AuditTools::class)) {
+            return;
+        }
+
+        $this->app->singleton(McpOptions::class, fn (): McpOptions => McpOptions::fromArray(self::mcpOptions($this->app->make('config')->get('auditor.mcp'))['options']));
+        $this->app->singleton(PhraserHistoryDescriber::class, fn (): PhraserHistoryDescriber => new PhraserHistoryDescriber(
+            $this->app->make(HistoryPhraser::class),
+            $this->app->make(McpOptions::class),
+        ));
+        $this->app->singleton(AuditTools::class, fn (): AuditTools => new AuditTools(
+            $this->app->make(Reader::class),
+            $this->app->make(McpOptions::class),
+            $this->app->make(PhraserHistoryDescriber::class),
+        ));
+
+        $logger = function (): ?LoggerInterface {
+            $channel = self::mcpOptions($this->app->make('config')->get('auditor.mcp'))['log_channel'];
+
+            return null === $channel ? null : $this->app->make('log')->channel($channel);
+        };
+
+        $this->app->bind(McpServerCommand::class, fn (): McpServerCommand => new McpServerCommand(
+            $this->app->make(AuditTools::class),
+            $logger(),
+        ));
+        $this->app->bind(McpController::class, function () use ($logger): McpController {
+            $http = self::mcpOptions($this->app->make('config')->get('auditor.mcp'))['http'];
+
+            return new McpController(
+                $this->app->make(AuditTools::class),
+                $this->app->make('auth'),
+                $this->app->make(GateContract::class),
+                $http['guard'],
+                $http['required_ability'],
+                $logger(),
+            );
+        });
+    }
+
+    /**
+     * An enabled MCP server needs damienharper/auditor-mcp, and its HTTP endpoint the PSR-7 bridge.
+     *
+     * @throws \LogicException
+     */
+    private static function assertMcpIsInstalled(bool $http): void
+    {
+        if (!class_exists(AuditTools::class)) {
+            throw new \LogicException('The MCP server needs the damienharper/auditor-mcp package: run "composer require damienharper/auditor-mcp", or set "auditor.mcp.enabled" to false.');
+        }
+
+        if ($http && (!class_exists(PsrHttpFactory::class) || !class_exists(Psr17Factory::class))) {
+            throw new \LogicException('The HTTP endpoint of the MCP server needs symfony/psr-http-message-bridge and nyholm/psr7: run "composer require symfony/psr-http-message-bridge nyholm/psr7", or set "auditor.mcp.http.enabled" to false.');
+        }
+    }
+
+    /**
+     * An integer option of the MCP server, at least $min: an integer, or its digits read from the environment.
+     *
+     * @param array<mixed> $mcp
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function mcpInt(array $mcp, string $key, int $default, int $min): int
+    {
+        $value = $mcp[$key] ?? $default;
+        if (\is_string($value) && 1 === preg_match('/^\d{1,18}$/', mb_trim($value))) {
+            $value = (int) mb_trim($value);
+        }
+
+        if (!\is_int($value) || $value < $min) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.%s" option must be an integer greater than or equal to %d.', $key, $min));
+        }
+
+        return $value;
+    }
+
+    /**
+     * A switch of the MCP server: a boolean, or a boolean read from the environment ("1", "off"…). An unreadable
+     * value is refused rather than read as its default: these switches decide what reaches the model.
+     *
+     * @param array<mixed> $mcp
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function mcpBool(array $mcp, string $key, bool $default): bool
+    {
+        $value = $mcp[$key] ?? $default;
+        $bool = \is_bool($value) ? $value : (\is_string($value) || \is_int($value) ? filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null);
+        if (null === $bool) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.mcp.%s" option must be a boolean; %s given.', $key, get_debug_type($value)));
+        }
+
+        return $bool;
     }
 
     /**

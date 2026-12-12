@@ -75,6 +75,25 @@ return [
             'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
     ],
+    'mcp' => [
+        'enabled'           => env('AUDITOR_MCP_ENABLED', false),
+        'default_limit'     => 20,
+        'max_limit'         => 100,
+        'max_diff_entries'  => 500,
+        'max_value_length'  => 500,
+        'expose_ip'         => false,
+        'expose_username'   => true,
+        'expose_extra_data' => false,
+        'redacted_fields'   => [],
+        'value_search'      => true,
+        'log_channel'       => env('AUDITOR_MCP_LOG_CHANNEL'),
+        'http'              => [
+            'enabled'          => env('AUDITOR_MCP_HTTP_ENABLED', false),
+            'middleware'       => ['api'],
+            'guard'            => 'sanctum',
+            'required_ability' => null,
+        ],
+    ],
     'change_describers' => [],
 ];
 ```
@@ -656,6 +675,28 @@ route of the HTTP request (`{"route": "posts.update"}`), as auditor-bundle's.
 
 The user is added to the hidden data of Laravel's [Context](https://laravel.com/docs/context), which travels in the
 payload of the job (`AUDITOR_BLAME_JOB_DISPATCHER=false` to turn it off). See [Blame Context](../customization/blame-context.md#-queued-jobs).
+
+### mcp
+
+Read-only MCP server of the audit log, for AI assistants: the `audit:mcp` command and, with `mcp.http`, an HTTP
+endpoint. Disabled by default (`AUDITOR_MCP_ENABLED`); it needs `damienharper/auditor-mcp`. See
+[MCP Server](../mcp/index.md) for its options.
+
+```php
+'mcp' => [
+    'enabled'         => true,
+    'expose_ip'       => false,
+    'redacted_fields' => ['email'],
+    'http'            => [
+        'enabled'          => true,
+        'guard'            => 'sanctum',
+        'required_ability' => 'useAuditMcp',
+    ],
+],
+```
+
+Invalid values (a limit below its minimum, an unreadable privacy switch, a list that is not one) throw when the
+application boots.
 
 ## 👁️ Viewer Options
 

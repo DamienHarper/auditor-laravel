@@ -37,8 +37,16 @@
   },
   "require-dev": {
     "ext-pdo": "*",
+    "damienharper/auditor-mcp": "^1.0@dev",
+    "nyholm/psr7": "^1.8",
     "orchestra/testbench": "^11.0",
-    "phpunit/phpunit": "^12.5 || ^13.0"
+    "phpunit/phpunit": "^12.5 || ^13.0",
+    "symfony/psr-http-message-bridge": "^8.1"
+  },
+  "suggest": {
+    "damienharper/auditor-mcp": "Required for the read-only MCP server of the audit log (auditor.mcp: audit:mcp command, HTTP endpoint)",
+    "symfony/psr-http-message-bridge": "Required, with nyholm/psr7, for the HTTP endpoint of the MCP server (auditor.mcp.http)",
+    "nyholm/psr7": "Required, with symfony/psr-http-message-bridge, for the HTTP endpoint of the MCP server (auditor.mcp.http)"
   },
   "autoload": {
     "psr-4": {

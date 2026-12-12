@@ -1,6 +1,6 @@
 ---
 name: auditor-laravel
-description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x (>= 5.1) and auditor-eloquent-provider 1.x. Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages and asserting audit entries in application tests.
+description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x (>= 5.1) and auditor-eloquent-provider 1.x. Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages, the read-only MCP server for AI assistants and asserting audit entries in application tests.
 ---
 
 # auditor-laravel (Laravel audit logs, 1.x)
@@ -275,6 +275,14 @@ role-checker, extra-data, blame-context)
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
+| `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<email or id>`, `--guard`: reads as that user; without it, only models with no `view` role). Needs `auditor.mcp.enabled` and `damienharper/auditor-mcp` |
+
+MCP server (opt-in, `AUDITOR_MCP_ENABLED`): `auditor.mcp` takes `expose_ip` (false), `expose_username` (true),
+`expose_extra_data` (false), `redacted_fields` (`email` or `App\Models\User::phone`; not searchable by value),
+`value_search` (true), page limits, `log_channel`, and `http: ['enabled' => true, 'guard' => 'sanctum',
+'required_ability' => …]` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; the
+token guard authenticates the client, 401 + `WWW-Authenticate: Bearer` otherwise; with no `required_ability`, the
+`viewAudit` gate applies when defined). Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/mcp
 
 Scheduled pruning: set `retention.schedule` (cron) and run the Laravel scheduler (`schedule:run` / `schedule:work`).
 
