@@ -49,6 +49,11 @@ With Claude Code:
 The documentation is also available as [llms.txt](https://damienharper.github.io/auditor-docs/llms.txt).
 
 
+## Demo
+You can try out this package by cloning its companion demo app.
+Follow instructions at [auditor-laravel-demo](https://github.com/DamienHarper/auditor-laravel-demo).
+
+
 ## Official Documentation
 `auditor-laravel` official documentation can be found [here](https://damienharper.github.io/auditor-docs/auditor-laravel).
 
