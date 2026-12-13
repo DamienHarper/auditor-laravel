@@ -43,25 +43,10 @@ application boots.
 | `diff_between` | The net change of each field of an object between two dates, or between two of its actions (`fromTransaction`, `toTransaction`) |
 | `count_entries` | The number of entries and actions matching the same filters, per model and, with `byDay`, by day |
 
-The history and search tools share their filters:
-
-| Filter | Keeps the changes… |
-|---|---|
-| `types`, `fields`, `userIds` | of these operations, that changed one of these fields, made by these users |
-| `since`, `until` | made in the period (ISO 8601, `until` excluded) |
-| `origins` | made from `http` (a web request of an authenticated user), `console` (an Artisan command) or `system` (a queued job, an anonymous request…); `messenger` is the origin of Symfony workers |
-| `anonymous` | made without user |
-| `impersonated`, `impersonatorId` | made while a user impersonated another one, or this one (see `impersonator_resolver`) |
-| `values` | that changed fields from or to values (`[{"field": "status", "value": "cancelled"}]`, `"side": "old"` for the old value), all must match |
-| `extraData` | whose extra data holds these values (`{"route": "orders.cancel"}`), only with `expose_extra_data` |
-
-Each result holds a text (one readable phrase per action, from the same translations as the viewer, in the locale of
-the application) and structured data (the entries with their `origin`, `has_more`, `next_cursor`). Lists are paged with
-cursors, most recent first. Models can be named by their FQCN or, when it is unique, by their short name.
-
-> [!NOTE]
-> The filters on the impersonator, the field values and the extra data need a database with JSON search (MySQL 5.7+,
-> MariaDB 10.2.3+, PostgreSQL 9.4+, SQLite 3.38+), like the `fields` filter.
+The history, search and count tools share filters on the operations, fields, users, period, origin, impersonation,
+field values and extra data. Each result holds a text (one readable phrase per action, from the same translations as
+the viewer) and the structured entries, paged by cursor. See [Tools and filters](https://damienharper.github.io/auditor-docs/auditor-mcp/reference/tools) for the
+parameters of each tool, the filters and the results.
 
 ## 🖥️ Local use: `audit:mcp` (stdio)
 
@@ -180,9 +165,9 @@ returns less than the viewer by default:
 Redaction happens before anything reads the entries, so the phrases never leak a redacted value. Fields marked
 `#[Mask]` are already masked in the audit tables.
 
-Searching by value tells a value even when it is not returned ("which users had this email?"): the `values` filter is
-refused on a redacted field (of any model searched, its subclasses included), `extraData` unless `expose_extra_data` is
-on, and both on a string longer than `max_value_length`. Set `value_search` to `false` to refuse every value search.
+The search by value is refused on a redacted field, `extraData` unless `expose_extra_data` is on, and both on a
+string longer than `max_value_length`; `value_search` set to false refuses every value search: see
+[Access control and privacy](https://damienharper.github.io/auditor-docs/auditor-mcp/guides/security) for the reasons.
 
 Values read from the environment are accepted (`"50"`, `"off"`); a limit below its minimum, `max_limit` below
 `default_limit`, an unreadable switch or a list that is not one throw when the application boots.
@@ -190,7 +175,7 @@ Values read from the environment are accepted (`"50"`, `"off"`); a limit below i
 ## 🔌 Without the package
 
 `damienharper/auditor-mcp` reads through the core `DH\Auditor\Reader\AuditReaderInterface`: any reader implementing it
-(such as the Eloquent provider's `Reader`) can be served by `AuditorMcpServer`. See the README of the package.
+can be served by `AuditorMcpServer`, over stdio or HTTP. See [Running the server yourself](https://damienharper.github.io/auditor-docs/auditor-mcp/guides/standalone).
 
 ## 🚀 Next Steps
 
