@@ -88,6 +88,11 @@
     "label": "Viewer"
   },
   {
+    "type": "doc",
+    "id": "mcp/index",
+    "label": "MCP server"
+  },
+  {
     "type": "category",
     "label": "Reference",
     "items": [

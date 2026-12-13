@@ -25,6 +25,7 @@ slug: /
 - 🌐 **Built-in viewer** - Blade pages to browse audit logs at `/audit`, actions told as phrases in 9 languages, guarded by the `viewAudit` gate
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`, or `php artisan audit:export`)
 - 🕵️ **Access log** - Tell who read or exported the audit: one log line per viewer or export request, without filter values (opt-in `viewer.access_log`)
+- 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`php artisan audit:mcp`) or HTTP
 - ⚙️ **PHP configuration** - Simple configuration via `config/auditor.php`
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
@@ -56,7 +57,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:cache:clear<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -93,7 +94,7 @@ flowchart TB
 
 | Version | Status                | Requirements                                              |
 |:--------|:----------------------|:----------------------------------------------------------|
-| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 13, auditor >= 5.1                    |
+| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 13, auditor >= 5.2                    |
 
 ## 🚀 Quick Links
 
@@ -107,12 +108,14 @@ flowchart TB
 - 📸 [Snapshots](maintenance/snapshots.md)
 - 📤 [Export](maintenance/export.md)
 - 👁️ [Audit Viewer](viewer/index.md)
+- 🤖 [MCP Server](mcp/index.md)
 
 ## 🔗 Related Projects
 
 - **[auditor](https://github.com/DamienHarper/auditor)** - The core audit library (required)
 - **[auditor-eloquent-provider](https://github.com/DamienHarper/auditor-eloquent-provider)** - The Eloquent ORM provider (required)
 - **[auditor-bundle](https://github.com/DamienHarper/auditor-bundle)** - Symfony integration
+- **[auditor-mcp](https://github.com/DamienHarper/auditor-mcp)** - Read-only MCP server of the audit log, for AI assistants (optional)
 - **[auditor-laravel-demo](https://github.com/DamienHarper/auditor-laravel-demo)** - A demo application: a small Laravel blog with its audit trail, histories and viewer
 
 ## 📜 License
