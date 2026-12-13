@@ -368,9 +368,10 @@ return [
     |
     | http: "guard" authenticates the client (a token guard: the endpoint has
     | no session nor CSRF token; null: the default guard), after the
-    | "middleware". The endpoint answers 401 unless a user is authenticated
-    | and passes the "required_ability" Gate ability (null: the "viewAudit"
-    | ability of the viewer when it is defined, any user otherwise).
+    | "middleware". The endpoint answers 401 without user, 403 when the user
+    | does not pass the "required_ability" Gate ability (null: the
+    | "viewAudit" ability of the viewer when it is defined, any user
+    | otherwise).
     |--------------------------------------------------------------------------
     */
     'mcp' => [

@@ -14,6 +14,7 @@ use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -93,7 +94,7 @@ final class McpControllerTest extends TestCase
         Gate::define('viewAudit', static fn (User $user): bool => 'alice@example.com' === $user->email);
 
         $this->actingAs($this->bob);
-        $this->assertSame(401, $this->post('/audit/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $this->headers())->getStatusCode());
+        $this->assertForbidden($this->post('/audit/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $this->headers()));
 
         $this->actingAs($this->alice);
         $this->assertNotEmpty($this->mcp(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['tools']);
@@ -173,7 +174,7 @@ final class McpControllerTest extends TestCase
     public function testTheRequiredAbility(): void
     {
         $this->actingAs($this->bob);
-        $this->assertSame(401, $this->post('/audit/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $this->headers())->getStatusCode());
+        $this->assertForbidden($this->post('/audit/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $this->headers()));
 
         $this->actingAs($this->alice);
         $this->assertNotEmpty($this->mcp(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['tools']);
@@ -243,6 +244,18 @@ final class McpControllerTest extends TestCase
         $this->assertIsArray($decoded['result']);
 
         return $decoded['result'];
+    }
+
+    /**
+     * Authenticated but not allowed: 403, without the WWW-Authenticate header that would make the client authenticate
+     * again.
+     */
+    private function assertForbidden(TestResponse $response): void
+    {
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertNull($response->headers->get('WWW-Authenticate'));
+        $this->assertSame('Access denied.', $response->json('error.message'));
+        $this->assertStringNotContainsString('list_audited_entities', (string) $response->getContent());
     }
 
     /**

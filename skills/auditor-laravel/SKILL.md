@@ -281,8 +281,8 @@ MCP server (opt-in, `AUDITOR_MCP_ENABLED`): `auditor.mcp` takes `expose_ip` (fal
 `expose_extra_data` (false), `redacted_fields` (`email` or `App\Models\User::phone`; not searchable by value),
 `value_search` (true), page limits, `log_channel`, and `http: ['enabled' => true, 'guard' => 'sanctum',
 'required_ability' => …]` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; the
-token guard authenticates the client, 401 + `WWW-Authenticate: Bearer` otherwise; with no `required_ability`, the
-`viewAudit` gate applies when defined). Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/mcp
+token guard authenticates the client, 401 + `WWW-Authenticate: Bearer` otherwise; 403 without the ability, the
+`viewAudit` gate when no `required_ability` is set and the gate is defined). Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/mcp
 
 Scheduled pruning: set `retention.schedule` (cron) and run the Laravel scheduler (`schedule:run` / `schedule:work`).
 

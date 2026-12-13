@@ -24,10 +24,10 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * The client is authenticated by the "mcp.http.guard" guard (a token guard, such as Sanctum's), here rather than by an
  * "auth" middleware, so that a client without credentials always gets the 401 and the WWW-Authenticate header MCP
- * clients look for (the "auth" middleware answers without it, or redirects to a login page). The request is refused
- * unless the user passes the "required_ability" Gate ability (the "viewAudit" ability of the viewer when the option is
- * null and the application defines it, as the bundle's endpoint usually sits under the firewall of the viewer), and
- * the server reads as that user: the guard becomes the default one, which the role checker and the read scope read.
+ * clients look for (the "auth" middleware answers without it, or redirects to a login page). A user who does not pass
+ * the "required_ability" Gate ability gets a 403, without WWW-Authenticate (the "viewAudit" ability of the viewer when
+ * the option is null and the application defines it, as the bundle's endpoint usually sits under the firewall of the
+ * viewer). Otherwise the server reads as that user: the guard becomes the default one, which the role checker and the read scope read.
  * The "auditor.mcp" route answers 404 while auditor is disabled (EnsureAuditorIsEnabled).
  */
 final readonly class McpController
@@ -49,11 +49,19 @@ final readonly class McpController
         }
 
         $ability = $this->requiredAbility ?? ($this->gate->has(AuthorizeViewer::ABILITY) ? AuthorizeViewer::ABILITY : null);
-        if (null === $user || (null !== $ability && !$this->gate->forUser($user)->allows($ability))) {
+        if (null === $user) {
             return new JsonResponse(
                 ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32_001, 'message' => 'Authentication required.']],
                 Response::HTTP_UNAUTHORIZED,
                 ['WWW-Authenticate' => 'Bearer'],
+            );
+        }
+
+        // authenticated, but not allowed: other credentials of the same user would not help
+        if (null !== $ability && !$this->gate->forUser($user)->allows($ability)) {
+            return new JsonResponse(
+                ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32_001, 'message' => 'Access denied.']],
+                Response::HTTP_FORBIDDEN,
             );
         }
 

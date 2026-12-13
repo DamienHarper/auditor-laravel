@@ -119,7 +119,8 @@ middleware, so that a client without credentials always gets the `401` with `WWW
 look for (the `auth` middleware answers without it, or redirects to a login page). The `middleware` option runs before
 (throttling, for instance: `['api', 'throttle:api']`).
 
-The endpoint answers `401` unless a user is authenticated and passes the `required_ability`
+The endpoint answers `401` with `WWW-Authenticate: Bearer` when no user is authenticated, and `403` (without that
+header: other credentials of the same user would not help) when the user does not pass the `required_ability`
 [Gate](https://laravel.com/docs/authorization#gates) ability. With `required_ability` set to null, the
 [`viewAudit`](../viewer/index.md#the-viewaudit-gate) ability of the viewer applies when your application defines it, and
 any authenticated user is accepted otherwise. The server then reads as that user, whose guard becomes the default one:
