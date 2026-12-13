@@ -107,7 +107,7 @@
             </label>
 
             <div data-dh-auditor-list>
-                @include('auditor::history.actions', ['rows' => $rows, 'root' => $root, 'more' => $more, 'moreRoute' => $moreRoute, 'moreRouteParameters' => $moreRouteParameters, 'showAuthor' => true])
+                @include('auditor::history.actions', ['rows' => $rows, 'root' => $root, 'more' => $more, 'moreRoute' => $moreRoute, 'moreRouteParameters' => $moreRouteParameters, 'detailsRoute' => $detailsRoute, 'detailsRouteParameters' => $detailsRouteParameters, 'showAuthor' => true])
             </div>
         </section>
 

@@ -97,5 +97,10 @@
         "label": "Configuration"
       }
     ]
+  },
+  {
+    "type": "doc",
+    "id": "upgrade",
+    "label": "Upgrading"
   }
 ]

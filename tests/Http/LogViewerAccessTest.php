@@ -108,6 +108,7 @@ final class LogViewerAccessTest extends TestCase
     #[TestWith(['entity', 'App-Models-Unknown'])]
     #[TestWith(['id', '42'])]
     #[TestWith(['root', 'App\Models\Post:42'])]
+    #[TestWith(['details', '01JABCDEFGHJKMNPQRSTVWXYZ0'])]
     public function testAValueOutsideItsSetIsHidden(string $name, string $value): void
     {
         $this->get('/audit?'.http_build_query([$name => $value]));

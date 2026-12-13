@@ -20,7 +20,7 @@
     "php": ">=8.4",
     "ext-intl": "*",
     "damienharper/auditor": "^5.1",
-    "damienharper/auditor-eloquent-provider": "^1.0",
+    "damienharper/auditor-eloquent-provider": "^1.2@dev",
     "dragonmantank/cron-expression": "^3.4",
     "illuminate/auth": "^13.0",
     "illuminate/cache": "^13.0",

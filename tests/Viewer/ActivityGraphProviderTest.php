@@ -121,6 +121,58 @@ final class ActivityGraphProviderTest extends TestCase
         $this->assertSame(2, $graph->getActionCount(Post::class, static fn (): int => 2));
     }
 
+    public function testFilterOptionsAreCachedAndClearedWithTheirModel(): void
+    {
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $calls = 0;
+        $compute = static function () use (&$calls): array {
+            return ['calls' => ++$calls];
+        };
+
+        $this->assertSame(['calls' => 1], $graph->getFilterOptions(Post::class, $compute));
+        $this->assertSame(['calls' => 1], $graph->getFilterOptions(Post::class, $compute), 'Read from the cache.');
+        $this->assertSame(['calls' => 2], $graph->getFilterOptions('App\Models\Comment', $compute), 'One entry per model.');
+
+        $this->assertTrue($graph->clearCache(Post::class));
+        $this->assertSame(['calls' => 3], $graph->getFilterOptions(Post::class, $compute));
+        $this->assertSame(['calls' => 2], $graph->getFilterOptions('App\Models\Comment', $compute), 'The other models keep theirs.');
+    }
+
+    public function testFilteredActionCountsAreCachedPerFiltersAndClearedWithTheirModel(): void
+    {
+        $calls = 0;
+        $count = static function () use (&$calls): int {
+            return ++$calls;
+        };
+
+        $this->assertSame(1, new ActivityGraphProvider(7, 'bottom', 300)->getFilteredActionCount(Post::class, ['type' => 'update'], $count), 'Computed when the cache is off.');
+        $this->assertSame(2, new ActivityGraphProvider(7, 'bottom', 300)->getFilteredActionCount(Post::class, ['type' => 'update'], $count), 'Every time.');
+        $calls = 0;
+
+        // without tags: the whole cache cannot be cleared, a model can
+        $this->directory = sys_get_temp_dir().'/auditor-cache-'.bin2hex(random_bytes(4));
+        foreach (['tags' => new ArrayStore(), 'no tags' => new FileStore(new Filesystem(), $this->directory)] as $store => $cache) {
+            $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository($cache));
+            $calls = 0;
+
+            $this->assertSame(1, $graph->getFilteredActionCount(Post::class, ['type' => 'update', 'user' => '1'], $count), $store);
+            $this->assertSame(1, $graph->getFilteredActionCount(Post::class, ['user' => '1', 'type' => 'update'], $count), $store.': the order of the filters does not matter.');
+            $this->assertSame(2, $graph->getFilteredActionCount(Post::class, ['type' => 'insert'], $count), $store.': one entry per filters.');
+            $this->assertSame(3, $graph->getFilteredActionCount('App\Models\Comment', ['type' => 'update', 'user' => '1'], $count), $store.': and per model.');
+
+            $this->assertTrue($graph->clearCache(Post::class));
+            $this->assertSame(4, $graph->getFilteredActionCount(Post::class, ['type' => 'update', 'user' => '1'], $count), $store.': cleared with its model.');
+            $this->assertSame(4, $graph->getFilteredActionCount(Post::class, ['type' => 'update', 'user' => '1'], $count), $store.': then cached again.');
+            $this->assertSame(3, $graph->getFilteredActionCount('App\Models\Comment', ['type' => 'update', 'user' => '1'], $count), $store.': the other models keep theirs.');
+        }
+
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $calls = 0;
+        $this->assertSame(1, $graph->getFilteredActionCount(Post::class, ['type' => 'update'], $count));
+        $this->assertTrue($graph->clearCache());
+        $this->assertSame(2, $graph->getFilteredActionCount(Post::class, ['type' => 'update'], $count), 'And with the whole cache.');
+    }
+
     #[DefineEnvironment('scopeTheReads')]
     public function testAReadScopeBypassesTheCache(): void
     {

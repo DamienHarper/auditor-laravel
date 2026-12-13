@@ -6,6 +6,8 @@ namespace DH\AuditorLaravel\Tests\View;
 
 use DH\Auditor\History\ChangeKind;
 use DH\Auditor\User\User as CoreUser;
+use DH\AuditorLaravel\History\Fragment;
+use DH\AuditorLaravel\History\Phrase;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
@@ -124,6 +126,23 @@ final class ViewerHelpersTest extends TestCase
         yield 'scalar' => ['new', false];
 
         yield 'null' => [null, false];
+    }
+
+    public function testNarrowPhrase(): void
+    {
+        $helpers = $this->helpers();
+        $phrase = new Phrase(array_map(static fn (string $text): Fragment => Fragment::of([$text]), ['changed a', 'changed b', 'changed c', 'changed d', 'changed e']));
+
+        $full = (string) $helpers->phrase($phrase);
+        $short = (string) $helpers->phrase($helpers->shorten($phrase, 3));
+        $this->assertNotSame($full, $short);
+
+        $narrow = (string) $helpers->phraseNarrow($phrase, 3);
+        $this->assertSame(1, preg_match('#^(.*)<span class="dh:hidden dh:sm:inline">(.*)</span><span class="dh:sm:hidden">(.*)</span>$#sD', mb_rtrim($narrow), $matches), $narrow);
+        $this->assertSame($full, $matches[1].$matches[2], 'From the sm breakpoint, the whole phrase.');
+        $this->assertSame($short, $matches[1].$matches[3], 'Below it, the phrase as shorten() tells it.');
+
+        $this->assertSame((string) $helpers->phrase($phrase), (string) $helpers->phraseNarrow($phrase, 5), 'A phrase of at most that many fragments is rendered as it is.');
     }
 
     public function testWordDiff(): void

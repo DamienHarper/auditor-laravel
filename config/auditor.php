@@ -141,16 +141,19 @@ return [
     |--------------------------------------------------------------------------
     | Batch INSERT
     |
-    | 0: each audit entry is written with its own INSERT. A positive value
-    | buffers the entries of the transaction being committed and writes them
-    | with multi-row INSERTs, right before the COMMIT or as soon as that many
-    | rows are buffered (100 to 1000 is a good start); in auto-commit mode,
-    | the entries of a change are written right after it, through the
-    | buffer. A buffered entry gets no 'id' in its LifecycleEvent payload
-    | (Event::listen() listeners never see one: they run before the write).
+    | 'auto' (default): the entries of the transaction being committed are
+    | buffered by 500 and written with multi-row INSERTs, right before the
+    | COMMIT, unless something can read their 'id' (a LifecycleEvent listener
+    | of the auditor's own dispatcher after its subscriber, another storage
+    | provider): then one INSERT each. 0: always one INSERT per entry. A
+    | positive value: buffered by that number, whatever reads them (100 to
+    | 1000 is a good start). In auto-commit mode, the entries of a change are
+    | written right after it. A buffered entry gets no 'id' in its
+    | LifecycleEvent payload (Event::listen() listeners never see one: they
+    | run before the write, so they do not stop the buffering).
     |--------------------------------------------------------------------------
     */
-    'batch_size' => env('AUDITOR_BATCH_SIZE', 0),
+    'batch_size' => env('AUDITOR_BATCH_SIZE', 'auto'),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 {{-- Actions grouped by day, then the link to older ones. Also the HTML fragment viewer.js loads in place of that link.
      Variables: rows, root (optional), more (query of the next page, or null), moreRoute, moreRouteParameters,
      continued (day the previous fragment ended on, set on a fragment only), showAuthor (false on the page of the
-     author). --}}@php $current = $continued ?? ''; @endphp
+     author), detailsRoute and detailsRouteParameters (optional: the route that serves the details of an action, loaded
+     when they are opened). --}}@php $current = $continued ?? ''; @endphp
 @php $opened = false; @endphp
 @foreach ($rows as $row)
 @php $day = $row['item']->createdAt->format('Y-m-d'); @endphp
@@ -17,7 +18,8 @@
 <ol class="dh:divide-y dh:divide-dh-border">
 @php $opened = true; @endphp
 @endif
-@include('auditor::history.row', ['row' => $row, 'root' => $root ?? null, 'dateFormat' => 'time', 'showAuthor' => $showAuthor ?? true, 'shorten' => null, 'details' => true])
+@php $transaction = $row['item']->entries[0]->transactionId ?? null; @endphp
+@include('auditor::history.row', ['row' => $row, 'root' => $root ?? null, 'dateFormat' => 'time', 'showAuthor' => $showAuthor ?? true, 'shorten' => null, 'details' => true, 'detailsUrl' => $transaction && isset($detailsRoute) ? route($detailsRoute, [...($detailsRouteParameters ?? []), 'details' => $transaction]) : null])
 @endforeach
 @if ($opened)
 </ol>
