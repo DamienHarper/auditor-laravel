@@ -61,7 +61,7 @@ Follow instructions at [auditor-laravel-demo](https://github.com/DamienHarper/au
 ## Version Information
 | Version | Status                      | Requirements                                 |
 |:--------|:----------------------------|:---------------------------------------------|
-| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 13, auditor >= 5.1       |
+| 1.x     | Active development :rocket: | PHP >= 8.4, Laravel 13, auditor >= 5.2       |
 
 Changelog is available in the [releases](https://github.com/DamienHarper/auditor-laravel/releases).
 
