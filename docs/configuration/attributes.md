@@ -16,7 +16,7 @@ PHP attributes provide an alternative to the `entities` array in `config/auditor
 | Attribute      | Target   | Description                                      |
 |----------------|----------|--------------------------------------------------|
 | `#[Auditable]` | Class    | Marks an Eloquent model as auditable             |
-| `#[Ignore]`    | Property | Excludes a property from auditing                |
+| `#[Ignore]`    | Class or property | Excludes a field from auditing          |
 | `#[Security]`  | Class    | Defines Gate abilities required to view audits   |
 | `#[Mask]`      | Class or property | Records the change of a field without its values |
 | `#[DiffLabel]` | Class or property | Stores a readable label next to the values of a field |
@@ -76,7 +76,8 @@ or by `audit:clean`), while an invalid option throws when the configuration is l
 
 ## 🚫 #[Ignore]
 
-Excludes a model property from being audited.
+Excludes a field from the audit: its changes are not recorded. Eloquent attributes are not PHP properties: put the
+attribute on the class and name the field, as the column is named (it is repeatable).
 
 ```php
 <?php
@@ -88,17 +89,18 @@ use DH\Auditor\Attribute\Ignore;
 use Illuminate\Database\Eloquent\Model;
 
 #[Auditable]
+#[Ignore(field: 'password')]         // Not audited
+#[Ignore(field: 'remember_token')]   // Not audited
 class User extends Model
 {
     protected $fillable = ['name', 'email', 'password'];
-
-    #[Ignore]
-    protected string $password;     // Not audited
-
-    #[Ignore]
-    protected ?string $rememberToken; // Not audited
 }
 ```
+
+> [!WARNING]
+> `#[Ignore]` also works on a property, whose name is then the field (`$remember_token`, not `$rememberToken`), but do
+> not declare properties for the attributes of an Eloquent model: inside the class, `$this->password` would read and
+> write the PHP property instead of the attribute of the model.
 
 > [!TIP]
 > Columns listed in the global `ignored_columns` configuration don't need `#[Ignore]`.
@@ -249,6 +251,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Auditable]
 #[Security(view: ['admin', 'auditor'])]
+#[Ignore(field: 'password')]
+#[Ignore(field: 'remember_token')]
+#[Ignore(field: 'last_login_at')]
 class User extends Model
 {
     use SoftDeletes;
@@ -263,15 +268,6 @@ class User extends Model
         'password',
         'remember_token',
     ];
-
-    #[Ignore]
-    protected string $password;
-
-    #[Ignore]
-    protected ?string $rememberToken;
-
-    #[Ignore]
-    protected ?\DateTimeInterface $lastLoginAt;
 }
 ```
 
@@ -295,29 +291,31 @@ You can use both attributes and the `entities` array in `config/auditor.php`:
 // Entity uses attributes for fine-grained control
 #[Auditable]
 #[Security(view: ['admin'])]
+#[Ignore(field: 'password')]
 class User extends Model
 {
-    #[Ignore]
-    protected string $password;
-
     // created_at and updated_at are automatically ignored via config
 }
 ```
 
 ### 📊 Precedence Rules
 
+The options of a model in `entities` win over its attributes, option by option; lists are combined:
+
 ```mermaid
 flowchart TD
-    A["Attribute #[Auditable]"] -->|overrides| B["config entities.*.enabled"]
+    B["config entities.*.enabled"] -->|overrides| A["Attribute #[Auditable]"]
+    E["config entities.*.roles"] -->|overrides| F["Attribute #[Security]"]
     C["Attribute #[Ignore]"] -->|adds to| D["config ignored_columns"]
-    E["Attribute #[Security]"] -->|overrides| F["config entities.*.roles"]
 ```
 
-| Attribute       | Behaviour                                            |
-|-----------------|------------------------------------------------------|
-| `#[Auditable]`  | Overrides `entities.*.enabled` from config           |
-| `#[Ignore]`     | Combines with `ignored_columns` (config + attribute) |
-| `#[Security]`   | Overrides `entities.*.roles` from config             |
+| Attribute       | Behaviour                                                                    |
+|-----------------|------------------------------------------------------------------------------|
+| `#[Auditable]`  | `entities.*.enabled` overrides `enabled`; `max_age` / `max_entries` override `maxAge` / `maxEntries` key by key |
+| `#[Security]`   | `entities.*.roles` overrides it                                              |
+| `#[Ignore]`     | Combines with `ignored_columns` (config + attribute)                         |
+| `#[Mask]`, `#[DiffLabel]` | Merged field by field with `masks` / `diff_label_resolvers` (the config wins for a field) |
+| `#[AuditRoot]`  | Combines with `roots`                                                        |
 
 ## 🔎 Discovery
 

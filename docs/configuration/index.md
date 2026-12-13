@@ -489,6 +489,7 @@ converts the columns back, without losing data.
 | `ignored_columns` | `array`  | `[]`    | Columns to ignore for this model                    |
 | `audited_columns` | `?array` | `null`  | Allowlist: only these columns are audited (`null`: all) |
 | `roles.view`      | `array`  | `[]`    | Gate abilities required to view audits              |
+| `masks`           | `array`  | `[]`    | Masked fields, `field => 'hidden'\|'keyed_hash'`, merged field by field with [`#[Mask]`](attributes.md#-mask) |
 | `diff_label_resolvers` | `array` | `[]` | Label resolvers, `field => resolver class` (see [Diff Label Resolvers](../customization/diff-label-resolvers.md)) |
 | `roots`           | `array`  | `[]`    | Audit root paths, added to those of [`#[AuditRoot]`](attributes.md#-auditroot) |
 | `max_age`         | `?string` | `null` | Retention: entries older than this ISO 8601 duration are deleted by `audit:clean` (see [Retention](../maintenance/retention.md)) |
