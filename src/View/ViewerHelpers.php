@@ -79,6 +79,24 @@ final readonly class ViewerHelpers
     }
 
     /**
+     * The phrase rendered once for every width: below the sm breakpoint, only its first fragments followed by "and 4
+     * other changes", as shorten() tells it (the rest is hidden, the summary shown, by CSS classes).
+     */
+    public function phraseNarrow(HistoryItem|Phrase $phrase, int $fragments): HtmlString
+    {
+        $phrase = $this->toPhrase($phrase);
+        if (\count($phrase->fragments) <= $fragments) {
+            return $this->phrase($phrase);
+        }
+
+        return new HtmlString(Container::getInstance()->make(Factory::class)->make('auditor::history.phrase-narrow', [
+            'head' => $phrase->getPartsOf(0, $fragments),
+            'rest' => $phrase->getPartsOf($fragments),
+            'summary' => $this->phraser->shorten($phrase, $fragments)->getPartsOf($fragments),
+        ])->render());
+    }
+
+    /**
      * The phrase without markup.
      */
     public function phraseText(Fragment|HistoryItem|Phrase $phrase): string

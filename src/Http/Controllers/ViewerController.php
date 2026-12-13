@@ -19,12 +19,14 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\DateRangeFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\NullFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\RangeFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\TransactionIdFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\Enum\EntitySort;
 use DH\AuditorLaravel\Helper\UrlHelper;
 use DH\AuditorLaravel\History\HistoryPhraser;
 use DH\AuditorLaravel\History\Phrase;
+use DH\AuditorLaravel\Viewer\ActionCursor;
 use DH\AuditorLaravel\Viewer\ActionNavigator;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\HistoryFilters;
@@ -183,6 +185,8 @@ final readonly class ViewerController
     {
         $page = max(1, $request->query->getInt('page', 1));
         $filters = HistoryFilters::fromRequest($request);
+        // the details of an action of the list, loaded when they are opened
+        $details = $this->detailsOf($request);
 
         $configuration = $this->configuration();
         $pageSize = $configuration->getViewerPageSize();
@@ -212,6 +216,15 @@ final readonly class ViewerController
                 $query->addFilter(new DateRangeFilter(Query::CREATED_AT, new \DateTimeImmutable('today', $timezone)->modify(\sprintf('-%d days', $filters->days - 1))));
             }
 
+            if (null !== $details) {
+                // the details of an action: the models the user has no entry of read nothing
+                if (null === $filters->entity || $filters->entity === $entity) {
+                    $queries[$entity] = $query;
+                }
+
+                continue;
+            }
+
             $latest = (clone $query)->limit(1)->execute()[0] ?? null;
             if ($latest instanceof Entry) {
                 $entities[] = $entity;
@@ -224,6 +237,19 @@ final readonly class ViewerController
 
         if (null !== $filters->entity && !\in_array($filters->entity, $viewable, true)) {
             throw new BadRequestHttpException(\sprintf('Unknown entity "%s".', $filters->entity));
+        }
+
+        if (null !== $details) {
+            $rows = [];
+            foreach ($queries as $entity => $query) {
+                foreach ($query->transactionEntries([$details], WholeActions::MAX_ENTRIES) as $entry) {
+                    $rows[] = ['entity' => $entity, 'entry' => $entry];
+                }
+            }
+
+            usort($rows, WholeActions::compare(...));
+
+            return $this->renderDetails($details, \array_slice(array_column($rows, 'entry'), 0, WholeActions::MAX_ENTRIES), null);
         }
 
         $actionCount = Query::countTransactionsOf(array_values($queries));
@@ -246,6 +272,8 @@ final readonly class ViewerController
             'more' => ($page * $pageSize) < $actionCount ? ['page' => $page + 1] + array_intersect_key($filters->toQuery(), ['on' => true, 'what' => true, 'when' => true]) : null,
             'moreRoute' => 'auditor.user',
             'moreRouteParameters' => ['id' => $id],
+            'detailsRoute' => 'auditor.user',
+            'detailsRouteParameters' => ['id' => $id] + array_intersect_key($filters->toQuery(), ['on' => true, 'what' => true, 'when' => true]),
         ];
 
         return $this->isFragment($request)
@@ -268,13 +296,20 @@ final readonly class ViewerController
             return $this->objectHistory($request, $history, $entity, $id);
         }
 
-        $page = max(1, $request->query->getInt('page', 1));
+        $after = $request->query->getString('after');
 
         $typeFilter = $request->query->getString('type');
         $userFilter = $request->query->getString('user');
         $dateFromFilter = $request->query->getString('date_from');
         $dateToFilter = $request->query->getString('date_to');
         $fieldFilter = $request->query->getString('field');
+        $filters = [
+            'type' => $typeFilter,
+            'user' => $userFilter,
+            'date_from' => $dateFromFilter,
+            'date_to' => $dateToFilter,
+            'field' => $fieldFilter,
+        ];
 
         try {
             $pageSize = $this->configuration()->getViewerPageSize();
@@ -317,7 +352,18 @@ final readonly class ViewerController
                 $query->addFilter(new NullFilter(Query::USER_ID));
             }
 
-            $filterOptions = $this->getFilterOptions($entity);
+            // the details of an action of the list, loaded when they are opened: neither filter options nor count
+            $details = $this->detailsOf($request);
+            if (null !== $details) {
+                return $this->renderDetails($details, $query->transactionEntries([$details], WholeActions::MAX_ENTRIES), null);
+            }
+
+            $cache = $this->sharedCache();
+            $computeFilterOptions = fn (): array => $this->getFilterOptions($entity);
+            $filterOptions = $cache instanceof ActivityGraphProvider ? $cache->getFilterOptions($entity, $computeFilterOptions) : $computeFilterOptions();
+            // the options as read, before a field that is no longer an attribute is added below
+            $knownFilterOptions = $filterOptions;
+
             if (isset($queryOptions['changed_field'])) {
                 if ([] === $filterOptions['fields']) {
                     throw new BadRequestHttpException('Filtering on a changed field is not available for this audit table.');
@@ -330,25 +376,46 @@ final readonly class ViewerController
                 }
             }
 
-            $pager = $this->paginateActions($query, $page, $pageSize);
+            // One more action than the page tells whether there are older ones: no count, no offset, so that a page
+            // costs the same at any depth
+            try {
+                $transactions = '' === $after
+                    ? $query->transactions($pageSize + 1)
+                    : $query->transactionsAfter(ActionCursor::decode($after, $query), $pageSize + 1);
+            } catch (InvalidArgumentException $e) {
+                throw new BadRequestHttpException($e->getMessage(), $e);
+            }
+
+            $hasMore = \count($transactions) > $pageSize;
+            $transactions = \array_slice($transactions, 0, $pageSize);
+
+            // the actions of the page, whole
+            $pageEntries = array_column(WholeActions::read([$entity => $query], $transactions), 'entry');
+            $last = [] === $transactions ? null : $transactions[\count($transactions) - 1];
+            $activeFilters = array_filter($filters, static fn (string $value): bool => '' !== $value);
+            $parameters = [
+                'entity' => $entity,
+                'rows' => $this->rows(HistoryGrouper::byTransaction($pageEntries)),
+                'more' => $hasMore && null !== $last ? ['after' => ActionCursor::encode($last)] + $activeFilters : null,
+                'moreRoute' => 'auditor.entity',
+                'moreRouteParameters' => ['entity' => UrlHelper::namespaceToParam($entity)],
+                'detailsRoute' => 'auditor.entity',
+                'detailsRouteParameters' => ['entity' => UrlHelper::namespaceToParam($entity)] + $activeFilters,
+            ];
+
+            if ($this->isFragment($request)) {
+                return $this->render('auditor::history.actions', $parameters + ['continued' => $request->query->getString('day')]);
+            }
+
+            $actionCount = $this->countStreamActions($entity, $query, $activeFilters, $knownFilterOptions);
         } catch (AccessDeniedException) {
             throw new AccessDeniedHttpException('Access Denied.');
         }
 
-        // the actions of the page, whole
-        $pageEntries = array_column(WholeActions::page([$entity => $query], $pageSize, ($pager['currentPage'] - 1) * $pageSize), 'entry');
-
-        return $this->render('auditor::audit.entity', [
-            'entity' => $entity,
-            'paginator' => $pager,
-            'rows' => $this->rows(HistoryGrouper::byTransaction($pageEntries)),
-            'filters' => [
-                'type' => $typeFilter,
-                'user' => $userFilter,
-                'date_from' => $dateFromFilter,
-                'date_to' => $dateToFilter,
-                'field' => $fieldFilter,
-            ],
+        return $this->render('auditor::audit.entity', $parameters + [
+            'actionCount' => $actionCount,
+            'paginator' => $this->streamPager($actionCount, $pageSize, $hasMore),
+            'filters' => $filters,
             'filterOptions' => $filterOptions,
         ]);
     }
@@ -476,6 +543,15 @@ final readonly class ViewerController
         $after = '' === $request->query->getString('after') ? null : $request->query->getString('after');
 
         try {
+            // the details of an action of the history, loaded when they are opened
+            $details = $this->detailsOf($request);
+            if (null !== $details) {
+                // by transaction_id, or the transaction_hash of the legacy entries of an upgraded table
+                $entries = $history->query($entity, $id, $filters, $this->timezone())->addFilter(new TransactionIdFilter($details))->fetch(WholeActions::MAX_ENTRIES)->entries;
+
+                return $this->renderDetails($details, $entries, $entity.':'.$id);
+            }
+
             $page = $history->page($entity, $id, $filters, $after, $this->configuration()->getViewerPageSize(), $this->timezone());
         } catch (AccessDeniedException) {
             throw new AccessDeniedHttpException('Access Denied.');
@@ -496,6 +572,8 @@ final readonly class ViewerController
             'more' => $page->hasMore && null !== $page->lastCursor ? ['after' => $page->lastCursor] + $filters->toQuery() : null,
             'moreRoute' => 'auditor.entity',
             'moreRouteParameters' => ['entity' => UrlHelper::namespaceToParam($entity), 'id' => $id],
+            'detailsRoute' => 'auditor.entity',
+            'detailsRouteParameters' => ['entity' => UrlHelper::namespaceToParam($entity), 'id' => $id] + $filters->toQuery(),
             'root' => $entity.':'.$id,
         ];
 
@@ -586,30 +664,96 @@ final readonly class ViewerController
     }
 
     /**
-     * Pager of a list of actions, in the shape of Reader::paginate() (without results): numResults counts the actions,
-     * and a page beyond the last one is the last one.
+     * Pager of the model stream, in the shape of Reader::paginate() (without results), kept for the views that override
+     * the page: the stream is read by cursor ("older actions"), so there is a single page and no page links.
      *
      * @return array{currentPage: int, hasPreviousPage: bool, hasNextPage: bool, previousPage: ?int, nextPage: ?int, numPages: int, haveToPaginate: bool, numResults: int, pageSize: int}
      */
-    private function paginateActions(Query $query, int $page, int $pageSize): array
+    private function streamPager(int $actionCount, int $pageSize, bool $hasMore): array
     {
-        $numResults = $query->countTransactions();
-        $numPages = (int) ceil($numResults / $pageSize);
-        $currentPage = min(max(1, $page), max(1, $numPages));
-        $hasPreviousPage = $currentPage > 1;
-        $hasNextPage = $currentPage < $numPages;
-
         return [
-            'currentPage' => $currentPage,
-            'hasPreviousPage' => $hasPreviousPage,
-            'hasNextPage' => $hasNextPage,
-            'previousPage' => $hasPreviousPage ? $currentPage - 1 : null,
-            'nextPage' => $hasNextPage ? $currentPage + 1 : null,
-            'numPages' => $numPages,
-            'haveToPaginate' => $numResults > $pageSize,
-            'numResults' => $numResults,
+            'currentPage' => 1,
+            'hasPreviousPage' => false,
+            'hasNextPage' => $hasMore,
+            'previousPage' => null,
+            'nextPage' => null,
+            'numPages' => max(1, (int) ceil($actionCount / $pageSize)),
+            'haveToPaginate' => false,
+            'numResults' => $actionCount,
             'pageSize' => $pageSize,
         ];
+    }
+
+    /**
+     * Number of actions of the model stream, for its header: a pass over the matching audit entries, kept in the
+     * activity cache. Without filters, the count of the home page is shared; with filters, it is cached only when every
+     * type, user and field asked for is one of the filter options and no period is set, so that free values do not fill
+     * the cache with keys.
+     *
+     * @param array<string, string>                                                                                              $filters       non-empty values only
+     * @param array{types: list<string>, users: list<array{id: string, name: string}>, hasAnonymous: bool, fields: list<string>} $filterOptions
+     */
+    private function countStreamActions(string $entity, Query $query, array $filters, array $filterOptions): int
+    {
+        $count = static fn (): int => $query->countTransactions();
+        $cache = $this->sharedCache();
+        if (!$cache instanceof ActivityGraphProvider) {
+            return $count();
+        }
+
+        if ([] === $filters) {
+            return $cache->getActionCount($entity, $count);
+        }
+
+        // a period keeps the count short, and its dates are free values
+        if (isset($filters['date_from']) || isset($filters['date_to'])) {
+            return $count();
+        }
+
+        $users = array_column($filterOptions['users'], 'id');
+        if ($filterOptions['hasAnonymous']) {
+            $users[] = HistoryFilters::ANONYMOUS;
+        }
+
+        $known = (!isset($filters['type']) || \in_array($filters['type'], $filterOptions['types'], true))
+            && (!isset($filters['user']) || \in_array($filters['user'], $users, true))
+            && (!isset($filters['field']) || \in_array($filters['field'], $filterOptions['fields'], true));
+
+        return $known ? $cache->getFilteredActionCount($entity, $filters, $count) : $count();
+    }
+
+    /**
+     * The activity cache, when the viewer shares its values between readers: off without the activity graph provider,
+     * and under a read scope, which makes them depend on the reader.
+     */
+    private function sharedCache(): ?ActivityGraphProvider
+    {
+        return null === $this->configuration()->getReadScope() ? $this->activityGraphProvider : null;
+    }
+
+    /**
+     * Transaction id of the action whose details a fragment request asks for (?details=, sent by viewer.js when the
+     * details of a row are opened), or null.
+     */
+    private function detailsOf(Request $request): ?string
+    {
+        $details = $request->query->getString('details');
+
+        return $this->isFragment($request) && '' !== $details ? $details : null;
+    }
+
+    /**
+     * The details of an action, its entries read with the filters of the list it is shown in, as an HTML fragment.
+     *
+     * @param list<Entry> $entries most recent first
+     */
+    private function renderDetails(string $transactionId, array $entries, ?string $root): Response
+    {
+        if ([] === $entries) {
+            throw new NotFoundHttpException('Action not found.');
+        }
+
+        return $this->render('auditor::history.details', ['item' => new HistoryItem($transactionId, $entries), 'root' => $root]);
     }
 
     /**

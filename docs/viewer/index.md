@@ -127,12 +127,23 @@ changed field, and period.
 ```
 
 The dates are days, inclusive (the end date up to its last microsecond), in the `timezone` of the configuration.
-Filters are kept by the pager.
+Filters are kept by the "Show older actions" link.
 
-Pages hold `page_size` actions (transactions), whatever their number of entries: every page but the last holds as many
-actions, each one whole. A page reads 1,000 entries at most: past that, the small actions stay whole and the largest
-ones share the rest, each telling only its most recent entries. The header counts the actions the filters keep, and a
-page beyond the last one shows the last one.
+The stream shows `page_size` actions (transactions), whatever their number of entries, each one whole; **Show older
+actions** loads the next `page_size` below, through a cursor (`?after=`), as in the history of an object. A page reads
+1,000 entries at most: past that, the small actions stay whole and the largest ones share the rest, each telling only
+its most recent entries. Since a page starts at the cursor instead of an offset, it costs about the same at any depth
+(see [Large audit tables](#-large-audit-tables)).
+
+The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
+audit table. Both are cached with the activity graph (same lifetime and tag, see [Activity Graph](#-activity-graph)),
+the count of the whole stream shared with the overview: they may lag behind by up to the cache lifetime. A filtered
+count is cached only when its type, user and changed field are among the filter lists and no period is set, so that
+free values in the URL do not fill the cache. Without the activity graph, with its cache disabled, or with a
+`read_scope`, they are read on every page load (not when older actions load).
+
+> [!NOTE]
+> Up to 1.0, the model stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.
 
 ### Action (`/audit/transaction/{hash}`)
 
@@ -196,8 +207,9 @@ of that day, as the stream of the model counts them on that day. A bar leads to 
 | `activity_graph.cache.ttl`   | `300`      | Lifetime of the cached counts, in seconds                       |
 
 The number of actions shown for each model on the overview is counted as the model stream counts them, and cached
-with the graph (same lifetime): a count may lag behind by up to the cache lifetime, as the graph does. Without the
-activity graph, or with its cache disabled, the actions are counted on every page load.
+with the graph (same lifetime): a count may lag behind by up to the cache lifetime, as the graph does. The model stream
+caches its header count and its filter lists the same way. Without the activity graph, or with its cache disabled, the
+actions are counted on every page load.
 
 With a `read_scope`, the graph and the number of actions count only the actions the scope lets the reader see, and are
 never cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
@@ -213,7 +225,24 @@ php artisan audit:cache:clear --entity="App\Models\User"
 ```
 
 With a store that supports tags, the entries carry the tag `dh_auditor.activity`. With another store (`file`,
-`database`), only the cache of a model can be cleared; the rest expires after its lifetime.
+`database`), only the cache of a model can be cleared; the rest expires after its lifetime. For one model, the command
+clears its graph, its number of actions, the filter lists of its stream and its filtered counts, on any store.
+
+## ⚡ Large audit tables
+
+What keeps the viewer fast on audit tables of millions of entries:
+
+- **Counting is what costs**: the number of actions in the header of the model stream is a pass over the matching
+  entries. It is cached with the activity graph (see [Activity Graph](#-activity-graph)), so that only the first visit
+  in a cache lifetime pays it; "Show older actions" never counts. A filter on a large table makes that first count
+  longer: a period (`date_from`, `date_to`) keeps it short.
+- **Any depth costs the same**: the stream is read by cursor, from the last action shown, never by offset.
+- **Details on demand**: the lists render the toggle of the technical details of each action, and `viewer.js` loads
+  them from the server when they are opened, four at a time when "Expand all" opens them all (without JavaScript, the
+  toggle leads to the page of the action). The phrase of an action is rendered once for every screen width.
+- **Word by word comparison**: a long text change is compared at a cost that grows with the number of changed words,
+  not with the length of the text. A text with more than 500 changed words, spaces and punctuation marks included, is
+  shown as its old and new values.
 
 ## 🎨 Theme
 
@@ -260,10 +289,12 @@ whose choice is kept in `localStorage`.
 ## 🔐 Content Security Policy
 
 The viewer carries no inline script, event handler attribute nor `style` attribute: its behaviours (theme, sort of the
-model list, filters submitted on change, technical mode, copy of the raw diffs, older actions loaded in place) live in
+model list, filters submitted on change, technical mode, copy of the raw diffs, older actions and details loaded in
+place) live in
 `vendor/auditor/viewer.js`, and its styles in `vendor/auditor/app.css` and `vendor/auditor/preflight.css`. It
 therefore works under a strict policy such as `script-src 'self'; style-src 'self'`, as long as the published assets
-are served from your origin.
+are served from your origin. The details of an action and the older actions are fetched from the same origin: the
+policy must allow it (`connect-src` or `default-src` with `'self'`).
 
 ## 🔒 Access Control
 
@@ -737,7 +768,7 @@ pages of the viewer, under a `data-dh-auditor-viewer` element. The layout of the
 | `stylesheets`        | CSS includes                         | All pages                        |
 | `dh_auditor_content` | Main content area                    | All pages                        |
 | `dh_auditor_header`  | Sub-header with back link & filters  | Model stream, revisions, comparison |
-| `dh_auditor_pager`   | Pagination                           | Model stream, revisions          |
+| `dh_auditor_pager`   | Pagination (empty in the model stream, which loads older actions below) | Model stream, revisions |
 | `javascripts`        | JavaScript includes                  | All pages                        |
 
 ## 🌍 Translations

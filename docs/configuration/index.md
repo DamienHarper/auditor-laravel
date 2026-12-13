@@ -37,7 +37,7 @@ return [
     'read_scope' => null,
     'full_snapshot_on_remove' => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities' => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
-    'batch_size' => env('AUDITOR_BATCH_SIZE', 0),
+    'batch_size' => env('AUDITOR_BATCH_SIZE', 'auto'),
     'compression' => env('AUDITOR_COMPRESSION', false),
     'entities' => [],
     'retention' => [
@@ -420,28 +420,29 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 
 ### batch_size
 
-| Type        | Default | Description                                                       |
-|-------------|---------|-------------------------------------------------------------------|
-| `int` (≥ 0) | `0`     | Write the audit entries of a transaction with multi-row `INSERT`s |
+| Type                    | Default  | Description                                                       |
+|-------------------------|----------|-------------------------------------------------------------------|
+| `'auto'` or `int` (≥ 0) | `'auto'` | Write the audit entries of a transaction with multi-row `INSERT`s |
 
-With `0`, each audit entry is written with its own `INSERT`. A positive value (`AUDITOR_BATCH_SIZE=500`) buffers the
-audit entries of the database transaction being committed and writes them with multi-row `INSERT`s, right before the
-`COMMIT` of the outermost transaction or as soon as `batch_size` rows are buffered: transactions that change many
-models make fewer round trips to the database. Values between `100` and `1000` are a good start.
+With `'auto'`, the audit entries of the database transaction being committed are buffered and written by 500 with
+multi-row `INSERT`s, right before the `COMMIT` of the outermost transaction: transactions that change many models make
+fewer round trips to the database. The entries are written one `INSERT` each instead, as with `0`, when something
+could read the `id` of an entry: a listener added to the auditor's Symfony `EventDispatcher` with a priority below
+`-1000000` (or at that priority), or another storage provider. Laravel listeners (`Event::listen(LifecycleEvent::class,
+…)`) do not count: they run before the entry is written, so they never get an `id`, with or without buffering. A
+positive value (`AUDITOR_BATCH_SIZE=500`) buffers by that number, whatever reads the entries; values between `100` and
+`1000` are a good start.
 
 - In a transaction, the entries are still written in the same database transaction, and a failure to write them
   fails the commit, which rolls the transaction back.
 - In auto-commit mode (a change made outside of `DB::transaction()`), the entries of the change are written right
-  after it, as with `0`, but through the buffer too (so without `id`). The change is already committed then: if its
-  entries cannot be written, it stays without them, with or without the option.
+  after it. The change is already committed then: if its entries cannot be written, it stays without them, whatever
+  `batch_size`.
 - The `LifecycleEvent` payload of a buffered entry gets no `id`, since the entry is not written yet when it is
-  persisted. This is why the default stays `0`. Laravel listeners (`Event::listen(LifecycleEvent::class, …)`) are not
-  concerned: they run before the entry is written, so they never get an `id`, with or without the option. Only a
-  listener added to the auditor's Symfony `EventDispatcher` with a priority below `-1000000`, or another storage
-  provider, can read `$payload['id']`: keep `0` if yours does.
-- The value must be an integer of at least `0` (a string of digits from the environment is fine, leading zeros and
-  surrounding spaces included, and an empty string means `0`); anything else, a number larger than PHP can hold
-  included, throws when the configuration is loaded.
+  persisted. Set `AUDITOR_BATCH_SIZE=0` if code of yours reads `$payload['id']` in another way.
+- The value must be `auto` (any case), or an integer of at least `0` (a string of digits from the environment is fine,
+  leading zeros and surrounding spaces included); an empty string means `auto`. Anything else, a number larger than
+  PHP can hold included, throws when the configuration is loaded.
 
 See the provider's
 [Batch INSERT](https://github.com/DamienHarper/auditor-eloquent-provider/blob/main/docs/providers/eloquent/configuration.md#-batch-insert)
@@ -869,7 +870,7 @@ return [
 'storage_connection' => env('AUDITOR_STORAGE_CONNECTION', null),
 'table_prefix'       => env('AUDITOR_TABLE_PREFIX', ''),
 'table_suffix'       => env('AUDITOR_TABLE_SUFFIX', '_audit'),
-'batch_size'         => env('AUDITOR_BATCH_SIZE', 0),
+'batch_size'         => env('AUDITOR_BATCH_SIZE', 'auto'),
 'compression'        => env('AUDITOR_COMPRESSION', false),
 ```
 

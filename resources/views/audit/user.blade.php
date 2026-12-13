@@ -58,7 +58,7 @@
 
     <section class="dh:mt-2" data-dh-auditor-actions>
         <div data-dh-auditor-list>
-            @include('auditor::history.actions', ['rows' => $rows, 'root' => null, 'more' => $more, 'moreRoute' => $moreRoute, 'moreRouteParameters' => $moreRouteParameters, 'showAuthor' => false])
+            @include('auditor::history.actions', ['rows' => $rows, 'root' => null, 'more' => $more, 'moreRoute' => $moreRoute, 'moreRouteParameters' => $moreRouteParameters, 'detailsRoute' => $detailsRoute, 'detailsRouteParameters' => $detailsRouteParameters, 'showAuthor' => false])
         </div>
     </section>
 </div>

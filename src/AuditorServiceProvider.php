@@ -910,19 +910,22 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * The "batch_size" option: an integer >= 0, or its digits read from the environment. Null and an empty string
-     * (AUDITOR_BATCH_SIZE set to nothing) mean 0, the default: one INSERT per entry.
+     * The "batch_size" option: "auto", an integer >= 0, or its digits read from the environment. Null and an empty
+     * string (AUDITOR_BATCH_SIZE set to nothing) mean "auto", the default: the entries of a transaction are buffered by
+     * 500 unless something can read their id (see the Batch INSERT section of the provider configuration).
+     *
+     * @return 'auto'|int<0, max>
      *
      * @throws \InvalidArgumentException
      */
-    private function batchSize(mixed $value): int
+    private function batchSize(mixed $value): int|string
     {
         if (\is_string($value)) {
             $value = mb_trim($value);
         }
 
-        if (null === $value || '' === $value) {
-            return 0;
+        if (null === $value || '' === $value || (\is_string($value) && EloquentProviderConfiguration::BATCH_SIZE_AUTO === mb_strtolower($value))) {
+            return EloquentProviderConfiguration::BATCH_SIZE_AUTO;
         }
 
         if (\is_int($value) && $value >= 0) {
@@ -934,7 +937,7 @@ class AuditorServiceProvider extends ServiceProvider
             return (int) $value;
         }
 
-        throw new \InvalidArgumentException('The "auditor.batch_size" option must be an integer greater than or equal to 0.');
+        throw new \InvalidArgumentException('The "auditor.batch_size" option must be "auto" or an integer greater than or equal to 0.');
     }
 
     /**

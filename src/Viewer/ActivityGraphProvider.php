@@ -22,6 +22,16 @@ final readonly class ActivityGraphProvider
 
     private const string ACTION_COUNT_CACHE_KEY_PREFIX = 'dh_auditor.actions.v2.';
 
+    private const string FILTER_OPTIONS_CACHE_KEY_PREFIX = 'dh_auditor.filter_options.v1.';
+
+    private const string FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX = 'dh_auditor.filtered_actions.v1.';
+
+    /**
+     * Generation of the filtered counts of an entity, part of their keys: clearCache() forgets it, which leaves the
+     * counts of the previous generation unread until they expire, on any store.
+     */
+    private const string FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX = 'dh_auditor.filtered_actions_generation.v1.';
+
     /**
      * @param null|Repository $cache the cache store of the "viewer.activity_graph.cache.store" option, null when the cache is off
      */
@@ -80,6 +90,36 @@ final readonly class ActivityGraphProvider
     }
 
     /**
+     * Number of actions of the entity stream of an entity with filters (non-empty values only, any order), kept in the
+     * activity cache when it is enabled and cleared with the entity by clearCache().
+     *
+     * @param array<string, mixed> $filters
+     * @param \Closure(): int      $count
+     */
+    public function getFilteredActionCount(string $entity, array $filters, \Closure $count): int
+    {
+        ksort($filters);
+        $generation = $this->remember(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity), static fn (): string => bin2hex(random_bytes(8)), \is_string(...));
+
+        return $this->remember(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity.'#'.$generation.'?'.http_build_query($filters)), $count, \is_int(...));
+    }
+
+    /**
+     * Filter options of the entity stream of an entity (types, users and changed fields), kept in the activity cache
+     * when it is enabled.
+     *
+     * @template T of array
+     *
+     * @param \Closure(): T $compute
+     *
+     * @return T
+     */
+    public function getFilterOptions(string $entity, \Closure $compute): array
+    {
+        return $this->remember(self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity), $compute, \is_array(...));
+    }
+
+    /**
      * Computes a value, or reads it from the activity cache (same lifetime and tag) when it is enabled. A cached value
      * that $valid rejects (written by another version, another shape) is computed again.
      *
@@ -111,7 +151,8 @@ final readonly class ActivityGraphProvider
     /**
      * Clear the activity graph cache.
      *
-     * The authors of the histories (ObjectHistory::authors()) are only cleared with the whole cache (store with tags).
+     * For one entity: its graph, its action count, its filter options and its filtered counts. The authors of the
+     * histories (ObjectHistory::authors()) are only cleared with the whole cache (store with tags).
      *
      * @param null|string $entity Clear cache for a specific entity, or all if null
      *
@@ -127,6 +168,9 @@ final readonly class ActivityGraphProvider
             $cache = $this->taggedCache();
             $cache->forget($this->getCacheKey($entity));
             $cache->forget(self::ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity));
+            $cache->forget(self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity));
+            // a new generation of filtered counts
+            $cache->forget(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity));
 
             return true;
         }

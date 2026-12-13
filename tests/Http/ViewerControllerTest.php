@@ -17,6 +17,7 @@ use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\Fixtures\Viewer\PostTitleDescriber;
 use DH\AuditorLaravel\Tests\TestCase;
 use DH\AuditorLaravel\View\ViewerHelpers;
+use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
@@ -140,18 +141,239 @@ final class ViewerControllerTest extends TestCase
     }
 
     #[DefineEnvironment('showTwoActionsPerPage')]
-    public function testModelStreamPaginatesActions(): void
+    #[DefineEnvironment('showTwoActionsPerPage')]
+    public function testModelStreamReadsOlderActionsByCursor(): void
     {
-        foreach (['A', 'B', 'C'] as $title) {
+        foreach (['A', 'B', 'C', 'D', 'E'] as $title) {
             Post::create(['title' => $title]);
         }
 
-        $this->viewer('/audit/'.self::POST.'?page=2')
+        // an entry without transaction id is an action of its own
+        DB::connection('testing')->table('posts_audit')->where('object_id', '1')->update(['transaction_id' => null]);
+
+        $first = $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('5 actions')->assertDontSee('page=', false);
+        $keys = $this->actionKeys($first);
+        $this->assertCount(2, $keys, 'A page holds page_size actions.');
+        $more = $this->moreLink($first);
+        $this->assertNotNull($more);
+        $this->assertStringStartsWith('http://localhost/audit/'.self::POST.'?after=', $more);
+
+        $fragments = 0;
+        while (null !== $more) {
+            $this->assertLessThan(5, ++$fragments, 'The cursor moves forward.');
+            $fragment = $this->viewer($more, [ViewerController::FRAGMENT_HEADER => '1'])->assertOk();
+            $this->assertStringNotContainsString('<html', (string) $fragment->getContent());
+            $this->assertLessThanOrEqual(2, \count($this->actionKeys($fragment)));
+            array_push($keys, ...$this->actionKeys($fragment));
+            $more = $this->moreLink($fragment);
+        }
+
+        $this->assertCount(5, $keys, 'Every action is read once, the one without transaction id too.');
+        $this->assertSame($keys, array_values(array_unique($keys)));
+        $this->assertStringContainsString('created Post “#1”', strip_tags((string) $fragment->getContent()), 'The oldest action comes last.');
+
+        $more = $this->moreLink($first);
+        $this->assertNotNull($more);
+        $page = $this->viewer($more)->assertOk()->assertSee('5 actions');
+        $this->assertStringContainsString('<html', (string) $page->getContent(), 'Without the header, the link opens a whole page.');
+        $this->assertSame(\array_slice($this->actionKeys($page), 0, 1), \array_slice($this->actionKeys($this->viewer($more, [ViewerController::FRAGMENT_HEADER => '1'])), 0, 1));
+
+        $this->viewer('/audit/'.self::POST.'?after=not-a-cursor')->assertBadRequest();
+    }
+
+    #[DefineEnvironment('showOneActionPerPage')]
+    public function testModelStreamCursorKeepsTheFilters(): void
+    {
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Third']));
+        $this->as(8, 'bob', static fn (): Post => Post::create(['title' => 'Other']));
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Second']));
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'First']));
+
+        $first = $this->viewer('/audit/'.self::POST.'?user=7&type=insert')->assertOk()->assertSee('3 actions')->assertSeeText('created Post “#4”');
+        $more = $this->moreLink($first);
+        $this->assertNotNull($more);
+        parse_str((string) parse_url($more, PHP_URL_QUERY), $query);
+        $keys = array_keys($query);
+        sort($keys);
+        $this->assertSame(['after', 'day', 'type', 'user'], $keys);
+
+        $this->viewer($more, [ViewerController::FRAGMENT_HEADER => '1'])->assertOk()->assertSeeText('created Post “#3”')->assertDontSeeText('created Post “#2”');
+    }
+
+    public function testModelStreamCachesItsCountAndFilterOptions(): void
+    {
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'First']));
+        $this->viewer('/audit/'.self::POST.'?user=7')->assertOk()->assertSee('1 action');
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action');
+
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Second']));
+        $this->as(9, 'carol', static fn (): Post => Post::create(['title' => 'Third']));
+
+        $this->viewer('/audit/'.self::POST.'?user=7')
             ->assertOk()
-            ->assertSee('Page 2 of 2')
-            ->assertSeeText('created Post “#1”')
-            ->assertDontSeeText('created Post “#3”')
+            ->assertSee('1 action')                 // the count of a filtered stream is cached
+            ->assertSeeText('created Post “#2”')    // the actions are read again
         ;
+        $this->viewer('/audit/'.self::POST)
+            ->assertOk()
+            ->assertSee('1 action')                 // so is the count of the whole stream
+            ->assertDontSee('<option value="9"', false) // and the filter options
+        ;
+
+        $cache = $this->app->make(ActivityGraphProvider::class);
+        $today = now()->format('Y-m-d');
+        $this->viewer('/audit/'.self::POST.'?user=7&date_from='.$today)->assertOk()->assertSee('2 actions');
+        $this->assertSame(-1, $cache->getFilteredActionCount(Post::class, ['user' => '7', 'date_from' => $today], static fn (): int => -1), 'Nor are periods.');
+        $this->viewer('/audit/'.self::POST.'?user=7&date_to='.$today)->assertOk()->assertSee('2 actions');
+        $this->assertSame(-1, $cache->getFilteredActionCount(Post::class, ['user' => '7', 'date_to' => $today], static fn (): int => -1));
+        $this->viewer('/audit/'.self::POST.'?user=9')->assertOk()->assertSee('1 action');
+        $this->as(9, 'carol', static fn (): Post => Post::create(['title' => 'Fourth']));
+        $this->viewer('/audit/'.self::POST.'?user=9')->assertOk()->assertSee('2 actions'); // free values are not cached
+
+        $cached = static fn (array $filters): int => $cache->getFilteredActionCount(Post::class, $filters, static fn (): int => -1);
+        $this->assertSame(1, $cached(['user' => '7']), 'Kept under the filters of the request.');
+        $this->assertSame(-1, $cached(['user' => '9']));
+        $this->viewer('/audit/'.self::POST.'?type=bogus')->assertOk();
+        $this->viewer('/audit/'.self::POST.'?type=insert&user=7')->assertOk();
+        $this->assertSame(-1, $cached(['type' => 'bogus']), 'Nor are free types.');
+        $this->assertSame(2, $cached(['type' => 'insert', 'user' => '7']), 'Known values are.');
+        $this->viewer('/audit/'.self::POST.'?field=no_such_field')->assertOk();
+        $this->viewer('/audit/'.self::POST.'?field=title')->assertOk();
+        $this->assertSame(-1, $cached(['field' => 'no_such_field']), 'Nor are free fields.');
+        $this->assertSame(4, $cached(['field' => 'title']), 'An attribute is known.');
+
+        $this->artisan('audit:cache:clear', ['--entity' => Post::class])->assertExitCode(0);
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('4 actions')->assertSee('<option value="9"', false);
+        $this->viewer('/audit/'.self::POST.'?user=7')->assertOk()->assertSee('2 actions');
+    }
+
+    public function testModelStreamSharesTheCountsOfTheOverview(): void
+    {
+        Post::create(['title' => 'First']);
+        $this->viewer('/audit')->assertOk();
+        Post::create(['title' => 'Second']);
+
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action')->assertSeeText('created Post “#2”');
+    }
+
+    public function testModelStreamCachesTheCountOfTheAnonymousEntries(): void
+    {
+        Post::create(['title' => 'First']);
+        $this->viewer('/audit/'.self::POST.'?user=__anonymous__')->assertOk()->assertSee('1 action');
+        Post::create(['title' => 'Second']);
+
+        $this->viewer('/audit/'.self::POST.'?user=__anonymous__')->assertOk()->assertSee('1 action');
+    }
+
+    #[DefineEnvironment('scopeTheReadsToAlice')]
+    public function testModelStreamIsNotCachedUnderAReadScope(): void
+    {
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'First']));
+        $this->viewer('/audit/'.self::POST.'?user=7')->assertOk()->assertSee('1 action');
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action');
+        $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Second']));
+
+        $this->viewer('/audit/'.self::POST.'?user=7')->assertOk()->assertSee('2 actions');
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('2 actions');
+    }
+
+    #[DefineEnvironment('showOneActionPerPage')]
+    public function testModelStreamWithoutOlderActions(): void
+    {
+        Post::create(['title' => 'Alone']);
+
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action')->assertDontSee('data-dh-auditor-more', false);
+    }
+
+    public function testTheDetailsOfAnActionLoadWhenOpened(): void
+    {
+        [$first, $second] = DB::connection('testing')->transaction(static fn (): array => [Post::create(['title' => 'Title A', 'body' => 'Body A']), Post::create(['title' => 'Title B', 'body' => 'Body B'])]);
+        // one action on both posts
+        DB::connection('testing')->transaction(static function () use ($first, $second): void {
+            $first->update(['title' => 'Title A2']);
+            $second->update(['body' => 'Body B2']);
+        });
+
+        $lists = [
+            'object history, attached models left out' => ['/audit/'.self::POST.'/'.$first->id.'?attached=0', ['Post #'.$first->id]],
+            'model stream' => ['/audit/'.self::POST, ['Post #'.$second->id, 'Post #'.$first->id]],
+            'model stream, one field' => ['/audit/'.self::POST.'?field=body', ['Post #'.$second->id]],
+        ];
+        foreach ($lists as $name => [$url, $objects]) {
+            $content = (string) $this->viewer($url)->assertOk()->getContent();
+            $action = $this->firstAction($content);
+            $this->assertStringNotContainsString('<table', $action, $name.': the list renders no details.');
+            $this->assertSame(1, preg_match('/data-dh-auditor-details-src="([^"]+)">\s*<a href="([^"]+)"/', $action, $placeholder), $name);
+            $this->assertSame(1, preg_match('/<a href="([^"]+)"\s+aria-label=/', $action, $time), $name);
+            $this->assertStringStartsWith(htmlspecialchars_decode($time[1]), htmlspecialchars_decode($placeholder[2]), $name.': without JavaScript, the link opens the action.');
+
+            $details = (string) $this->viewer(htmlspecialchars_decode($placeholder[1]), [ViewerController::FRAGMENT_HEADER => '1'])->assertOk()->getContent();
+            $this->assertStringNotContainsString('<html', $details, $name.': only the details.');
+            $this->assertStringContainsString('<table', $details, $name);
+            preg_match_all('/<span class="[^"]*" title="[^"]*">(Post #\d+)<\/span>/', $details, $cells);
+            $found = array_values(array_unique($cells[1]));
+            sort($found);
+            sort($objects);
+            $this->assertSame($objects, $found, $name.': the entries of the action the list keeps.');
+        }
+
+        $this->viewer('/audit/'.self::POST.'?details=01JNOTANACTIONOFTHISTABLE0', [ViewerController::FRAGMENT_HEADER => '1'])->assertNotFound();
+        $this->viewer('/audit/'.self::POST.'?details=01JNOTANACTIONOFTHISTABLE0')->assertOk()->assertSee('<html', false);
+    }
+
+    public function testTheDetailsOfAnActionOfAUserLoadWhenOpened(): void
+    {
+        $this->as(7, 'alice', static fn (): mixed => DB::connection('testing')->transaction(static function (): void {
+            $post = Post::create(['title' => 'Why audit?']);
+            RootedNote::create(['body' => 'Nice', 'post_id' => $post->id]);
+        }));
+
+        $content = (string) $this->viewer('/audit/user/7?what=insert')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/data-dh-auditor-details-src="([^"]+)"/', $this->firstAction($content), $src));
+        $src = htmlspecialchars_decode($src[1]);
+        parse_str((string) parse_url($src, PHP_URL_QUERY), $query);
+        $this->assertSame(['what', 'details'], array_keys($query), 'The filters of the list are kept.');
+
+        $details = (string) $this->viewer($src, [ViewerController::FRAGMENT_HEADER => '1'])->assertOk()->getContent();
+        $this->assertStringContainsString('Post #1', $details, 'The entries of the action across the audit tables.');
+        $this->assertStringContainsString('RootedNote #1', $details);
+
+        $details = (string) $this->viewer('/audit/user/7?on='.urlencode(Post::class).'&details='.$query['details'], [ViewerController::FRAGMENT_HEADER => '1'])->assertOk()->getContent();
+        $this->assertStringContainsString('Post #1', $details);
+        $this->assertStringNotContainsString('RootedNote #1', $details, 'Only the model of the list.');
+
+        $this->assertStringContainsString('<html', (string) $this->viewer($src)->assertOk()->getContent(), 'Without the header, the page of the user.');
+    }
+
+    public function testTheDetailsOfALegacyActionOfAnUpgradedTableLoadWhenOpened(): void
+    {
+        $post = Post::create(['title' => 'Old']);
+        $post->update(['title' => 'Older']);
+        Post::create(['title' => 'Another']);
+        // entries written before schema v2: their transaction is the transaction_hash kept by the upgrade
+        DB::connection('testing')->getSchemaBuilder()->table('posts_audit', static function (Blueprint $table): void {
+            $table->string('transaction_hash', 40)->nullable();
+        });
+        DB::connection('testing')->table('posts_audit')->update(['transaction_hash' => DB::raw("'hash' || id"), 'transaction_id' => null]);
+
+        foreach (['/audit/'.self::POST.'/'.$post->id, '/audit/'.self::POST] as $url) {
+            $action = $this->firstAction((string) $this->viewer($url)->assertOk()->getContent());
+            $this->assertSame(1, preg_match('/data-dh-auditor-details-src="([^"]+)"/', $action, $src), $url);
+            $src = htmlspecialchars_decode($src[1]);
+            $this->assertStringContainsString('details=hash', $src, $url);
+
+            $this->assertStringContainsString('<table', (string) $this->viewer($src, [ViewerController::FRAGMENT_HEADER => '1'])->assertOk()->getContent(), $url);
+        }
+    }
+
+    public function testTheDetailsOfAnEntryWithoutTransactionAreRendered(): void
+    {
+        Post::create(['title' => 'Alone']);
+        DB::connection('testing')->table('posts_audit')->update(['transaction_id' => null]);
+
+        $action = $this->firstAction((string) $this->viewer('/audit/'.self::POST)->assertOk()->getContent());
+        $this->assertStringNotContainsString('data-dh-auditor-details-src', $action, 'No action to load the details from.');
+        $this->assertStringContainsString('<table', $action, 'The details are in the list.');
     }
 
     public function testObjectHistory(): void
@@ -346,7 +568,7 @@ final class ViewerControllerTest extends TestCase
         $marker = '(deleted)';
 
         $content = (string) $this->viewer('/audit/'.self::POST)->assertOk()->getContent();
-        $this->assertSame(2, mb_substr_count($content, $marker), 'The creation and the deletion of the deleted post.');
+        $this->assertSame(1, mb_substr_count($content, $marker), 'The creation of the deleted post: the phrase of the deletion already says it.');
 
         $this->viewer('/audit/'.self::POST.'/'.$kept->id)->assertOk()->assertDontSee($marker);
     }
@@ -497,6 +719,40 @@ final class ViewerControllerTest extends TestCase
     protected function restrictThePostsToAuditors(Application $app): void
     {
         $app['config']->set('auditor.entities', [Post::class => ['roles' => ['view' => ['auditor']]], RootedNote::class => []]);
+    }
+
+    /**
+     * The keys of the actions of a page or fragment, in their order.
+     *
+     * @param TestResponse<Response> $response
+     *
+     * @return list<string>
+     */
+    private function actionKeys(TestResponse $response): array
+    {
+        preg_match_all('/data-dh-auditor-action="([^"]+)"/', (string) $response->getContent(), $matches);
+
+        return $matches[1];
+    }
+
+    /**
+     * The "show older actions" link of a page or fragment, or null.
+     *
+     * @param TestResponse<Response> $response
+     */
+    private function moreLink(TestResponse $response): ?string
+    {
+        return 1 === preg_match('/<a href="([^"]+)"\s+class="dh-auditor-control[^"]*"\s+data-dh-auditor-more>/', (string) $response->getContent(), $more) ? htmlspecialchars_decode($more[1]) : null;
+    }
+
+    /**
+     * The HTML of the first action of a list.
+     */
+    private function firstAction(string $content): string
+    {
+        $this->assertSame(1, preg_match('/<li [^>]*data-dh-auditor-action="[^"]+".*?<\/li>/s', $content, $action));
+
+        return $action[0];
     }
 
     /**

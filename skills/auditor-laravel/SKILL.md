@@ -63,7 +63,7 @@ return [
     'read_scope' => null,                                     // callable(Query $query, string $entity): void (e.g. tenant)
     'full_snapshot_on_remove' => false,                       // remove entries keep every audited column as "old"
     'skip_disabled_entities' => false,                        // no audit table for models disabled by configuration
-    'batch_size' => 0,                                        // > 0: multi-row INSERTs (LifecycleEvent payload then has no "id")
+    'batch_size' => 'auto',                                   // multi-row INSERTs by 500 unless something can read the "id"; 0: one INSERT each
     'compression' => false,                                   // MariaDB only: JSON COMPRESSED diffs/extra_data
     'entities' => [
         App\Models\User::class => [
@@ -174,7 +174,9 @@ the page). Publish the views (`--tag=auditor-views`, to `resources/views/vendor/
 (`--tag=auditor-translations`, 9 locales) to customize them: Tailwind classes in the views carry the `dh:` prefix and
 use the `dh-*` design tokens; the precompiled `public/vendor/auditor/app.css` only holds the classes the package views
 use. Republish the assets after an update (`vendor:publish --tag=auditor-assets --force`, part of `laravel-assets`).
-The viewer has no inline script nor style: it works under a strict CSP.
+The viewer has no inline script nor style: it works under a strict CSP. The model stream loads older actions by cursor
+(`?after=`) and caches its count and filter lists with the activity graph; the technical details of an action are
+loaded by `viewer.js` when opened (`?details=`, same origin).
 
 To show a history inside your own pages, load `vendor/auditor/app.css` on the page and render
 `<x-auditor::history :model="$post" />`. Attributes: `limit` (default `page_size`), `with` (your own
@@ -327,7 +329,8 @@ Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/testing
 - Closures in `config/auditor.php`: `config:cache` fails; give invokable class names.
 - Setting `extra_data` to an array in a `LifecycleEvent` listener (must be a JSON string or `null`), queueing that
   listener, or writing to the audited connection inside it.
-- Setting `batch_size` while a listener reads `$payload['id']` (`Event::listen()` listeners never see an id anyway).
+- Reading `$payload['id']` outside of a listener of the auditor's dispatcher after its subscriber with `batch_size`
+  `'auto'` or > 0: buffered entries have no id (`Event::listen()` listeners never see one anyway); set it to `0`.
 - Forgetting to republish `public/vendor/auditor` after an update, or to load `vendor/auditor/app.css` on a page that
   renders `<x-auditor::history>`.
 - Installing on Laravel 12 or older: auditor 5 needs Symfony ^8.1, which only Laravel 13 accepts.
