@@ -7,6 +7,7 @@ namespace DH\AuditorLaravel\Tests;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Configuration;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\Nested\AuditedComment;
@@ -15,6 +16,7 @@ use DH\AuditorLaravel\Tests\Fixtures\Post;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -51,8 +53,27 @@ final class ProviderOptionsTest extends TestCase
         $this->assertFalse($configuration->isFullSnapshotOnRemoveEnabled());
         $this->assertFalse($configuration->isSkipDisabledEntitiesEnabled());
         $this->assertNull($configuration->getIgnoredColumnsResolver());
-        $this->assertSame(0, $configuration->getBatchSize());
+        $this->assertTrue($configuration->isBatchSizeAuto(), 'Batch INSERTs unless something can read the ids.');
         $this->assertFalse($configuration->isCompressionEnabled());
+    }
+
+    public function testTheLaravelListenersDoNotStopTheBatchInserts(): void
+    {
+        $payloads = [];
+        Event::listen(LifecycleEvent::class, static function (LifecycleEvent $event) use (&$payloads): void {
+            $payloads[] = $event->getPayload();
+        });
+
+        // the bridge to the Laravel events runs before the auditor's subscriber, which writes the entries
+        $this->assertSame(Configuration::AUTO_BATCH_SIZE, $this->app->make(EloquentProvider::class)->batchSize());
+
+        DB::connection('testing')->transaction(static function (): void {
+            Post::create(['title' => 'First', 'body' => 'One']);
+            Post::create(['title' => 'Second', 'body' => 'Two']);
+        });
+
+        $this->assertSame(['Second', 'First'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        $this->assertCount(2, $payloads);
     }
 
     #[DefineEnvironment('batchInserts')]
@@ -83,34 +104,51 @@ final class ProviderOptionsTest extends TestCase
         $this->assertArrayNotHasKey('id', $payloads[0]);
     }
 
+    #[DefineEnvironment('writeOneByOne')]
     public function testEachEntryIsWrittenOnItsOwnWithoutBatchSize(): void
     {
+        $this->assertSame(0, $this->app->make(EloquentProvider::class)->batchSize());
         $payloads = $this->payloadsOfATransaction();
 
         $this->assertCount(2, $payloads);
         $this->assertSame([true, true], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
     }
 
-    #[TestWith(['', 0])]
-    #[TestWith([null, 0])]
+    public function testAutoWritesEachEntryOnItsOwnForAListenerAfterTheAuditor(): void
+    {
+        // a listener of the auditor's dispatcher after its subscriber reads the id
+        $payloads = $this->payloadsOfATransaction();
+
+        $this->assertCount(2, $payloads);
+        $this->assertSame([true, true], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+    }
+
+    #[TestWith([null, 'auto'])]
+    #[TestWith(['', 'auto'])]
+    #[TestWith(['auto', 'auto'])]
+    #[TestWith([' AUTO ', 'auto'])]
     #[TestWith(['0', 0])]
     #[TestWith([' 250 ', 250])]
     #[TestWith(['0500', 500])]
     #[TestWith(['000', 0])]
     #[TestWith(['9223372036854775807', PHP_INT_MAX])]
-    #[TestWith(['   ', 0])]
+    #[TestWith(['   ', 'auto'])]
     #[TestWith([100, 100])]
-    public function testTheBatchSizeIsReadFromTheEnvironment(mixed $value, int $expected): void
+    #[TestWith([0, 0])]
+    public function testTheBatchSizeIsReadFromTheEnvironment(mixed $value, int|string $expected): void
     {
         $this->app->make('config')->set('auditor.batch_size', $value);
         $this->app->forgetInstance(Configuration::class);
 
-        $this->assertSame($expected, $this->providerConfiguration()->getBatchSize());
+        $configuration = $this->providerConfiguration();
+        $this->assertSame('auto' === $expected, $configuration->isBatchSizeAuto());
+        $this->assertSame('auto' === $expected ? Configuration::AUTO_BATCH_SIZE : $expected, $configuration->getBatchSize());
     }
 
     #[TestWith(['-1'])]
     #[TestWith([-1])]
     #[TestWith(['abc'])]
+    #[TestWith(['autos'])]
     #[TestWith(['1.5'])]
     #[TestWith(['+5'])]
     #[TestWith(['99999999999999999999'])]
@@ -123,7 +161,7 @@ final class ProviderOptionsTest extends TestCase
         $this->app->forgetInstance(Configuration::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('The "auditor.batch_size" option must be an integer greater than or equal to 0.');
+        $this->expectExceptionMessage('The "auditor.batch_size" option must be "auto" or an integer greater than or equal to 0.');
 
         $this->providerConfiguration();
     }
@@ -327,6 +365,11 @@ final class ProviderOptionsTest extends TestCase
     protected function batchInserts(Application $app): void
     {
         $app['config']->set('auditor.batch_size', '500');
+    }
+
+    protected function writeOneByOne(Application $app): void
+    {
+        $app['config']->set('auditor.batch_size', '0');
     }
 
     protected function resolveIgnoredColumns(Application $app): void

@@ -1,6 +1,7 @@
 {{-- One action of a history: icon, author, what it was done on (context), phrase, time, origin, and its technical
      details. Variables: row (item, phrase, context), root (optional "FQCN:id"), dateFormat ("time" in a list grouped
      by day, "datetime" otherwise), shorten (optional: number of fragments kept), details (false to leave them out),
+     detailsUrl (optional: where viewer.js loads the details from when they are opened, instead of rendering them),
      showAuthor (false on the page of the author). --}}@php $item = $row['item']; @endphp
 @php $transaction = $item->entries[0]->transactionId ?? null; @endphp
 @php $transactionUrl = $transaction ? $auditor->transactionUrl($transaction, root: $root ?? null) : null; @endphp
@@ -31,8 +32,7 @@
             @if ($shorten ?? null)
             <span>{{ $auditor->phrase($auditor->shorten($row['phrase'], $shorten)) }}</span>
             @else
-            <span class="dh:hidden dh:sm:inline">{{ $auditor->phrase($row['phrase']) }}</span>
-            <span class="dh:sm:hidden">{{ $auditor->phrase($auditor->shorten($row['phrase'], 3)) }}</span>
+            <span>{{ $auditor->phraseNarrow($row['phrase'], 3) }}</span>
             @endif
         </p>
         {{-- Time, origin and the details toggle on one line, which wraps between them; opened, the details take the
@@ -55,7 +55,14 @@
                     <span class="dh:group-open:hidden">{{ __('auditor::viewer.audit.history.details') }}</span>
                     <span class="dh:hidden dh:group-open:inline">{{ __('auditor::viewer.audit.history.hide_details') }}</span>
                 </summary>
+                @if ($detailsUrl ?? null)
+                {{-- loaded by viewer.js when the details are opened; without it, the link leads to the action --}}
+                <div class="dh:mt-3" data-dh-auditor-details-src="{{ $detailsUrl }}">
+                    <a href="{{ $transactionUrl ?? $detailsUrl }}" class="dh:text-xs dh:font-medium dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ __('auditor::viewer.audit.history.all_details') }}</a>
+                </div>
+                @else
                 @include('auditor::history.details', ['item' => $item, 'root' => $root ?? null])
+                @endif
             </details>
             @endif
         </div>

@@ -127,6 +127,7 @@ final class AuditingTest extends TestCase
     }
 
     #[DataProvider('provideAnOctaneOperationStartsWithoutStateOfThePreviousOneCases')]
+    #[DefineEnvironment('writeOneByOne')]
     public function testAnOctaneOperationStartsWithoutStateOfThePreviousOne(string $event): void
     {
         $stack = $this->app->make(BlameContextStack::class);
@@ -166,6 +167,14 @@ final class AuditingTest extends TestCase
         Post::create(['title' => 'First']);
 
         $this->assertSame([], $this->entries());
+    }
+
+    /**
+     * Statements prepared by the provider: without batch INSERTs, those of the audit entries.
+     */
+    protected function writeOneByOne(Application $app): void
+    {
+        $app['config']->set('auditor.batch_size', 0);
     }
 
     protected function resolveAnImpersonator(Application $app): void

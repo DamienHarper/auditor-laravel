@@ -24,7 +24,7 @@
                     {{ $auditor->entityName($entity, 2) }}
                 </h1>
                 <p class="dh:text-sm dh:text-dh-muted-foreground">
-                    {{ trans_choice('auditor::viewer.audit.history.actions_count', $paginator['numResults']) }}
+                    {{ trans_choice('auditor::viewer.audit.history.actions_count', $actionCount) }}
                     · {{ __('auditor::viewer.audit.audit_details.most_recent') }}
                 </p>
             </div>
@@ -98,16 +98,11 @@
             <input type="checkbox" class="dh:size-4 dh:accent-dh-primary" data-dh-auditor-expand-all>
             {{ __('auditor::viewer.audit.history.expand_all') }}
         </label>
-        @include('auditor::history.actions', ['rows' => $rows, 'more' => null, 'root' => null, 'showAuthor' => true])
+        @include('auditor::history.actions', ['rows' => $rows, 'more' => $more, 'moreRoute' => $moreRoute, 'moreRouteParameters' => $moreRouteParameters, 'detailsRoute' => $detailsRoute, 'detailsRouteParameters' => $detailsRouteParameters, 'root' => null, 'showAuthor' => true])
     </section>
 
-    {{-- Pager --}}
+    {{-- Older actions load below the list ("more" link): the section stays for the views that override it --}}
     @section('dh_auditor_pager')
-        @include('auditor::audit.partials.pager', [
-            'paginator' => $paginator,
-            'route' => 'auditor.entity',
-            'routeParams' => array_filter(['entity' => $entityParam, ...$filters], static fn (string $value): bool => '' !== $value),
-        ])
     @show
 </div>
 @endsection
