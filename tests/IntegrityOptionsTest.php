@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests;
 
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\AuditorLaravel\AuditorServiceProvider;
@@ -41,7 +42,7 @@ final class IntegrityOptionsTest extends TestCase
         $configuration = $this->app->make(Configuration::class);
 
         $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
-        $this->assertNotNull($configuration->getCheckpointSigner());
+        $this->assertInstanceOf(CheckpointSigner::class, $configuration->getCheckpointSigner());
     }
 
     #[DefineEnvironment('chainAndSeal')]
