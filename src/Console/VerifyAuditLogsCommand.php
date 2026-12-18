@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorLaravel\Console;
+
+use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\IntegrityReport;
+use DH\Auditor\Integrity\Violation;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
+use Illuminate\Console\Command;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * audit:verify, the Artisan command of the IntegrityManager of the Eloquent provider, as the Doctrine provider's
+ * VerifyAuditLogsCommand.
+ */
+final class VerifyAuditLogsCommand extends Command
+{
+    protected $signature = 'audit:verify
+                            {models?* : Models (FQCN) whose audit table is verified, every chained audit table by default}
+                            {--from-last-seal : Verify the entries written after the last seal of each table only (faster; the seal itself is checked)}
+                            {--format=text : Output format: text or json}';
+
+    protected $description = 'Verify the chains and the checkpoints of the chained audit tables.';
+
+    protected $help = <<<'HELP'
+        The <info>%command.name%</info> command recomputes the hash of every entry of the chained audit tables
+        (the "integrity" option) and checks the link of each entry to the one before it, the head of each
+        table and its signed checkpoints.
+
+          <info>php artisan %command.name%</info>
+          <info>php artisan %command.name% 'App\Models\Payment' --from-last-seal</info>
+          <info>php artisan %command.name% --format=json</info>
+
+        It fails (exit code 1) when it finds a modified, deleted, inserted or reordered entry, or a checkpoint
+        that does not match. Entries written before the table was chained are reported as a notice. The
+        entries are read by pages and the command can run while entries are written.
+        HELP;
+
+    public function handle(EloquentProvider $provider): int
+    {
+        $format = $this->option('format');
+        if (!\in_array($format, ['text', 'json'], true)) {
+            $this->error(\sprintf('The format must be "text" or "json", "%s" given.', \is_string($format) ? $format : get_debug_type($format)));
+
+            return self::INVALID;
+        }
+
+        $manager = new IntegrityManager($provider);
+
+        /** @var list<string> $models */
+        $models = array_values(array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
+
+        try {
+            $tables = $manager->getChainedTables($models);
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            $this->error($invalidArgumentException->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ([] === $tables) {
+            $this->components->warn('No audit table is chained: enable the "integrity" option of auditor or of a model.');
+
+            return 'json' === $format ? $this->json([]) : self::SUCCESS;
+        }
+
+        $reports = [];
+        foreach (array_keys($tables) as $auditTable) {
+            $reports[] = $manager->verify($auditTable, true === $this->option('from-last-seal'));
+        }
+
+        if ('json' === $format) {
+            return $this->json($reports);
+        }
+
+        $valid = true;
+        foreach ($reports as $report) {
+            $valid = $this->text($report) && $valid;
+        }
+
+        return $valid ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @param list<IntegrityReport> $reports
+     */
+    private function json(array $reports): int
+    {
+        $valid = array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
+        $this->output->writeln(json_encode([
+            'valid' => $valid,
+            'tables' => array_map(static fn (IntegrityReport $report): array => $report->toArray(), $reports),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
+
+        return $valid ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function text(IntegrityReport $report): bool
+    {
+        $this->newLine();
+        $this->line(\sprintf('<comment>%s</comment>', $report->auditTable));
+        $this->line(\sprintf(
+            '%d chained entries, %d checkpoints%s%s.',
+            $report->entries,
+            $report->checkpoints,
+            $report->redactedEntries > 0 ? \sprintf(', %d redacted entries', $report->redactedEntries) : '',
+            null === $report->lastEntryId ? '' : \sprintf(', last entry #%d', $report->lastEntryId),
+        ));
+
+        foreach ($report->getNotices() as $notice) {
+            $this->warn($notice->message);
+        }
+
+        if ($report->isValid()) {
+            $this->info('The chain is intact.');
+
+            return true;
+        }
+
+        $this->table(
+            ['Finding', 'Entry', 'Checkpoint', 'Message'],
+            array_map(static fn (Violation $violation): array => [
+                $violation->kind->value,
+                $violation->entryId ?? '-',
+                $violation->checkpointId ?? '-',
+                $violation->message,
+            ], $report->getViolations()),
+        );
+
+        $shown = \count($report->getViolations());
+        $this->error(\sprintf('%d findings%s.', $report->violationCount(), $report->violationCount() > $shown ? \sprintf(' (first %d shown)', $shown) : ''));
+
+        return false;
+    }
+}

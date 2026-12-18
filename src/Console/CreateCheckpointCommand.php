@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorLaravel\Console;
+
+use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Checkpoint;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
+use Illuminate\Console\Command;
+use Illuminate\Contracts\Console\Isolatable;
+
+/**
+ * audit:checkpoint, the Artisan command of the IntegrityManager of the Eloquent provider, as the Doctrine provider's
+ * CreateCheckpointCommand; scheduled by "auditor.integrity.checkpoint.schedule".
+ */
+final class CreateCheckpointCommand extends Command implements Isolatable
+{
+    protected $signature = 'audit:checkpoint
+                            {models?* : Models (FQCN) whose audit table is sealed, every chained audit table by default}';
+
+    protected $description = 'Seal the chained audit tables with a signed checkpoint of their last entry.';
+
+    /**
+     * Exit code of a run refused by --isolated: a failure, as the other auditor commands.
+     */
+    protected $isolatedExitCode = self::FAILURE;
+
+    protected $help = <<<'HELP'
+        The <info>%command.name%</info> command writes a "seal" checkpoint for each chained audit table: the id
+        and the hash of its last entry, signed with "auditor.integrity.signing_key" (Ed25519). A table whose
+        last entry is already sealed is left as it is.
+
+          <info>php artisan %command.name%</info>
+          <info>php artisan %command.name% 'App\Models\Payment'</info>
+
+        Entries can only be removed or rewritten without a trace after the last seal: schedule it with
+        "auditor.integrity.checkpoint.schedule". Each checkpoint is dispatched as a CheckpointCreatedEvent
+        once committed, so that a listener can publish it outside of the database.
+        HELP;
+
+    public function handle(EloquentProvider $provider): int
+    {
+        $manager = new IntegrityManager($provider);
+
+        /** @var list<string> $models */
+        $models = array_values(array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
+
+        try {
+            $rows = [];
+            foreach (array_keys($manager->getChainedTables($models)) as $auditTable) {
+                $checkpoint = $manager->seal($auditTable);
+                $rows[] = $checkpoint instanceof Checkpoint
+                    ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-']
+                    : [$auditTable, 'already sealed', '-', '-'];
+            }
+        } catch (InvalidArgumentException|\LogicException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ([] === $rows) {
+            $this->components->warn('No audit table is chained: enable the "integrity" option of auditor or of a model.');
+
+            return self::SUCCESS;
+        }
+
+        $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], $rows);
+
+        return self::SUCCESS;
+    }
+}

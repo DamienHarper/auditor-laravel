@@ -11,6 +11,7 @@ use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration as AuditorConfiguration;
 use DH\Auditor\Contract\DiffLabelResolverInterface;
 use DH\Auditor\Contract\FieldLabelResolverInterface;
+use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Exception\InvalidArgumentException as AuditorInvalidArgumentException;
 use DH\Auditor\Mcp\Options as McpOptions;
@@ -28,12 +29,15 @@ use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearActivityCacheCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
+use DH\AuditorLaravel\Console\CreateCheckpointCommand;
 use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
+use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\McpServerCommand;
 use DH\AuditorLaravel\Console\RebuildRootsCommand;
 use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
+use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\History\AuthorNameResolverInterface;
 use DH\AuditorLaravel\History\ChangeDescriberLocator;
@@ -112,6 +116,12 @@ class AuditorServiceProvider extends ServiceProvider
                 $event->setPayload($copy->getPayload());
             });
 
+            // A checkpoint is committed when it is dispatched: Event::listen(CheckpointCreatedEvent::class, …)
+            // publishes it outside of the database
+            $dispatcher->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event): void {
+                Container::getInstance()->make('events')->dispatch($event);
+            });
+
             return $dispatcher;
         });
 
@@ -174,6 +184,7 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app->singleton(EloquentProviderConfiguration::class, function (): EloquentProviderConfiguration {
             $config = $this->app->make('config')->get('auditor');
             $viewer = self::viewerOptions($config['viewer'] ?? false);
+            $integrity = self::integrityOptions($config['integrity'] ?? null);
 
             return new EloquentProviderConfiguration([
                 'table_prefix' => (string) ($config['table_prefix'] ?? ''),
@@ -192,6 +203,9 @@ class AuditorServiceProvider extends ServiceProvider
                 'storage_mapper' => $config['storage_mapper'] ?? null,
                 // An empty AUDITOR_MASK_SECRET means no secret, as a missing one
                 'mask_secret' => \is_string($config['mask_secret'] ?? null) && '' !== $config['mask_secret'] ? $config['mask_secret'] : null,
+                'integrity' => $integrity['enabled'],
+                'integrity_signing_key' => $integrity['signing_key'],
+                'integrity_verify_keys' => $integrity['verify_keys'],
             ]);
         });
 
@@ -307,6 +321,9 @@ class AuditorServiceProvider extends ServiceProvider
                 SnapshotCommand::class,
                 ExportAuditLogsCommand::class,
                 ClearActivityCacheCommand::class,
+                VerifyAuditLogsCommand::class,
+                CreateCheckpointCommand::class,
+                GenerateIntegrityKeyCommand::class,
             ]);
 
             if ($mcp['enabled']) {
@@ -321,6 +338,17 @@ class AuditorServiceProvider extends ServiceProvider
                 $scheduler->command(CleanAuditLogsCommand::class, ['--policies', '--force', '--isolated'])
                     ->cron($schedule)
                     ->description('Prune the audit entries (auditor retention)')
+                ;
+            });
+        }
+
+        // Scheduled seals: a signed checkpoint of the last entry of each chained audit table, as auditor-bundle's
+        $sealSchedule = self::integrityOptions($config['integrity'] ?? null)['schedule'];
+        if (null !== $sealSchedule) {
+            $this->callAfterResolving(Schedule::class, static function (Schedule $scheduler) use ($sealSchedule): void {
+                $scheduler->command(CreateCheckpointCommand::class, ['--isolated'])
+                    ->cron($sealSchedule)
+                    ->description('Seal the chained audit tables (auditor integrity)')
                 ;
             });
         }
@@ -362,6 +390,89 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(EloquentProvider::class)->reset();
             $this->app->make(BlameContextStack::class)->reset();
         });
+    }
+
+    /**
+     * The "integrity" options (hash chain and signed checkpoints, off by default): "enabled", "signing_key" (base64
+     * Ed25519 secret key, see audit:integrity:keygen), "verify_keys" (base64 public keys of the former signing keys: a
+     * list, or a comma-separated string, as an environment value) and "checkpoint.schedule", a cron expression that
+     * schedules audit:checkpoint (it needs the signing key). A boolean is "enabled" alone; null or an empty string (an
+     * environment variable set to nothing) turn an option off. The keys themselves are checked by the provider.
+     *
+     * @return array{enabled: bool, signing_key: null|string, verify_keys: list<string>, schedule: null|string}
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function integrityOptions(mixed $integrity): array
+    {
+        $normalized = ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null];
+        if (null === $integrity || \is_bool($integrity) || \is_string($integrity)) {
+            $enabled = null === $integrity ? false : filter_var($integrity, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+            if (null === $enabled) {
+                throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys" and "checkpoint" keys; "%s" given.', $integrity));
+            }
+
+            $normalized['enabled'] = $enabled;
+
+            return $normalized;
+        }
+
+        if (!\is_array($integrity)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys" and "checkpoint" keys; %s given.', get_debug_type($integrity)));
+        }
+
+        $unknown = array_diff(array_map(strval(...), array_keys($integrity)), ['enabled', 'signing_key', 'verify_keys', 'checkpoint']);
+        if ([] !== $unknown) {
+            throw new \InvalidArgumentException(\sprintf('Unknown "auditor.integrity" option(s) "%s"; allowed options are "enabled", "signing_key", "verify_keys" and "checkpoint".', implode('", "', $unknown)));
+        }
+
+        $enabled = $integrity['enabled'] ?? false;
+        $enabled = \is_bool($enabled) || \is_string($enabled) || \is_int($enabled) ? filter_var($enabled, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null;
+        if (null === $enabled) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.enabled" option must be a boolean; %s given.', get_debug_type($integrity['enabled'])));
+        }
+
+        $normalized['enabled'] = $enabled;
+
+        $signingKey = $integrity['signing_key'] ?? null;
+        $signingKey = '' === $signingKey ? null : $signingKey;
+        if (null !== $signingKey && !\is_string($signingKey)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.signing_key" option must be a base64 Ed25519 secret key (see "php artisan audit:integrity:keygen"); %s given.', get_debug_type($signingKey)));
+        }
+
+        $normalized['signing_key'] = $signingKey;
+
+        $verifyKeys = $integrity['verify_keys'] ?? [];
+        if (\is_string($verifyKeys)) {
+            $verifyKeys = array_values(array_filter(array_map(mb_trim(...), explode(',', $verifyKeys)), static fn (string $key): bool => '' !== $key));
+        }
+
+        if (!\is_array($verifyKeys) || !array_is_list($verifyKeys) || array_any($verifyKeys, static fn (mixed $key): bool => !\is_string($key) || '' === $key)) {
+            throw new \InvalidArgumentException('The "auditor.integrity.verify_keys" option must be a list of base64 Ed25519 public keys, or a comma-separated string of them.');
+        }
+
+        /** @var list<string> $verifyKeys */
+        $normalized['verify_keys'] = $verifyKeys;
+
+        $checkpoint = $integrity['checkpoint'] ?? [];
+        if (!\is_array($checkpoint) || [] !== array_diff(array_map(strval(...), array_keys($checkpoint)), ['schedule'])) {
+            throw new \InvalidArgumentException('The "auditor.integrity.checkpoint" option must be an array with a "schedule" key.');
+        }
+
+        $schedule = $checkpoint['schedule'] ?? null;
+        $schedule = '' === $schedule ? null : $schedule;
+        if (null !== $schedule && (!\is_string($schedule) || !CronExpression::isValidExpression($schedule))) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.checkpoint.schedule" option must be a cron expression, such as "*/10 * * * *" or "@hourly"; %s given.', \is_string($schedule) ? '"'.$schedule.'"' : get_debug_type($schedule)));
+        }
+
+        // a seal is signed: refused here rather than at its first run
+        if (null !== $schedule && null === $signingKey) {
+            throw new \InvalidArgumentException('The "auditor.integrity.checkpoint.schedule" option needs "auditor.integrity.signing_key": checkpoints are signed.');
+        }
+
+        $normalized['schedule'] = $schedule;
+
+        return $normalized;
     }
 
     /**
@@ -808,6 +919,11 @@ class AuditorServiceProvider extends ServiceProvider
 
         if (\array_key_exists('max_age', $options)) {
             $options['max_age'] = $maxAge;
+        }
+
+        // chains the entries of the model whatever "auditor.integrity.enabled" (null: #[Auditable(integrity:)])
+        if (null !== ($options['integrity'] ?? null) && !\is_bool($options['integrity'])) {
+            throw new \InvalidArgumentException(\sprintf('The "integrity" option of model "%s" must be a boolean or null.', $entity));
         }
 
         if (\array_key_exists('max_entries', $options)) {

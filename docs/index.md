@@ -32,6 +32,7 @@ slug: /
 - 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
 - 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last, `<x-auditor::history>` shows it in your own pages
 - 🧪 **Test assertions** - `assertAuditCount()` and `assertAuditFieldChanged()` in the tests of your application
+- 🔗 **Verifiable integrity** - Hash chain of the audit entries and signed checkpoints: `php artisan audit:verify` finds a modified, deleted or inserted entry (opt-in `integrity`)
 
 ## 🏗️ Architecture Overview
 
@@ -57,7 +58,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -86,6 +87,7 @@ flowchart TB
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
 | `ExportAuditLogsCommand`, `SnapshotCommand`, `RebuildRootsCommand` | (internal)             | `audit:export`, `audit:snapshot`, `audit:roots:rebuild` |
+| `VerifyAuditLogsCommand`, `CreateCheckpointCommand`, `GenerateIntegrityKeyCommand` | (internal) | `audit:verify`, `audit:checkpoint`, `audit:integrity:keygen` |
 | `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |
 | `InstallCommand`      | (internal)                                                       | `auditor:install` Artisan command        |
 | `CacheModelsCommand`, `ClearModelsCommand` | (internal)                                  | `auditor:cache`, `auditor:clear` (run by `optimize`, `optimize:clear`) |
@@ -107,6 +109,7 @@ flowchart TB
 - 🧹 [Retention](maintenance/retention.md)
 - 📸 [Snapshots](maintenance/snapshots.md)
 - 📤 [Export](maintenance/export.md)
+- 🔗 [Integrity](maintenance/integrity.md)
 - 👁️ [Audit Viewer](viewer/index.md)
 - 🤖 [MCP Server](mcp/index.md)
 
