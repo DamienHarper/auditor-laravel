@@ -16,6 +16,7 @@ use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Console\BufferedConsoleOutput;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
+use DH\AuditorLaravel\Tests\Fixtures\Integrity\ThrowingTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
@@ -293,6 +294,104 @@ final class IntegrityCommandsTest extends TestCase
         }
     }
 
+    #[DefineEnvironment('timestampWithAnAuthorityThatIsDown')]
+    public function testACheckpointThatAnAuthorityMissedIsTimestampedByTheNextRun(): void
+    {
+        $this->writePosts();
+        $keyId = KeyPair::keyId(self::keyPair()->publicKey);
+
+        $this->artisan('audit:checkpoint')
+            ->expectsOutputToContain('The checkpoints of "posts_audit" could not all be timestamped:')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 1, 3, $keyId, 0]])
+            ->assertExitCode(1)
+        ;
+
+        $authority = $this->app->make(FakeTimestampAuthority::class);
+        $authority->fails = false;
+        $this->artisan('audit:checkpoint')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 'already sealed', '-', '-', 1]])
+            ->assertExitCode(0)
+        ;
+    }
+
+    #[DefineEnvironment('timestampWithAnUnexpectedFailure')]
+    public function testATableThatCannotBeTimestampedIsStillListed(): void
+    {
+        $this->writePosts();
+
+        $this->artisan('audit:checkpoint')
+            ->expectsOutputToContain('The checkpoints of "posts_audit" could not be timestamped: Unexpected')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 1, 3, KeyPair::keyId(self::keyPair()->publicKey), 0]])
+            ->assertExitCode(1)
+        ;
+    }
+
+    #[DefineEnvironment('chainWithoutKey')]
+    public function testAdoptRefusesToSealWithoutSigningKey(): void
+    {
+        DB::connection('testing')->table('posts_audit')->insert(['schema_version' => 2, 'type' => 'update', 'object_id' => 'old', 'diffs' => '{}', 'created_at' => '2026-01-01 00:00:00']);
+        $this->writePosts();
+
+        $this->artisan('audit:integrity:adopt', ['--seal' => true])
+            ->expectsOutputToContain('integrity_signing_key')
+            ->assertExitCode(1)
+        ;
+        $this->assertSame(1, DB::connection('testing')->table('posts_audit')->whereNull('hash')->count(), 'Refused before anything is adopted.');
+        // a dry run seals nothing: it needs no key
+        $this->artisan('audit:integrity:adopt', ['--seal' => true, '--dry-run' => true])
+            ->expectsTable(['Audit table', 'Old entries to chain', 'Entries to link again', 'Seal'], [['posts_audit', 1, 3, '-']])
+            ->doesntExpectOutputToContain('Adopted')
+            ->assertExitCode(0)
+        ;
+        $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->count());
+    }
+
+    #[DefineEnvironment('chainNothing')]
+    public function testAdoptDoesNothingWithoutChainedTable(): void
+    {
+        $this->artisan('audit:integrity:adopt', ['--seal' => true])
+            ->expectsOutputToContain('No audit table is chained')
+            ->assertExitCode(0)
+        ;
+    }
+
+    public function testAdoptTakesTheModelsWithALeadingBackslash(): void
+    {
+        $this->writePosts();
+
+        $this->artisan('audit:integrity:adopt', ['models' => ['\\'.Post::class]])
+            ->expectsTable(['Audit table', 'Old entries chained', 'Entries linked again', 'Seal'], [['posts_audit', 0, 0, '-']])
+            ->assertExitCode(0)
+        ;
+    }
+
+    public function testAnAdoptedTableWhoseSealIsNotPublishedIsListedWithItsCheckpoint(): void
+    {
+        $this->writePosts();
+        Event::listen(static function (CheckpointCreatedEvent $event): void {
+            throw new \RuntimeException('Unreachable storage.');
+        });
+
+        $this->artisan('audit:integrity:adopt', ['--seal' => true])
+            ->expectsOutputToContain('The seal checkpoint #1 of the audit table "posts_audit" is stored')
+            ->expectsTable(['Audit table', 'Old entries chained', 'Entries linked again', 'Seal'], [['posts_audit', 0, 0, '#1']])
+            ->doesntExpectOutputToContain('Adopted')
+            ->assertExitCode(1)
+        ;
+    }
+
+    public function testAnAdoptedTableThatCannotBeSealedIsReported(): void
+    {
+        $this->writePosts();
+        DB::connection('testing')->statement("CREATE TRIGGER no_room BEFORE INSERT ON audit_checkpoint BEGIN SELECT RAISE(ABORT, 'no room left'); END");
+
+        $this->artisan('audit:integrity:adopt', ['--seal' => true])
+            ->expectsOutputToContain('The audit table "posts_audit" was adopted but could not be sealed:')
+            ->expectsTable(['Audit table', 'Old entries chained', 'Entries linked again', 'Seal'], [['posts_audit', 0, 0, 'failed']])
+            ->assertExitCode(1)
+        ;
+    }
+
     #[DefineEnvironment('keepTheLastEntry')]
     public function testTheRetentionKeepsTheChainVerifiable(): void
     {
@@ -337,6 +436,17 @@ final class IntegrityCommandsTest extends TestCase
     {
         $app['config']->set('auditor.integrity.timestamp.authorities', [['class' => FakeTimestampAuthority::class]]);
         $app['config']->set('auditor.integrity.anchor.path', self::anchorPath());
+    }
+
+    protected function timestampWithAnAuthorityThatIsDown(Application $app): void
+    {
+        $app->singleton(FakeTimestampAuthority::class, static fn (): FakeTimestampAuthority => new FakeTimestampAuthority('down', fails: true));
+        $app['config']->set('auditor.integrity.timestamp.authorities', [['class' => FakeTimestampAuthority::class]]);
+    }
+
+    protected function timestampWithAnUnexpectedFailure(Application $app): void
+    {
+        $app['config']->set('auditor.integrity.timestamp.authorities', [['class' => ThrowingTimestampAuthority::class]]);
     }
 
     protected function chainThePostsAndTheUsers(Application $app): void

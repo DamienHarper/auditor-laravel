@@ -554,7 +554,6 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         $fromLastSeal = $verify['from_last_seal'] ?? false;
-        $fromLastSeal = '' === $fromLastSeal ? false : $fromLastSeal;
         $fromLastSeal = \is_bool($fromLastSeal) || \is_string($fromLastSeal) || \is_int($fromLastSeal) ? filter_var($fromLastSeal, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null;
         if (null === $fromLastSeal) {
             throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.from_last_seal" option must be a boolean; %s given.', get_debug_type($verify['from_last_seal'])));

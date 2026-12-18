@@ -8,6 +8,7 @@ use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
+use DH\Auditor\Integrity\Timestamp\TimestampVerifier;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
@@ -19,6 +20,9 @@ use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * The "integrity" options of config/auditor.php, and the "integrity" option of a model.
@@ -95,6 +99,10 @@ final class IntegrityOptionsTest extends TestCase
         ], $options['timestamp']);
         $this->assertSame(['path' => null, 'publishers' => [MemoryCheckpointPublisher::class]], $options['anchor']);
         $this->assertSame(['schedule' => '@daily', 'from_last_seal' => true], $options['verify']);
+
+        // empty values of the environment
+        $options = AuditorServiceProvider::integrityOptions(['verify' => ['schedule' => '', 'from_last_seal' => '']]);
+        $this->assertSame(['schedule' => null, 'from_last_seal' => false], $options['verify']);
     }
 
     #[DefineEnvironment('timestampByUrlAndClass')]
@@ -106,8 +114,21 @@ final class IntegrityOptionsTest extends TestCase
         $this->assertCount(2, $authorities);
         $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]);
         $this->assertSame('example', $authorities[0]->getName());
+        $this->assertSame('1.2.3.4', new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'policy')->getValue($authorities[0]));
         $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[1]);
-        $this->assertTrue($configuration->getTimestampVerifier()?->canVerifyAuthorities());
+        $verifier = $configuration->getTimestampVerifier();
+        $this->assertInstanceOf(TimestampVerifier::class, $verifier);
+        $this->assertTrue($verifier->canVerifyAuthorities());
+        $this->assertSame(['/tsa/intermediate.pem'], new \ReflectionProperty(TimestampVerifier::class, 'untrustedCertificates')->getValue($verifier));
+    }
+
+    #[DefineEnvironment('timestampByUrlAndClass')]
+    #[DefineEnvironment('bindAnHttpClient')]
+    public function testTheAuthoritiesByUrlUseTheBoundHttpClient(): void
+    {
+        $authorities = $this->app->make(Configuration::class)->getTimestampAuthorities();
+
+        $this->assertSame($this->app->make(ClientInterface::class), new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'client')->getValue($authorities[0]));
     }
 
     public function testAClassThatIsNotAnAuthorityIsRefused(): void
@@ -143,6 +164,17 @@ final class IntegrityOptionsTest extends TestCase
     #[TestWith([['anchor' => '/tmp/x'], 'The "auditor.integrity.anchor" option must be an array with the "path" and "publishers" keys.'])]
     #[TestWith([['anchor' => ['path' => 3]], 'The "auditor.integrity.anchor.path" option must be the path of a file; int given.'])]
     #[TestWith([['anchor' => ['publishers' => ['stdClass']]], 'The "auditor.integrity.anchor.publishers" option must be a list of classes implementing DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface.'])]
+    #[TestWith([['timestamp' => ['authority' => 'https://tsa']], 'The "auditor.integrity.timestamp" option must be an array with the "authorities", "trusted_certificates" and "untrusted_certificates" keys.'])]
+    #[TestWith([['timestamp' => ['authorities' => ['main' => 'https://tsa']]], 'The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).'])]
+    #[TestWith([['timestamp' => ['authorities' => [['url' => 'https://tsa', 'timeout' => 3]]]], 'The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).'])]
+    #[TestWith([['timestamp' => ['authorities' => [['url' => 3]]]], 'The "url" of a timestamp authority of "auditor.integrity.timestamp.authorities" must be a non-empty string.'])]
+    #[TestWith([['timestamp' => ['authorities' => [['class' => 'A', 'policy' => '1.2']]]], 'A timestamp authority of "auditor.integrity.timestamp.authorities" given as a "class" takes no other key: the class sets them.'])]
+    #[TestWith([['timestamp' => ['authorities' => [['class' => 'A', 'name' => 'a']]]], 'A timestamp authority of "auditor.integrity.timestamp.authorities" given as a "class" takes no other key: the class sets them.'])]
+    #[TestWith([['anchor' => ['file' => '/tmp/x']], 'The "auditor.integrity.anchor" option must be an array with the "path" and "publishers" keys.'])]
+    #[TestWith([['anchor' => ['publishers' => ['main' => MemoryCheckpointPublisher::class]]], 'The "auditor.integrity.anchor.publishers" option must be a list of classes implementing DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface.'])]
+    #[TestWith([['verify' => ['cron' => '@daily']], 'The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.'])]
+    #[TestWith([['verify' => ['schedule' => 3]], 'The "auditor.integrity.verify.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; int given.'])]
+    #[TestWith([['verify' => ['from_last_seal' => 1.0]], 'The "auditor.integrity.verify.from_last_seal" option must be a boolean; float given.'])]
     #[TestWith([['verify' => '@daily'], 'The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.'])]
     #[TestWith([['verify' => ['schedule' => 'nightly']], 'The "auditor.integrity.verify.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; "nightly" given.'])]
     #[TestWith([['verify' => ['from_last_seal' => 'maybe']], 'The "auditor.integrity.verify.from_last_seal" option must be a boolean; string given.'])]
@@ -202,9 +234,20 @@ final class IntegrityOptionsTest extends TestCase
     protected function timestampByUrlAndClass(Application $app): void
     {
         $app['config']->set('auditor.integrity.timestamp', [
-            'authorities' => [['url' => 'https://tsa.example.com/tsr', 'name' => 'example'], ['class' => FakeTimestampAuthority::class]],
+            'authorities' => [['url' => 'https://tsa.example.com/tsr', 'policy' => '1.2.3.4', 'name' => 'example'], ['class' => FakeTimestampAuthority::class]],
             'trusted_certificates' => ['/tsa/root.pem'],
+            'untrusted_certificates' => ['/tsa/intermediate.pem'],
         ]);
+    }
+
+    protected function bindAnHttpClient(Application $app): void
+    {
+        $app->singleton(ClientInterface::class, static fn (): ClientInterface => new class implements ClientInterface {
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                throw new \LogicException('Not sent in this test.');
+            }
+        });
     }
 
     protected function verifyAgainstTheAnchor(Application $app): void
