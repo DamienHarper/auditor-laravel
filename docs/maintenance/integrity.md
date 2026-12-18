@@ -60,7 +60,7 @@ The entries written before are not chained: the chain of a table starts with its
 > `isolation_level` of the connection to `READ COMMITTED` (or `innodb_snapshot_isolation=OFF` on the server):
 > in `REPEATABLE READ`, concurrent writes to a chained table fail.
 
-## 🖋️ Sealing on a schedule
+## ✍️ Sealing on a schedule
 
 A seal is a signed checkpoint of the last entry of a table. Without seals, someone who can write to the database can
 delete the last entries and rewrite the head of the chain; after a seal, they cannot do it for the sealed entries
@@ -228,5 +228,6 @@ new IntegrityManager(app(EloquentProvider::class))->recordRedaction('invoices_au
 
 - [Configuration](../configuration/index.md#integrity): the `integrity` options
 - [Retention](retention.md): pruning the audit tables
+- [Integrity in production](https://damienharper.github.io/auditor-docs/auditor/guides/integrity-in-production): the rollout, step by step, and the [Integrity FAQ](https://damienharper.github.io/auditor-docs/auditor/guides/integrity-faq)
 - [Compliance](https://damienharper.github.io/auditor-docs/auditor/compliance): what auditor covers of the usual
-  requirements (GDPR, ISO 27001, PCI DSS, NIS2, DORA)
+  requirements (GDPR, CNIL, ANSSI, ISO 27001, PCI DSS, NIS2, DORA, eIDAS)
