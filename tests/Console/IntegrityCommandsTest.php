@@ -168,11 +168,7 @@ final class IntegrityCommandsTest extends TestCase
     #[DefineEnvironment('chainThePostsAndTheUsers')]
     public function testATableThatCannotBeSealedDoesNotStopTheOthers(): void
     {
-        DB::connection('testing')->getSchemaBuilder()->create('users', static function (Blueprint $table): void {
-            $table->id();
-            $table->string('email');
-            $table->timestamps();
-        });
+        $this->createUserTable();
         $this->writePosts();
         User::create(['email' => 'dana@example.com']);
         Event::listen(static function (CheckpointCreatedEvent $event): void {
@@ -181,11 +177,29 @@ final class IntegrityCommandsTest extends TestCase
             }
         });
 
+        $keyId = KeyPair::keyId(self::keyPair()->publicKey);
         $this->artisan('audit:checkpoint')
-            ->expectsOutputToContain('The audit table "posts_audit" could not be sealed: Unreachable storage.')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['users_audit', 2, 1, KeyPair::keyId(self::keyPair()->publicKey)]])
+            ->expectsOutputToContain('The seal checkpoint #1 of the audit table "posts_audit" is stored')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['posts_audit', 1, 3, $keyId], ['users_audit', 2, 1, $keyId]])
             ->assertExitCode(1)
         ;
+    }
+
+    #[DefineEnvironment('chainThePostsAndTheUsers')]
+    public function testATableThatFailsToBeSealedIsReported(): void
+    {
+        $this->createUserTable();
+        $this->writePosts();
+        User::create(['email' => 'dana@example.com']);
+        // a hash that no checkpoint can hold
+        DB::connection('testing')->table('posts_audit')->update(['hash' => 'not a hash']);
+
+        $this->artisan('audit:checkpoint')
+            ->expectsOutputToContain('The audit table "posts_audit" could not be sealed:')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['users_audit', 1, 1, KeyPair::keyId(self::keyPair()->publicKey)]])
+            ->assertExitCode(1)
+        ;
+        $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->where('audit_table', 'posts_audit')->count());
     }
 
     #[DefineEnvironment('keepTheLastEntry')]
@@ -246,6 +260,15 @@ final class IntegrityCommandsTest extends TestCase
     protected function chainWithoutKey(Application $app): void
     {
         $app['config']->set('auditor.integrity', true);
+    }
+
+    private function createUserTable(): void
+    {
+        DB::connection('testing')->getSchemaBuilder()->create('users', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('email');
+            $table->timestamps();
+        });
     }
 
     private static function keyPair(): KeyPair

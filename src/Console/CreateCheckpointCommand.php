@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Console;
 
+use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -70,6 +71,11 @@ final class CreateCheckpointCommand extends Command implements Isolatable
         foreach (array_keys($tables) as $auditTable) {
             try {
                 $checkpoint = $manager->seal($auditTable);
+            } catch (CheckpointDispatchException $checkpointDispatchException) {
+                // sealed: only its publication failed
+                $checkpoint = $checkpointDispatchException->checkpoint;
+                $this->output->getErrorStyle()->error($checkpointDispatchException->getMessage());
+                $failed = true;
             } catch (\Throwable $throwable) {
                 $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be sealed: %s', $auditTable, $throwable->getMessage()));
                 $failed = true;

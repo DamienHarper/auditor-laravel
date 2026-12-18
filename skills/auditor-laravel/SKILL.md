@@ -301,7 +301,8 @@ Scheduled pruning: set `retention.schedule` (cron) and run the Laravel scheduler
 Verifiable integrity (opt-in, `AUDITOR_INTEGRITY`): each entry carries `hash` and `previous_hash`, chained per audit
 table in the transaction of the change (head locked in `audit_chain`, +2 statements per transaction); run
 `audit:schema:update` after turning it on. Seals (`audit:checkpoint`, scheduled by `integrity.checkpoint.schedule`)
-are stored in `audit_checkpoint` and dispatched as `CheckpointCreatedEvent` (`Event::listen()`) to be kept elsewhere.
+are stored in `audit_checkpoint` and dispatched as `CheckpointCreatedEvent` (`Event::listen()`) to be kept elsewhere
+(a listener that fails becomes a `CheckpointDispatchException` holding the stored checkpoint).
 Retention deletes only the start of a chained table (`prune` checkpoint); erase personal data with
 `IntegrityManager::recordRedaction()`. PostgreSQL needs `READ COMMITTED`, MariaDB 11.6+ `READ COMMITTED` too. Docs:
 https://damienharper.github.io/auditor-docs/auditor-laravel/maintenance/integrity
