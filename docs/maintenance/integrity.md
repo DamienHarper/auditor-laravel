@@ -52,7 +52,8 @@ tables (`migrate` does it too, unless `update_schema_on_migrate` is off):
 php artisan audit:schema:update
 ```
 
-The entries written before are not chained: the chain of a table starts with its first entry written afterwards.
+The entries written before are not chained: the chain of a table starts with its first entry written afterwards
+(`audit:verify` reports them as a notice). To chain them too, see [Adopting existing entries](#-adopting-existing-entries).
 
 > [!WARNING]
 > On PostgreSQL, keep the `READ COMMITTED` isolation level (the default). On MariaDB 11.6 and later, set the
@@ -84,11 +85,55 @@ php artisan audit:checkpoint "App\Models\Payment"  # the audit table of these mo
 To replace the signing key, list the public key of the former one in `verify_keys` (comma-separated in
 `AUDITOR_INTEGRITY_VERIFY_KEYS`): the checkpoints it signed stay valid.
 
-## 📤 Keeping the checkpoints elsewhere
+## ⏰ Timestamping the checkpoints
 
-The checkpoints are stored in the database too: someone holding the database and the signing key could rewrite
-everything. A `CheckpointCreatedEvent` is dispatched on the events of the application after each checkpoint is
-committed, to keep a copy outside of it (object storage with a retention lock, a timestamping authority…):
+A timestamp authority outside the application proves that each checkpoint existed at a date, whatever the clock or
+the key of the application. List RFC 3161 authorities in `timestamp.authorities` (a qualified authority gives the date
+a legal presumption of accuracy under eIDAS), with the root certificates their tokens are verified with:
+
+```dotenv
+AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES=https://freetsa.org/tsr            # comma-separated
+AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES=/etc/auditor/tsa/freetsa-cacert.pem
+```
+
+```php
+// config/auditor.php
+'timestamp' => [
+    'authorities' => [
+        'https://freetsa.org/tsr',
+        ['url' => 'https://tsa.example.com/tsr', 'policy' => '1.2.3.4', 'name' => 'example'],
+        ['class' => App\Integrity\MyTimestampAuthority::class],   // any TimestampAuthorityInterface
+    ],
+    'trusted_certificates' => [base_path('config/tsa/freetsa-cacert.pem')],
+    'untrusted_certificates' => [],
+],
+```
+
+`audit:checkpoint` (scheduled or by hand) then timestamps each checkpoint by each authority, the earlier checkpoints
+that one of them missed included: an authority that is down is reported (exit code 1), the seal stays, the next run
+tries again. The authorities given by URL use the PSR-18 client bound in the container, Guzzle otherwise.
+`audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the latest.
+See [Timestamps](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-timestamps).
+
+## 📌 Keeping the checkpoints elsewhere
+
+The checkpoints are stored in the database too: someone holding the database and the signing key could delete the
+last ones, then rewrite what they sealed. A copy outside of the database finds it. With `anchor.path`, each checkpoint
+is appended, once committed, to a file (one JSON object per line): put it on a write-once storage, or commit it to a
+Git repository. `anchor.publishers` lists other classes implementing
+`DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface` (an S3 bucket with Object Lock, a transparency log…),
+built by the container:
+
+```dotenv
+AUDITOR_INTEGRITY_ANCHOR=/mnt/worm/audit-checkpoints.ndjson
+```
+
+```bash
+php artisan audit:verify --anchor=/mnt/worm/audit-checkpoints.ndjson
+```
+
+Every checkpoint of the copy must be in the database, unchanged. A `CheckpointCreatedEvent` is dispatched on the
+events of the application after each checkpoint is committed, for any other use:
 
 ```php
 use DH\Auditor\Event\CheckpointCreatedEvent;
@@ -99,8 +144,31 @@ Event::listen(function (CheckpointCreatedEvent $event): void {
 });
 ```
 
-A listener that fails does not undo the checkpoint: the command (or the code that made the checkpoint) gets a
-`DH\Auditor\Exception\CheckpointDispatchException`, whose `$checkpoint` is the stored checkpoint, to publish again.
+A publisher or a listener that fails does not undo the checkpoint: the command (or the code that made the checkpoint)
+gets a `DH\Auditor\Exception\CheckpointDispatchException`, whose `$checkpoint` is the stored checkpoint, to publish
+again.
+
+## 📥 Adopting existing entries
+
+An application that already has audit tables can chain their entries too, once `integrity` is on for them:
+
+```bash
+php artisan audit:integrity:adopt --dry-run   # what would be chained
+php artisan audit:integrity:adopt --seal      # chain, then seal right away
+```
+
+| Argument / option | Description                                                                          |
+|-------------------|--------------------------------------------------------------------------------------|
+| `models`          | Models (class names) whose audit table is adopted, every chained audit table by default |
+| `--batch-size`    | Entries chained per transaction (1000)                                               |
+| `--seal`          | Seal each adopted table right away (needs the signing key)                           |
+| `--dry-run`       | Count the entries to chain, change nothing                                           |
+
+It chains the old entries in id order, by batches while the application keeps writing, then links the entries chained
+since the activation after them. It freezes those entries as they are when it runs: a change made before proves
+nothing. It is refused once a table has a checkpoint: run it right after enabling `integrity`, before the first
+scheduled seal. See
+[Adopting existing entries](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-adopting-existing-entries).
 
 ## ✅ Verifying
 
@@ -114,10 +182,30 @@ php artisan audit:verify --format=json      # for monitoring
 |---------------------|------------------------------------------------------------------------------------------|
 | `models`            | Models (class names) whose audit table is verified, every chained audit table by default |
 | `--from-last-seal`  | Verify the entries written after the last seal of each table only (the seal is checked)  |
+| `--anchor`          | File of an anchored copy of the checkpoints to compare with (`anchor.path`)              |
+| `--dispatch-events` | Dispatch a `ChainVerifiedEvent` per table (the scheduled run does)                       |
 | `--format`          | `text` (default) or `json`: the report alone on stdout, messages on stderr               |
 
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
 writes.
+
+`verify.schedule` runs it through the Laravel scheduler (`audit:verify --dispatch-events`, with `--anchor` when
+`anchor.path` is set, `--from-last-seal` with `verify.from_last_seal`): listen to `ChainVerifiedEvent` to alert.
+
+```dotenv
+AUDITOR_INTEGRITY_VERIFY_SCHEDULE="0 3 * * *"   # every night
+```
+
+```php
+use DH\Auditor\Event\ChainVerifiedEvent;
+use Illuminate\Support\Facades\Event;
+
+Event::listen(function (ChainVerifiedEvent $event): void {
+    if (!$event->report->isValid()) {
+        // a notification, a ticket, a page: $event->report->auditTable, ->getViolations()
+    }
+});
+```
 
 ## 🧹 Retention and erasure
 

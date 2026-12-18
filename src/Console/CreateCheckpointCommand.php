@@ -21,7 +21,7 @@ final class CreateCheckpointCommand extends Command implements Isolatable
     protected $signature = 'audit:checkpoint
                             {models?* : Models (FQCN) whose audit table is sealed, every chained audit table by default}';
 
-    protected $description = 'Seal the chained audit tables with a signed checkpoint of their last entry.';
+    protected $description = 'Seal the chained audit tables with a signed checkpoint of their last entry, then timestamp the checkpoints.';
 
     /**
      * Exit code of a run refused by --isolated: a failure, as the other auditor commands.
@@ -38,7 +38,9 @@ final class CreateCheckpointCommand extends Command implements Isolatable
 
         Entries can only be removed or rewritten without a trace after the last seal: schedule it with
         "auditor.integrity.checkpoint.schedule". Each checkpoint is dispatched as a CheckpointCreatedEvent
-        once committed, so that a listener can publish it outside of the database.
+        once committed, so that a listener can publish it outside of the database ("auditor.integrity.anchor"),
+        then timestamped by each authority of "auditor.integrity.timestamp.authorities" (those an authority
+        missed included): an authority that fails is reported, the next run tries again.
         HELP;
 
     public function handle(EloquentProvider $provider): int
@@ -83,13 +85,20 @@ final class CreateCheckpointCommand extends Command implements Isolatable
                 continue;
             }
 
+            // the checkpoints of the table not timestamped yet, this one and those an earlier run could not timestamp
+            [$timestamped, $timestampFailures] = $manager->timestamp($auditTable);
+            foreach ($timestampFailures as $timestampFailure) {
+                $this->output->getErrorStyle()->error(\sprintf('The checkpoints of "%s" could not all be timestamped: %s', $auditTable, $timestampFailure->getMessage()));
+                $failed = true;
+            }
+
             $rows[] = $checkpoint instanceof Checkpoint
-                ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-']
-                : [$auditTable, 'already sealed', '-', '-'];
+                ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-', \count($timestamped)]
+                : [$auditTable, 'already sealed', '-', '-', \count($timestamped)];
         }
 
         if ([] !== $rows) {
-            $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], $rows);
+            $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], $rows);
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;

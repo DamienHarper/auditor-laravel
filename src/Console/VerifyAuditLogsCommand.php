@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Console;
 
+use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\IntegrityReport;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Event;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -21,6 +24,8 @@ final class VerifyAuditLogsCommand extends Command
     protected $signature = 'audit:verify
                             {models?* : Models (FQCN) whose audit table is verified, every chained audit table by default}
                             {--from-last-seal : Verify the entries written after the last seal of each table only (faster; the seal itself is checked)}
+                            {--anchor= : File of an anchored copy of the checkpoints (auditor.integrity.anchor.path) to compare with}
+                            {--dispatch-events : Dispatch a ChainVerifiedEvent per table (the scheduled run does)}
                             {--format=text : Output format: text or json}';
 
     protected $description = 'Verify the chains and the checkpoints of the chained audit tables.';
@@ -33,6 +38,7 @@ final class VerifyAuditLogsCommand extends Command
           <info>php artisan %command.name%</info>
           <info>php artisan %command.name% 'App\Models\Payment' --from-last-seal</info>
           <info>php artisan %command.name% --format=json</info>
+          <info>php artisan %command.name% --anchor=/mnt/worm/audit-checkpoints.ndjson</info>
 
         It fails (exit code 1) when it finds a modified, deleted, inserted or reordered entry, or a checkpoint
         that does not match. Entries written before the table was chained are reported as a notice. The
@@ -68,9 +74,26 @@ final class VerifyAuditLogsCommand extends Command
             return 'json' === $format ? $this->json([]) : self::SUCCESS;
         }
 
+        $anchored = null;
+        $anchor = $this->option('anchor');
+        if (\is_string($anchor) && '' !== $anchor) {
+            try {
+                $anchored = new NdjsonCheckpointLog($anchor)->read();
+            } catch (InvalidArgumentException $invalidArgumentException) {
+                $this->output->getErrorStyle()->error($invalidArgumentException->getMessage());
+
+                return self::FAILURE;
+            }
+        }
+
         $reports = [];
         foreach (array_keys($tables) as $auditTable) {
-            $reports[] = $manager->verify($auditTable, true === $this->option('from-last-seal'));
+            $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
+            if (true === $this->option('dispatch-events')) {
+                Event::dispatch(new ChainVerifiedEvent($report));
+            }
+
+            $reports[] = $report;
         }
 
         if ('json' === $format) {
@@ -104,9 +127,11 @@ final class VerifyAuditLogsCommand extends Command
         $this->newLine();
         $this->line(\sprintf('<comment>%s</comment>', $report->auditTable));
         $this->line(\sprintf(
-            '%d chained entries, %d checkpoints%s%s.',
+            '%d chained entries, %d checkpoints%s%s%s%s.',
             $report->entries,
             $report->checkpoints,
+            $report->timestampedCheckpoints > 0 ? \sprintf(' (%d timestamped, the latest on %s UTC)', $report->timestampedCheckpoints, $report->lastTimestamp?->format('Y-m-d H:i:s')) : '',
+            $report->anchoredCheckpoints > 0 ? \sprintf(', %d found in the anchored copy', $report->anchoredCheckpoints) : '',
             $report->redactedEntries > 0 ? \sprintf(', %d redacted entries', $report->redactedEntries) : '',
             null === $report->lastEntryId ? '' : \sprintf(', last entry #%d', $report->lastEntryId),
         ));

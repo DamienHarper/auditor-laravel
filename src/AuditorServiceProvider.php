@@ -14,6 +14,10 @@ use DH\Auditor\Contract\FieldLabelResolverInterface;
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Exception\InvalidArgumentException as AuditorInvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
+use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
 use DH\Auditor\Mcp\Options as McpOptions;
 use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Model\RetentionPolicy;
@@ -25,6 +29,7 @@ use DH\Auditor\Provider\Eloquent\Service\AuditingService;
 use DH\Auditor\Provider\Eloquent\Service\StorageService;
 use DH\AuditorLaravel\Blame\ConsoleBlame;
 use DH\AuditorLaravel\Blame\QueueBlame;
+use DH\AuditorLaravel\Console\AdoptAuditLogsCommand;
 use DH\AuditorLaravel\Console\CacheModelsCommand;
 use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearActivityCacheCommand;
@@ -48,6 +53,7 @@ use DH\AuditorLaravel\History\ValueFormatter;
 use DH\AuditorLaravel\History\ViewerObjectUrlResolver;
 use DH\AuditorLaravel\Http\Controllers\McpController;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
+use DH\AuditorLaravel\Integrity\CheckpointPublishers;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
 use DH\AuditorLaravel\Mcp\PhraserHistoryDescriber;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
@@ -63,6 +69,8 @@ use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
 use DH\AuditorLaravel\Viewer\Overview;
 use DH\AuditorLaravel\Viewer\ViewableEntity;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Psr7\HttpFactory as GuzzleHttpFactory;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -83,10 +91,24 @@ use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
+/**
+ * @phpstan-type IntegrityOptions array{
+ *     enabled: bool,
+ *     signing_key: null|string,
+ *     verify_keys: list<string>,
+ *     schedule: null|string,
+ *     timestamp: array{authorities: list<array{url: null|string, policy: null|string, name: null|string, class: null|string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>},
+ *     anchor: array{path: null|string, publishers: list<string>},
+ *     verify: array{schedule: null|string, from_last_seal: bool},
+ * }
+ */
 class AuditorServiceProvider extends ServiceProvider
 {
     /**
@@ -120,6 +142,14 @@ class AuditorServiceProvider extends ServiceProvider
             // publishes it outside of the database
             $dispatcher->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event): void {
                 Container::getInstance()->make('events')->dispatch($event);
+            });
+
+            // "auditor.integrity.anchor": a copy of each committed checkpoint outside of the database (a failure is
+            // reported as a CheckpointDispatchException, the checkpoint stays)
+            $dispatcher->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event): void {
+                $container = Container::getInstance();
+                $anchor = self::integrityOptions($container->make('config')->get('auditor.integrity'))['anchor'];
+                new CheckpointPublishers(self::checkpointPublishers($anchor, $container))($event->checkpoint);
             });
 
             return $dispatcher;
@@ -206,6 +236,9 @@ class AuditorServiceProvider extends ServiceProvider
                 'integrity' => $integrity['enabled'],
                 'integrity_signing_key' => $integrity['signing_key'],
                 'integrity_verify_keys' => $integrity['verify_keys'],
+                'integrity_timestamp_authorities' => $this->timestampAuthorities($integrity['timestamp']['authorities']),
+                'integrity_timestamp_trusted_certificates' => $integrity['timestamp']['trusted_certificates'],
+                'integrity_timestamp_untrusted_certificates' => $integrity['timestamp']['untrusted_certificates'],
             ]);
         });
 
@@ -324,6 +357,7 @@ class AuditorServiceProvider extends ServiceProvider
                 VerifyAuditLogsCommand::class,
                 CreateCheckpointCommand::class,
                 GenerateIntegrityKeyCommand::class,
+                AdoptAuditLogsCommand::class,
             ]);
 
             if ($mcp['enabled']) {
@@ -343,12 +377,33 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         // Scheduled seals: a signed checkpoint of the last entry of each chained audit table, as auditor-bundle's
-        $sealSchedule = self::integrityOptions($config['integrity'] ?? null)['schedule'];
+        $integrity = self::integrityOptions($config['integrity'] ?? null);
+        $sealSchedule = $integrity['schedule'];
         if (null !== $sealSchedule) {
             $this->callAfterResolving(Schedule::class, static function (Schedule $scheduler) use ($sealSchedule): void {
                 $scheduler->command(CreateCheckpointCommand::class, ['--isolated'])
                     ->cron($sealSchedule)
                     ->description('Seal the chained audit tables (auditor integrity)')
+                ;
+            });
+        }
+
+        // Scheduled verifications: a ChainVerifiedEvent per table, as auditor-bundle's (against the anchored copy)
+        $verifySchedule = $integrity['verify']['schedule'];
+        if (null !== $verifySchedule) {
+            $parameters = ['--dispatch-events'];
+            if ($integrity['verify']['from_last_seal']) {
+                $parameters[] = '--from-last-seal';
+            }
+
+            if (null !== $integrity['anchor']['path']) {
+                $parameters['--anchor'] = $integrity['anchor']['path'];
+            }
+
+            $this->callAfterResolving(Schedule::class, static function (Schedule $scheduler) use ($verifySchedule, $parameters): void {
+                $scheduler->command(VerifyAuditLogsCommand::class, $parameters)
+                    ->cron($verifySchedule)
+                    ->description('Verify the chained audit tables (auditor integrity)')
                 ;
             });
         }
@@ -398,18 +453,31 @@ class AuditorServiceProvider extends ServiceProvider
      * list, or a comma-separated string, as an environment value) and "checkpoint.schedule", a cron expression that
      * schedules audit:checkpoint (it needs the signing key). A boolean is "enabled" alone; null or an empty string (an
      * environment variable set to nothing) turn an option off. The keys themselves are checked by the provider.
+     * "timestamp" lists the RFC 3161 authorities that timestamp the checkpoints (URLs, "{url, policy, name}" or
+     * "{class}": a TimestampAuthorityInterface built by the container; a comma-separated string of URLs from the
+     * environment) and the certificates their tokens are verified with; "anchor" the file the checkpoints are copied to
+     * and the other publishers (CheckpointPublisherInterface classes); "verify" the cron expression that schedules
+     * audit:verify, and "from_last_seal".
      *
-     * @return array{enabled: bool, signing_key: null|string, verify_keys: list<string>, schedule: null|string}
+     * @return IntegrityOptions
      *
      * @throws \InvalidArgumentException
      */
     public static function integrityOptions(mixed $integrity): array
     {
-        $normalized = ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null];
+        $normalized = [
+            'enabled' => false,
+            'signing_key' => null,
+            'verify_keys' => [],
+            'schedule' => null,
+            'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []],
+            'anchor' => ['path' => null, 'publishers' => []],
+            'verify' => ['schedule' => null, 'from_last_seal' => false],
+        ];
         if (null === $integrity || \is_bool($integrity) || \is_string($integrity)) {
             $enabled = null === $integrity ? false : filter_var($integrity, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
             if (null === $enabled) {
-                throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys" and "checkpoint" keys; "%s" given.', $integrity));
+                throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify" keys; "%s" given.', $integrity));
             }
 
             $normalized['enabled'] = $enabled;
@@ -418,12 +486,12 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         if (!\is_array($integrity)) {
-            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys" and "checkpoint" keys; %s given.', get_debug_type($integrity)));
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify" keys; %s given.', get_debug_type($integrity)));
         }
 
-        $unknown = array_diff(array_map(strval(...), array_keys($integrity)), ['enabled', 'signing_key', 'verify_keys', 'checkpoint']);
+        $unknown = array_diff(array_map(strval(...), array_keys($integrity)), ['enabled', 'signing_key', 'verify_keys', 'checkpoint', 'timestamp', 'anchor', 'verify']);
         if ([] !== $unknown) {
-            throw new \InvalidArgumentException(\sprintf('Unknown "auditor.integrity" option(s) "%s"; allowed options are "enabled", "signing_key", "verify_keys" and "checkpoint".', implode('", "', $unknown)));
+            throw new \InvalidArgumentException(\sprintf('Unknown "auditor.integrity" option(s) "%s"; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify".', implode('", "', $unknown)));
         }
 
         $enabled = $integrity['enabled'] ?? false;
@@ -471,6 +539,28 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         $normalized['schedule'] = $schedule;
+        $normalized['timestamp'] = self::timestampOptions($integrity['timestamp'] ?? []);
+        $normalized['anchor'] = self::anchorOptions($integrity['anchor'] ?? []);
+
+        $verify = $integrity['verify'] ?? [];
+        if (!\is_array($verify) || [] !== array_diff(array_map(strval(...), array_keys($verify)), ['schedule', 'from_last_seal'])) {
+            throw new \InvalidArgumentException('The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.');
+        }
+
+        $verifySchedule = $verify['schedule'] ?? null;
+        $verifySchedule = '' === $verifySchedule ? null : $verifySchedule;
+        if (null !== $verifySchedule && (!\is_string($verifySchedule) || !CronExpression::isValidExpression($verifySchedule))) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; %s given.', \is_string($verifySchedule) ? '"'.$verifySchedule.'"' : get_debug_type($verifySchedule)));
+        }
+
+        $fromLastSeal = $verify['from_last_seal'] ?? false;
+        $fromLastSeal = '' === $fromLastSeal ? false : $fromLastSeal;
+        $fromLastSeal = \is_bool($fromLastSeal) || \is_string($fromLastSeal) || \is_int($fromLastSeal) ? filter_var($fromLastSeal, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null;
+        if (null === $fromLastSeal) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.from_last_seal" option must be a boolean; %s given.', get_debug_type($verify['from_last_seal'])));
+        }
+
+        $normalized['verify'] = ['schedule' => $verifySchedule, 'from_last_seal' => $fromLastSeal];
 
         return $normalized;
     }
@@ -662,6 +752,102 @@ class AuditorServiceProvider extends ServiceProvider
     public static function discoveredModelsCachePath(Application $app): string
     {
         return $app->bootstrapPath('cache/auditor.php');
+    }
+
+    /**
+     * @return array{authorities: list<array{url: null|string, policy: null|string, name: null|string, class: null|string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>}
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function timestampOptions(mixed $timestamp): array
+    {
+        $keys = ['authorities', 'trusted_certificates', 'untrusted_certificates'];
+        if (!\is_array($timestamp) || [] !== array_diff(array_map(strval(...), array_keys($timestamp)), $keys)) {
+            throw new \InvalidArgumentException('The "auditor.integrity.timestamp" option must be an array with the "authorities", "trusted_certificates" and "untrusted_certificates" keys.');
+        }
+
+        $authorities = self::stringList($timestamp['authorities'] ?? []);
+        if (!\is_array($authorities) || !array_is_list($authorities)) {
+            throw new \InvalidArgumentException('The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).');
+        }
+
+        $normalized = ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []];
+        foreach ($authorities as $authority) {
+            $authority = \is_string($authority) ? ['url' => $authority] : $authority;
+            if (!\is_array($authority) || [] !== array_diff(array_map(strval(...), array_keys($authority)), ['url', 'policy', 'name', 'class'])) {
+                throw new \InvalidArgumentException('The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).');
+            }
+
+            $entry = ['url' => null, 'policy' => null, 'name' => null, 'class' => null];
+            foreach (array_keys($entry) as $key) {
+                $value = $authority[$key] ?? null;
+                if (null !== $value && (!\is_string($value) || '' === $value)) {
+                    throw new \InvalidArgumentException(\sprintf('The "%s" of a timestamp authority of "auditor.integrity.timestamp.authorities" must be a non-empty string.', $key));
+                }
+
+                $entry[$key] = $value;
+            }
+
+            if (null !== $entry['class'] && (null !== $entry['url'] || null !== $entry['policy'] || null !== $entry['name'])) {
+                throw new \InvalidArgumentException('A timestamp authority of "auditor.integrity.timestamp.authorities" given as a "class" takes no other key: the class sets them.');
+            }
+
+            if (null === $entry['class'] && null === $entry['url']) {
+                throw new \InvalidArgumentException('A timestamp authority of "auditor.integrity.timestamp.authorities" needs a "url" or a "class".');
+            }
+
+            $normalized['authorities'][] = $entry;
+        }
+
+        foreach (['trusted_certificates', 'untrusted_certificates'] as $key) {
+            $certificates = self::stringList($timestamp[$key] ?? []);
+            if (!\is_array($certificates) || !array_is_list($certificates) || array_any($certificates, static fn (mixed $certificate): bool => !\is_string($certificate) || '' === $certificate)) {
+                throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.timestamp.%s" option must be a list of paths to PEM files, or a comma-separated string of them.', $key));
+            }
+
+            /** @var list<string> $certificates */
+            $normalized[$key] = $certificates;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @return array{path: null|string, publishers: list<string>}
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function anchorOptions(mixed $anchor): array
+    {
+        if (!\is_array($anchor) || [] !== array_diff(array_map(strval(...), array_keys($anchor)), ['path', 'publishers'])) {
+            throw new \InvalidArgumentException('The "auditor.integrity.anchor" option must be an array with the "path" and "publishers" keys.');
+        }
+
+        $path = $anchor['path'] ?? null;
+        $path = '' === $path ? null : $path;
+        if (null !== $path && !\is_string($path)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.anchor.path" option must be the path of a file; %s given.', get_debug_type($path)));
+        }
+
+        $publishers = $anchor['publishers'] ?? [];
+        if (!\is_array($publishers) || !array_is_list($publishers) || array_any($publishers, static fn (mixed $publisher): bool => !\is_string($publisher) || !is_a($publisher, CheckpointPublisherInterface::class, true))) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.anchor.publishers" option must be a list of classes implementing %s.', CheckpointPublisherInterface::class));
+        }
+
+        /** @var list<string> $publishers */
+        return ['path' => $path, 'publishers' => $publishers];
+    }
+
+    /**
+     * A comma-separated string of the environment as a list; anything else as it is.
+     */
+    private static function stringList(mixed $value): mixed
+    {
+        if (\is_string($value)) {
+            return array_values(array_filter(array_map(mb_trim(...), explode(',', $value)), static fn (string $item): bool => '' !== $item));
+        }
+
+        return $value ?? [];
     }
 
     /**
@@ -1069,6 +1255,83 @@ class AuditorServiceProvider extends ServiceProvider
      *
      * @throws \InvalidArgumentException when the value is neither
      */
+    /**
+     * The publishers of "auditor.integrity.anchor": the file of "path", then the "publishers", built by the container.
+     *
+     * @param array{path: null|string, publishers: list<string>} $anchor
+     *
+     * @return list<CheckpointPublisherInterface>
+     */
+    private static function checkpointPublishers(array $anchor, Container $container): array
+    {
+        $publishers = null === $anchor['path'] ? [] : [new NdjsonCheckpointLog($anchor['path'])];
+        foreach ($anchor['publishers'] as $class) {
+            $publisher = $container->make($class);
+            \assert($publisher instanceof CheckpointPublisherInterface);
+            $publishers[] = $publisher;
+        }
+
+        return $publishers;
+    }
+
+    /**
+     * The authorities of "auditor.integrity.timestamp.authorities": by URL, an RFC 3161 authority on the PSR-18 client
+     * bound in the container (Guzzle otherwise); by class, built by the container.
+     *
+     * @param list<array{url: null|string, policy: null|string, name: null|string, class: null|string}> $authorities
+     *
+     * @return list<TimestampAuthorityInterface>
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     */
+    private function timestampAuthorities(array $authorities): array
+    {
+        $built = [];
+        foreach ($authorities as $authority) {
+            if (null !== $authority['class']) {
+                $instance = $this->app->make($authority['class']);
+                if (!$instance instanceof TimestampAuthorityInterface) {
+                    throw new \InvalidArgumentException(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement %s.', $authority['class'], TimestampAuthorityInterface::class));
+                }
+
+                $built[] = $instance;
+
+                continue;
+            }
+
+            \assert(null !== $authority['url']);
+            [$client, $requestFactory, $streamFactory] = $this->httpClient();
+            $built[] = new Rfc3161TimestampAuthority($authority['url'], $client, $requestFactory, $streamFactory, $authority['policy'], $authority['name']);
+        }
+
+        return $built;
+    }
+
+    /**
+     * @return array{ClientInterface, RequestFactoryInterface, StreamFactoryInterface}
+     *
+     * @throws \LogicException
+     */
+    private function httpClient(): array
+    {
+        $client = match (true) {
+            $this->app->bound(ClientInterface::class) => $this->app->make(ClientInterface::class),
+            class_exists(GuzzleClient::class) => new GuzzleClient(),
+            default => null,
+        };
+        $factory = match (true) {
+            class_exists(GuzzleHttpFactory::class) => new GuzzleHttpFactory(),
+            class_exists(Psr17Factory::class) => new Psr17Factory(),
+            default => null,
+        };
+        if (!$client instanceof ClientInterface || null === $factory) {
+            throw new \LogicException('The timestamp authorities given by URL need a PSR-18 client: run "composer require guzzlehttp/guzzle".');
+        }
+
+        return [$client, $factory, $factory];
+    }
+
     private function resolveCallable(mixed $value, string $option): ?callable
     {
         if (null === $value) {

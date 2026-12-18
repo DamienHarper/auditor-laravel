@@ -229,6 +229,18 @@ return [
     | 'checkpoint.schedule': a cron expression ("@hourly", "0 * * * *") that schedules
     | "audit:checkpoint" (a signed seal of each chained table); needs the
     | signing key and the Laravel scheduler. Off when null.
+    | 'timestamp.authorities': RFC 3161 authorities that timestamp each
+    | checkpoint ("https://freetsa.org/tsr", ['url' => …, 'policy' => …,
+    | 'name' => …], or ['class' => a TimestampAuthorityInterface]; comma-
+    | separated URLs in the environment), through the PSR-18 client bound in
+    | the container or Guzzle; 'trusted_certificates': the PEM files of their
+    | root certificates, to verify the timestamps.
+    | 'anchor.path': a file each checkpoint is appended to once committed
+    | (put it on a write-once storage), compared by "audit:verify --anchor";
+    | 'anchor.publishers': other CheckpointPublisherInterface classes.
+    | 'verify.schedule': a cron expression ("@daily") that schedules
+    | "audit:verify" (against 'anchor.path' when set): a ChainVerifiedEvent
+    | per table, for Event::listen(). Off when null.
     |--------------------------------------------------------------------------
     */
     'integrity' => [
@@ -237,6 +249,19 @@ return [
         'verify_keys' => env('AUDITOR_INTEGRITY_VERIFY_KEYS', []),
         'checkpoint' => [
             'schedule' => env('AUDITOR_INTEGRITY_SCHEDULE'),
+        ],
+        'timestamp' => [
+            'authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []),
+            'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', []),
+            'untrusted_certificates' => [],
+        ],
+        'anchor' => [
+            'path' => env('AUDITOR_INTEGRITY_ANCHOR'),
+            'publishers' => [],
+        ],
+        'verify' => [
+            'schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'),
+            'from_last_seal' => env('AUDITOR_INTEGRITY_VERIFY_FROM_LAST_SEAL', false),
         ],
     ],
 

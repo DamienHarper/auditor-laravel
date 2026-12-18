@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\Console;
 
+use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
+use DH\AuditorLaravel\Console\AdoptAuditLogsCommand;
 use DH\AuditorLaravel\Console\CreateCheckpointCommand;
 use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Console\BufferedConsoleOutput;
+use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
@@ -23,7 +28,7 @@ use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
- * audit:verify, audit:checkpoint and audit:integrity:keygen on the chained audit table of the posts.
+ * audit:verify, audit:checkpoint, audit:integrity:keygen and audit:integrity:adopt on the chained audit table of the posts.
  *
  * @internal
  */
@@ -31,6 +36,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(VerifyAuditLogsCommand::class)]
 #[CoversClass(CreateCheckpointCommand::class)]
 #[CoversClass(GenerateIntegrityKeyCommand::class)]
+#[CoversClass(AdoptAuditLogsCommand::class)]
 final class IntegrityCommandsTest extends TestCase
 {
     private static ?KeyPair $keyPair = null;
@@ -148,11 +154,11 @@ final class IntegrityCommandsTest extends TestCase
         });
 
         $this->artisan('audit:checkpoint')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['posts_audit', 1, 3, KeyPair::keyId(self::keyPair()->publicKey)]])
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 1, 3, KeyPair::keyId(self::keyPair()->publicKey), 0]])
             ->assertExitCode(0)
         ;
         $this->artisan('audit:checkpoint')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['posts_audit', 'already sealed', '-', '-']])
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 'already sealed', '-', '-', 0]])
             ->assertExitCode(0)
         ;
 
@@ -180,7 +186,7 @@ final class IntegrityCommandsTest extends TestCase
         $keyId = KeyPair::keyId(self::keyPair()->publicKey);
         $this->artisan('audit:checkpoint')
             ->expectsOutputToContain('The seal checkpoint #1 of the audit table "posts_audit" is stored')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['posts_audit', 1, 3, $keyId], ['users_audit', 2, 1, $keyId]])
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 1, 3, $keyId, 0], ['users_audit', 2, 1, $keyId, 0]])
             ->assertExitCode(1)
         ;
     }
@@ -196,10 +202,95 @@ final class IntegrityCommandsTest extends TestCase
 
         $this->artisan('audit:checkpoint')
             ->expectsOutputToContain('The audit table "posts_audit" could not be sealed:')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['users_audit', 1, 1, KeyPair::keyId(self::keyPair()->publicKey)]])
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['users_audit', 1, 1, KeyPair::keyId(self::keyPair()->publicKey), 0]])
             ->assertExitCode(1)
         ;
         $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->where('audit_table', 'posts_audit')->count());
+    }
+
+    public function testAdoptChainsTheOldEntries(): void
+    {
+        foreach (['PT2M', 'PT1M'] as $age) {
+            DB::connection('testing')->table('posts_audit')->insert([
+                'schema_version' => 2,
+                'type' => 'update',
+                'object_id' => 'old',
+                'diffs' => '{}',
+                'created_at' => new \DateTimeImmutable()->sub(new \DateInterval($age))->format('Y-m-d H:i:s'),
+            ]);
+        }
+
+        $this->writePosts();
+        $this->artisan('audit:verify')->expectsOutputToContain('written before')->assertExitCode(0);
+
+        $this->artisan('audit:integrity:adopt', ['--dry-run' => true])
+            ->expectsTable(['Audit table', 'Old entries to chain', 'Entries to link again', 'Seal'], [['posts_audit', 2, 3, '-']])
+            ->assertExitCode(0)
+        ;
+        $this->artisan('audit:integrity:adopt', ['--seal' => true])
+            ->expectsTable(['Audit table', 'Old entries chained', 'Entries linked again', 'Seal'], [['posts_audit', 2, 3, '#1']])
+            ->expectsOutput('Adopted: run audit:verify to check the tables.')
+            ->assertExitCode(0)
+        ;
+        $this->artisan('audit:verify')
+            ->expectsOutput('5 chained entries, 1 checkpoints, last entry #5.')
+            ->expectsOutput('The chain is intact.')
+            ->assertExitCode(0)
+        ;
+        // refused once a table has a checkpoint (on the error output)
+        $this->artisan('audit:integrity:adopt')->assertExitCode(1);
+        $this->artisan('audit:integrity:adopt', ['--batch-size' => '0'])->assertExitCode(2);
+    }
+
+    public function testAdoptWithoutSealSaysToSeal(): void
+    {
+        $this->writePosts();
+
+        $this->artisan('audit:integrity:adopt')
+            ->expectsTable(['Audit table', 'Old entries chained', 'Entries linked again', 'Seal'], [['posts_audit', 0, 0, '-']])
+            ->expectsOutput('Adopted: seal the tables (audit:checkpoint) to fix this state, then run audit:verify.')
+            ->assertExitCode(0)
+        ;
+    }
+
+    #[DefineEnvironment('timestampAndAnchor')]
+    public function testTheCheckpointsAreTimestampedAndAnchored(): void
+    {
+        $this->writePosts();
+        $keyId = KeyPair::keyId(self::keyPair()->publicKey);
+
+        try {
+            $this->artisan('audit:checkpoint')
+                ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 1, 3, $keyId, 1]])
+                ->assertExitCode(0)
+            ;
+            $this->assertTrue(new IntegrityManager($this->app->make(EloquentProvider::class))->getCheckpoints('posts_audit')[0]->isTimestampedBy('fake'));
+
+            $reports = [];
+            Event::listen(static function (ChainVerifiedEvent $event) use (&$reports): void {
+                $reports[] = $event->report;
+            });
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath(), '--dispatch-events' => true])
+                ->expectsOutput('3 chained entries, 1 checkpoints, 1 found in the anchored copy, last entry #3.')
+                ->assertExitCode(0)
+            ;
+            $this->assertCount(1, $reports);
+            $this->assertSame(1, $reports[0]->anchoredCheckpoints);
+
+            DB::connection('testing')->table('audit_checkpoint')->delete();
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath()])
+                ->expectsOutputToContain('missing from the database')
+                ->assertExitCode(1)
+            ;
+            $this->assertCount(1, $reports, 'No event without --dispatch-events.');
+
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing'])
+                ->expectsOutputToContain('cannot be read')
+                ->assertExitCode(1)
+            ;
+        } finally {
+            @unlink(self::anchorPath());
+        }
     }
 
     #[DefineEnvironment('keepTheLastEntry')]
@@ -242,6 +333,12 @@ final class IntegrityCommandsTest extends TestCase
         $app['config']->set('auditor.integrity', ['enabled' => true, 'signing_key' => self::keyPair()->secretKey]);
     }
 
+    protected function timestampAndAnchor(Application $app): void
+    {
+        $app['config']->set('auditor.integrity.timestamp.authorities', [['class' => FakeTimestampAuthority::class]]);
+        $app['config']->set('auditor.integrity.anchor.path', self::anchorPath());
+    }
+
     protected function chainThePostsAndTheUsers(Application $app): void
     {
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => true], User::class => ['enabled' => true]]);
@@ -269,6 +366,11 @@ final class IntegrityCommandsTest extends TestCase
             $table->string('email');
             $table->timestamps();
         });
+    }
+
+    private static function anchorPath(): string
+    {
+        return sys_get_temp_dir().'/dh_auditor_laravel_anchor_'.getmypid().'.ndjson';
     }
 
     private static function keyPair(): KeyPair

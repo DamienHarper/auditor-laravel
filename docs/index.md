@@ -58,7 +58,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:integrity:adopt<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -87,7 +87,7 @@ flowchart TB
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
 | `ExportAuditLogsCommand`, `SnapshotCommand`, `RebuildRootsCommand` | (internal)             | `audit:export`, `audit:snapshot`, `audit:roots:rebuild` |
-| `VerifyAuditLogsCommand`, `CreateCheckpointCommand`, `GenerateIntegrityKeyCommand` | (internal) | `audit:verify`, `audit:checkpoint`, `audit:integrity:keygen` |
+| `VerifyAuditLogsCommand`, `CreateCheckpointCommand`, `GenerateIntegrityKeyCommand`, `AdoptAuditLogsCommand` | (internal) | `audit:verify`, `audit:checkpoint`, `audit:integrity:keygen`, `audit:integrity:adopt` |
 | `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |
 | `InstallCommand`      | (internal)                                                       | `auditor:install` Artisan command        |
 | `CacheModelsCommand`, `ClearModelsCommand` | (internal)                                  | `auditor:cache`, `auditor:clear` (run by `optimize`, `optimize:clear`) |

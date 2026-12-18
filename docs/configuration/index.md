@@ -51,6 +51,19 @@ return [
         'checkpoint' => [
             'schedule' => env('AUDITOR_INTEGRITY_SCHEDULE'),
         ],
+        'timestamp' => [
+            'authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []),
+            'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', []),
+            'untrusted_certificates' => [],
+        ],
+        'anchor' => [
+            'path' => env('AUDITOR_INTEGRITY_ANCHOR'),
+            'publishers' => [],
+        ],
+        'verify' => [
+            'schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'),
+            'from_last_seal' => env('AUDITOR_INTEGRITY_VERIFY_FROM_LAST_SEAL', false),
+        ],
     ],
     'discover' => [
         app_path('Models'),
@@ -594,12 +607,20 @@ run applies the retention policies of the models only. See [Retention](../mainte
 | `integrity.signing_key`          | `?string`          | `null`  | Base64 Ed25519 secret key of the checkpoints (`php artisan audit:integrity:keygen`) |
 | `integrity.verify_keys`          | `array\|string`    | `[]`    | Public keys of the former signing keys (comma-separated in `AUDITOR_INTEGRITY_VERIFY_KEYS`) |
 | `integrity.checkpoint.schedule`  | `?string`          | `null`  | Cron expression (`'*/10 * * * *'`) that schedules `audit:checkpoint`; needs `signing_key` |
+| `integrity.timestamp.authorities` | `array\|string`  | `[]`    | RFC 3161 authorities timestamping each checkpoint: URLs (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES`), `['url', 'policy', 'name']` or `['class' => …]` |
+| `integrity.timestamp.trusted_certificates` | `array\|string` | `[]` | PEM files of the root certificates of the authorities (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES`) |
+| `integrity.timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include |
+| `integrity.anchor.path`          | `?string`          | `null`  | File each checkpoint is appended to once committed (`AUDITOR_INTEGRITY_ANCHOR`) |
+| `integrity.anchor.publishers`    | `array`            | `[]`    | Other `CheckpointPublisherInterface` classes each checkpoint is published to |
+| `integrity.verify.schedule`      | `?string`          | `null`  | Cron expression that schedules `audit:verify --dispatch-events` (`AUDITOR_INTEGRITY_VERIFY_SCHEDULE`) |
+| `integrity.verify.from_last_seal` | `bool`            | `false` | The scheduled verification checks the entries written since the last seal only |
 
 Off by default. Turned on (`AUDITOR_INTEGRITY=true`), the entries are chained in the transaction of the changes, and
 `php artisan audit:verify` finds a modified, deleted, inserted or reordered entry; run `audit:schema:update` (or
 `migrate`) first, which adds the `hash` and `previous_hash` columns and the `audit_chain` and `audit_checkpoint`
 tables. `'integrity' => true` is `enabled` alone. A wrong value throws when auditor starts, as a schedule without
-signing key. See [Integrity](../maintenance/integrity.md).
+signing key. Timestamps, the anchored copy, scheduled verifications and `audit:integrity:adopt` (to chain the entries
+written before) are described in [Integrity](../maintenance/integrity.md).
 
 ### user_provider
 
