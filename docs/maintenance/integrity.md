@@ -10,7 +10,8 @@ With `integrity` on, the Eloquent provider chains each entry of an audit table t
 hash, in the transaction that writes them, and checkpoints signed with an Ed25519 key seal the end of each chain.
 `php artisan audit:verify` reads the chains back and reports what does not match. It is **off by default**: the
 [Eloquent provider page](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity)
-explains how it works, its cost and the database requirements (isolation level).
+explains how it works, its cost and the database requirements (isolation level). Turn it on for the tables
+whose history is evidence: see [When to use it](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#-when-to-use-it).
 
 ## 🔗 Enabling it
 
@@ -22,14 +23,15 @@ The command prints a key pair: keep the secret key in the environment of the app
 wherever the logs are verified.
 
 ```dotenv
-AUDITOR_INTEGRITY=true
 AUDITOR_INTEGRITY_SIGNING_KEY=…
 ```
 
 ```php
 // config/auditor.php
 'entities' => [
-    App\Models\Session::class => ['integrity' => false],   // not chained
+    App\Models\Invoice::class => ['integrity' => true],    // chained
+    App\Models\Payment::class => ['integrity' => true],
+    App\Models\Session::class => [],                       // audited, not chained
 ],
 
 'integrity' => [
@@ -42,8 +44,9 @@ AUDITOR_INTEGRITY_SIGNING_KEY=…
 ],
 ```
 
-A model can also opt in alone, with `'integrity' => true` in its options or `#[Auditable(integrity: true)]`. Then add
-the columns and tables (`migrate` does it too, unless `update_schema_on_migrate` is off):
+`#[Auditable(integrity: true)]` on the class does the same. To chain every audited model instead, set
+`AUDITOR_INTEGRITY=true`, and opt a model out with `'integrity' => false` in its options. Then add the columns and
+tables (`migrate` does it too, unless `update_schema_on_migrate` is off):
 
 ```bash
 php artisan audit:schema:update
