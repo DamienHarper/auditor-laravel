@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Console;
 
 use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
+use DH\AuditorLaravel\Tests\Fixtures\Console\BufferedConsoleOutput;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
@@ -13,13 +14,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\ConsoleOutputInterface;
-use Symfony\Component\Console\Output\ConsoleSectionOutput;
-use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * @internal
@@ -161,7 +157,7 @@ final class ExportAuditLogsCommandTest extends TestCase
     #[TestWith(['--to'])]
     public function testAnInvalidDateIsRefused(string $option): void
     {
-        $output = $this->consoleOutput();
+        $output = new BufferedConsoleOutput();
 
         $this->assertSame(1, Artisan::call('audit:export', [$option => 'someday'], $output));
 
@@ -192,11 +188,11 @@ final class ExportAuditLogsCommandTest extends TestCase
     public function testTheStandardOutputHoldsTheExportOnly(): void
     {
         Post::create(['title' => 'Post']);
-        $output = $this->consoleOutput();
+        $output = new BufferedConsoleOutput();
 
         $this->assertSame(1, Artisan::call('audit:export', ['--format' => 'xml'], $output));
         $this->assertSame('', $output->fetch());
-        $this->assertStringContainsString('Invalid format "xml".', (string) $output->getErrorOutput()->fetch());
+        $this->assertStringContainsString('Invalid format "xml".', $output->getErrorOutput()->fetch());
 
         // -q and --silent leave the entries in
         $this->assertSame(0, Artisan::call('audit:export', ['--quiet' => true], $output));
@@ -242,7 +238,7 @@ final class ExportAuditLogsCommandTest extends TestCase
         $user = User::create(['name' => 'User', 'email' => 'user@example.com']);
 
         // without models, the models the user may not view are left out, and listed on the error output
-        $output = $this->consoleOutput();
+        $output = new BufferedConsoleOutput();
         $this->assertSame(0, Artisan::call('audit:export', [], $output));
         $this->assertSame([(string) $user->id], array_column(array_map(static fn (string $line): array => (array) json_decode($line, true), array_values(array_filter(explode("\n", $output->fetch())))), 'object_id'));
         $this->assertSame(\sprintf('Left out, you may not view their entries: %s.', Post::class), mb_trim($output->getErrorOutput()->fetch()));
@@ -266,39 +262,6 @@ final class ExportAuditLogsCommandTest extends TestCase
     protected function restrictPosts(Application $app): void
     {
         $app['config']->set('auditor.entities', [Post::class => ['roles' => ['view' => ['admin']]], User::class => []]);
-    }
-
-    /**
-     * A console output whose standard and error outputs are buffers.
-     */
-    private function consoleOutput(): BufferedOutput&ConsoleOutputInterface
-    {
-        return new class extends BufferedOutput implements ConsoleOutputInterface {
-            private OutputInterface $error;
-
-            public function __construct()
-            {
-                parent::__construct();
-                $this->error = new BufferedOutput();
-            }
-
-            public function getErrorOutput(): BufferedOutput
-            {
-                Assert::assertInstanceOf(BufferedOutput::class, $this->error);
-
-                return $this->error;
-            }
-
-            public function setErrorOutput(OutputInterface $error): void
-            {
-                $this->error = $error;
-            }
-
-            public function section(): ConsoleSectionOutput
-            {
-                throw new \LogicException('Not used.');
-            }
-        };
     }
 
     /**

@@ -107,7 +107,7 @@ php artisan audit:verify --format=json      # for monitoring
 |---------------------|------------------------------------------------------------------------------------------|
 | `models`            | Models (class names) whose audit table is verified, every chained audit table by default |
 | `--from-last-seal`  | Verify the entries written after the last seal of each table only (the seal is checked)  |
-| `--format`          | `text` (default) or `json`                                                               |
+| `--format`          | `text` (default) or `json`: the report alone on stdout, messages on stderr               |
 
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
 writes.

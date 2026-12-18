@@ -53,13 +53,13 @@ final class CreateCheckpointCommand extends Command implements Isolatable
                 $manager->assertCanSeal();
             }
         } catch (InvalidArgumentException|\LogicException $exception) {
-            $this->error($exception->getMessage());
+            $this->output->getErrorStyle()->error($exception->getMessage());
 
             return self::FAILURE;
         }
 
         if ([] === $tables) {
-            $this->components->warn('No audit table is chained: enable the "integrity" option of auditor or of a model.');
+            $this->output->getErrorStyle()->warning('No audit table is chained: enable the "integrity" option of auditor or of a model.');
 
             return self::SUCCESS;
         }
@@ -71,7 +71,7 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             try {
                 $checkpoint = $manager->seal($auditTable);
             } catch (\Throwable $throwable) {
-                $this->error(\sprintf('The audit table "%s" could not be sealed: %s', $auditTable, $throwable->getMessage()));
+                $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be sealed: %s', $auditTable, $throwable->getMessage()));
                 $failed = true;
 
                 continue;

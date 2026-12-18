@@ -10,6 +10,7 @@ use DH\Auditor\Integrity\KeyPair;
 use DH\AuditorLaravel\Console\CreateCheckpointCommand;
 use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
+use DH\AuditorLaravel\Tests\Fixtures\Console\BufferedConsoleOutput;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
@@ -90,7 +91,7 @@ final class IntegrityCommandsTest extends TestCase
     public function testAnUnknownFormatIsRefused(): void
     {
         $this->artisan('audit:verify', ['--format' => 'xml'])
-            ->expectsOutput('The format must be "text" or "json", "xml" given.')
+            ->expectsOutputToContain('The format must be "text" or "json", "xml" given.')
             ->assertExitCode(2)
         ;
     }
@@ -112,6 +113,30 @@ final class IntegrityCommandsTest extends TestCase
             ->expectsOutputToContain('No audit table is chained')
             ->assertExitCode(0)
         ;
+    }
+
+    #[DefineEnvironment('chainNothing')]
+    public function testTheJsonReportIsAloneOnTheStandardOutput(): void
+    {
+        $output = new BufferedConsoleOutput();
+
+        $this->assertSame(0, Artisan::call('audit:verify', ['--format' => 'json'], $output));
+
+        $this->assertSame(['valid' => true, 'tables' => []], json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertStringContainsString('No audit table is chained', $output->getErrorOutput()->fetch());
+    }
+
+    public function testTheErrorsAreWrittenOnTheErrorOutput(): void
+    {
+        $output = new BufferedConsoleOutput();
+
+        $this->assertSame(2, Artisan::call('audit:verify', ['--format' => 'xml'], $output));
+        $this->assertSame(1, Artisan::call('audit:verify', ['models' => [\stdClass::class], '--format' => 'json'], $output));
+
+        $this->assertSame('', $output->fetch());
+        $errors = $output->getErrorOutput()->fetch();
+        $this->assertStringContainsString('The format must be "text" or "json", "xml" given.', $errors);
+        $this->assertStringContainsString('stdClass', $errors);
     }
 
     public function testTheLastEntryIsSealedOnce(): void

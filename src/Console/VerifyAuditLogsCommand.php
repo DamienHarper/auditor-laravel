@@ -43,7 +43,7 @@ final class VerifyAuditLogsCommand extends Command
     {
         $format = $this->option('format');
         if (!\in_array($format, ['text', 'json'], true)) {
-            $this->error(\sprintf('The format must be "text" or "json", "%s" given.', \is_string($format) ? $format : get_debug_type($format)));
+            $this->output->getErrorStyle()->error(\sprintf('The format must be "text" or "json", "%s" given.', \is_string($format) ? $format : get_debug_type($format)));
 
             return self::INVALID;
         }
@@ -56,13 +56,14 @@ final class VerifyAuditLogsCommand extends Command
         try {
             $tables = $manager->getChainedTables($models);
         } catch (InvalidArgumentException $invalidArgumentException) {
-            $this->error($invalidArgumentException->getMessage());
+            $this->output->getErrorStyle()->error($invalidArgumentException->getMessage());
 
             return self::FAILURE;
         }
 
         if ([] === $tables) {
-            $this->components->warn('No audit table is chained: enable the "integrity" option of auditor or of a model.');
+            // on the error output: the standard output holds the JSON report alone
+            $this->output->getErrorStyle()->warning('No audit table is chained: enable the "integrity" option of auditor or of a model.');
 
             return 'json' === $format ? $this->json([]) : self::SUCCESS;
         }
