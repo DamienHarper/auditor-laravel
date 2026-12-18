@@ -11,7 +11,9 @@ use DH\AuditorLaravel\Console\CreateCheckpointCommand;
 use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +44,7 @@ final class IntegrityCommandsTest extends TestCase
     protected function tearDown(): void
     {
         $schema = DB::connection('testing')->getSchemaBuilder();
-        foreach (['posts_audit', 'audit_chain', 'audit_checkpoint'] as $table) {
+        foreach (['posts_audit', 'users_audit', 'users', 'audit_chain', 'audit_checkpoint'] as $table) {
             $schema->dropIfExists($table);
         }
         $this->dropPostTable();
@@ -138,6 +140,29 @@ final class IntegrityCommandsTest extends TestCase
         ;
     }
 
+    #[DefineEnvironment('chainThePostsAndTheUsers')]
+    public function testATableThatCannotBeSealedDoesNotStopTheOthers(): void
+    {
+        DB::connection('testing')->getSchemaBuilder()->create('users', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('email');
+            $table->timestamps();
+        });
+        $this->writePosts();
+        User::create(['email' => 'dana@example.com']);
+        Event::listen(static function (CheckpointCreatedEvent $event): void {
+            if ('posts_audit' === $event->checkpoint->auditTable) {
+                throw new \RuntimeException('Unreachable storage.');
+            }
+        });
+
+        $this->artisan('audit:checkpoint')
+            ->expectsOutputToContain('The audit table "posts_audit" could not be sealed: Unreachable storage.')
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], [['users_audit', 2, 1, KeyPair::keyId(self::keyPair()->publicKey)]])
+            ->assertExitCode(1)
+        ;
+    }
+
     #[DefineEnvironment('keepTheLastEntry')]
     public function testTheRetentionKeepsTheChainVerifiable(): void
     {
@@ -176,6 +201,11 @@ final class IntegrityCommandsTest extends TestCase
     {
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => true]]);
         $app['config']->set('auditor.integrity', ['enabled' => true, 'signing_key' => self::keyPair()->secretKey]);
+    }
+
+    protected function chainThePostsAndTheUsers(Application $app): void
+    {
+        $app['config']->set('auditor.entities', [Post::class => ['enabled' => true], User::class => ['enabled' => true]]);
     }
 
     protected function keepTheLastEntry(Application $app): void

@@ -48,12 +48,9 @@ final class CreateCheckpointCommand extends Command implements Isolatable
         $models = array_values(array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
 
         try {
-            $rows = [];
-            foreach (array_keys($manager->getChainedTables($models)) as $auditTable) {
-                $checkpoint = $manager->seal($auditTable);
-                $rows[] = $checkpoint instanceof Checkpoint
-                    ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-']
-                    : [$auditTable, 'already sealed', '-', '-'];
+            $tables = $manager->getChainedTables($models);
+            if ([] !== $tables) {
+                $manager->assertCanSeal();
             }
         } catch (InvalidArgumentException|\LogicException $exception) {
             $this->error($exception->getMessage());
@@ -61,14 +58,34 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             return self::FAILURE;
         }
 
-        if ([] === $rows) {
+        if ([] === $tables) {
             $this->components->warn('No audit table is chained: enable the "integrity" option of auditor or of a model.');
 
             return self::SUCCESS;
         }
 
-        $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], $rows);
+        // a table that cannot be sealed does not stop the others
+        $rows = [];
+        $failed = false;
+        foreach (array_keys($tables) as $auditTable) {
+            try {
+                $checkpoint = $manager->seal($auditTable);
+            } catch (\Throwable $throwable) {
+                $this->error(\sprintf('The audit table "%s" could not be sealed: %s', $auditTable, $throwable->getMessage()));
+                $failed = true;
 
-        return self::SUCCESS;
+                continue;
+            }
+
+            $rows[] = $checkpoint instanceof Checkpoint
+                ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-']
+                : [$auditTable, 'already sealed', '-', '-'];
+        }
+
+        if ([] !== $rows) {
+            $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key'], $rows);
+        }
+
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 }

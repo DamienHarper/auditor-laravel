@@ -69,7 +69,8 @@ AUDITOR_INTEGRITY_SCHEDULE="*/10 * * * *"   # every 10 minutes
 The schedule runs `php artisan audit:checkpoint --isolated` through the
 [Laravel scheduler](https://laravel.com/docs/scheduling) (`schedule:run` from cron, or `schedule:work`). It needs the
 signing key: a schedule without it throws when auditor starts. A table whose last entry is already sealed is left as
-it is. The command can also be run by hand, for some models only:
+it is. A table that cannot be sealed (or whose `CheckpointCreatedEvent` listener fails) is reported and does not stop
+the others; the command then exits with a failure. The command can also be run by hand, for some models only:
 
 ```bash
 php artisan audit:checkpoint                       # every chained table
