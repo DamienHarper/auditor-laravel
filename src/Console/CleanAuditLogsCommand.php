@@ -144,9 +144,18 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
         $this->info($summary);
 
         $statements = [];
+        $failures = [];
         foreach ($tables as $table) {
-            array_push($statements, ...$pruner->pruneEntity($table['models'][0], $table['policy'], $cutoff, $dryRun));
-            array_push($statements, ...$this->pruneRootIndex($provider, $table['models'][0], $table['table'], $dryRun));
+            // a table that cannot be cleaned (a chained table being adopted, say) does not stop the others
+            try {
+                array_push($statements, ...$pruner->pruneEntity($table['models'][0], $table['policy'], $cutoff, $dryRun));
+                array_push($statements, ...$this->pruneRootIndex($provider, $table['models'][0], $table['table'], $dryRun));
+            } catch (\Throwable $throwable) {
+                $failures[] = \sprintf('The audit entries of %s (%s) could not be cleaned: %s', $table['table'], implode(', ', $table['models']), $throwable->getMessage());
+                $this->line(\sprintf('  <error>✗</error> %s (%s)', $table['table'], implode(', ', $table['models'])));
+
+                continue;
+            }
 
             $this->line(\sprintf('  <info>✓</info> %s (%s)', $table['table'], implode(', ', $table['models'])));
         }
@@ -157,6 +166,14 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
             foreach ($statements as $statement) {
                 $this->line($statement);
             }
+        }
+
+        if ([] !== $failures) {
+            foreach ($failures as $failure) {
+                $this->error($failure);
+            }
+
+            return self::FAILURE;
         }
 
         $this->info($dryRun ? 'Dry run: nothing was deleted.' : 'Audit entries cleaned.');

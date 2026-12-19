@@ -212,6 +212,35 @@ final class IntegrityCommandsTest extends TestCase
         $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->where('audit_table', 'posts_audit')->count());
     }
 
+    #[DefineEnvironment('chainThePostsAndTheUsers')]
+    public function testATableBeingAdoptedIsNotCleanedAndDoesNotStopTheOthers(): void
+    {
+        $this->createUserTable();
+        // an old entry of the users, before their chain
+        DB::connection('testing')->table('users_audit')->insert(['schema_version' => 2, 'type' => 'insert', 'object_id' => 'old', 'diffs' => '{}', 'created_at' => '2020-01-01 00:00:00']);
+        User::create(['email' => 'dana@example.com']);
+        $this->writePosts();
+        DB::connection('testing')->table('posts_audit')->update(['created_at' => '2020-01-01 00:00:00']);
+        DB::connection('testing')->table('audit_chain')->where('audit_table', 'posts_audit')->update(['adoption' => 1]);
+        $refusal = 'The audit entries of posts_audit ('.Post::class.') could not be cleaned: An adoption of the old entries of "posts_audit" is in progress';
+
+        // the dry run says it too
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:clean', ['keep' => 'P1D', '--force' => true, '--dry-run' => true], $output));
+        $this->assertStringContainsString($refusal, self::flat($output->fetch()));
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:clean', ['keep' => 'P1D', '--force' => true], $output));
+        $display = self::flat($output->fetch());
+        $this->assertStringContainsString($refusal, $display);
+        $this->assertStringContainsString('✗ posts_audit', $display);
+        $this->assertStringNotContainsString('✓ posts_audit', $display);
+        $this->assertStringContainsString('✓ users_audit', $display);
+        $this->assertStringNotContainsString('Audit entries cleaned.', $display);
+        $this->assertSame(1, DB::connection('testing')->table('users_audit')->count(), 'The other tables are cleaned.');
+        $this->assertSame(3, DB::connection('testing')->table('posts_audit')->count());
+    }
+
     public function testAdoptChainsTheOldEntries(): void
     {
         foreach (['PT2M', 'PT1M'] as $age) {
