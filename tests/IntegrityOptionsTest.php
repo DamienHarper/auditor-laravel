@@ -127,9 +127,9 @@ final class IntegrityOptionsTest extends TestCase
 
     public function testTheAnchoredCopyIsWrittenBeforeTheListenersOfTheApplication(): void
     {
+        // created empty, as when the copy is set up
         $path = tempnam(sys_get_temp_dir(), 'anchor');
         $this->assertIsString($path);
-        unlink($path);
         config()->set('auditor.integrity.anchor.path', $path);
         Events::listen(static function (CheckpointCreatedEvent $event): never {
             throw new \RuntimeException('Unreachable chat.');
@@ -149,9 +149,9 @@ final class IntegrityOptionsTest extends TestCase
 
     public function testACopyThatFailsDoesNotSkipTheListenersOfTheApplication(): void
     {
+        // created empty, as when the copy is set up
         $path = tempnam(sys_get_temp_dir(), 'anchor');
         $this->assertIsString($path);
-        unlink($path);
         config()->set('auditor.integrity.anchor', ['path' => $path, 'publishers' => [UnboundCheckpointPublisher::class, MemoryCheckpointPublisher::class]]);
         $heard = [];
         Events::listen(static function (CheckpointCreatedEvent $event) use (&$heard): void {

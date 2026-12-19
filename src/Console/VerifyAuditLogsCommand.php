@@ -85,7 +85,7 @@ final class VerifyAuditLogsCommand extends Command
             $log = new NdjsonCheckpointLog($anchor);
 
             try {
-                // created by the first checkpoint published: a table without checkpoint has nothing to compare
+                // created empty when the copy is set up: until then, a table without checkpoint has nothing to compare
                 $anchored = $log->exists() ? $log->read() : null;
             } catch (InvalidArgumentException $invalidArgumentException) {
                 $this->output->getErrorStyle()->error($invalidArgumentException->getMessage().' The tables are verified without it.');

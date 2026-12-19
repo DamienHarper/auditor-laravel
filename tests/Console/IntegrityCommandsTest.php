@@ -266,6 +266,7 @@ final class IntegrityCommandsTest extends TestCase
     {
         $this->writePosts();
         $keyId = KeyPair::keyId(self::keyPair()->publicKey);
+        touch(self::anchorPath());
 
         try {
             $this->artisan('audit:checkpoint')
@@ -318,7 +319,7 @@ final class IntegrityCommandsTest extends TestCase
             $this->assertSame([\sprintf('The anchored copy "%s.broken" cannot be read: the table was verified without it.', self::anchorPath())], array_map(static fn (Violation $violation): string => $violation->message, $reports[2]->getViolations()));
 
             // a copy that holds the checkpoints
-            unlink(self::anchorPath().'.broken');
+            file_put_contents(self::anchorPath().'.broken', '');
             foreach (new IntegrityManager($this->app->make(EloquentProvider::class))->getCheckpoints('posts_audit') as $checkpoint) {
                 new NdjsonCheckpointLog(self::anchorPath().'.broken')->publish($checkpoint);
             }
@@ -350,9 +351,12 @@ final class IntegrityCommandsTest extends TestCase
         $this->writePosts();
 
         try {
-            $this->artisan('audit:checkpoint')->assertExitCode(0);
-            // the publication failed
-            file_put_contents(self::anchorPath(), '');
+            // the copy not created yet: the publication fails, and the file is not created
+            $output = new BufferedConsoleOutput();
+            $this->assertSame(1, Artisan::call('audit:checkpoint', [], $output));
+            $this->assertStringContainsString(\sprintf('The checkpoint log "%s" does not exist: create it empty once', self::anchorPath()), self::flat($output->getErrorOutput()->fetch()));
+            $this->assertFileDoesNotExist(self::anchorPath());
+            touch(self::anchorPath());
 
             $this->artisan('audit:checkpoint')
                 ->expectsOutputToContain('1 checkpoint(s) of "posts_audit"')

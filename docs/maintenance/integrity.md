@@ -128,7 +128,11 @@ built by the container:
 AUDITOR_INTEGRITY_ANCHOR=/mnt/worm/audit-checkpoints.ndjson
 ```
 
+Create the file once, empty, when you set the copy up: a checkpoint is never appended to a file that does not exist,
+so that a copy that was deleted fails the next seal instead of being started again:
+
 ```bash
+touch /mnt/worm/audit-checkpoints.ndjson
 php artisan audit:verify --anchor=/mnt/worm/audit-checkpoints.ndjson
 ```
 
@@ -137,9 +141,8 @@ path of the application, so that the web requests, the workers and the commands 
 made before the listeners of the application, so that one of them that fails does not skip it; its failure is thrown
 after them (a publisher that cannot be built only fails itself), so that it does not skip them either. A publication
 that fails is reported and fails the seal; the next `audit:checkpoint` appends the checkpoints missing from the file to
-it. It never creates the file: a copy that was deleted is not written again from the database (a warning is
-reported). To anchor the checkpoints of tables sealed before `anchor.path` was set, create the file empty: the next
-`audit:checkpoint` appends them. The other publishers get each checkpoint once: republish one they missed yourself
+it, those of the tables sealed before `anchor.path` was set included. A file that does not exist is not written again
+from the database (a warning is reported). The other publishers get each checkpoint once: republish one they missed yourself
 (`$publisher->publish($checkpoint)`, from `IntegrityManager::getCheckpoints()`).
 
 A `CheckpointCreatedEvent` is dispatched on the events of the application after each checkpoint is committed, for any
@@ -200,9 +203,9 @@ php artisan audit:verify --format=json      # for monitoring
 | `--format`          | `text` (default) or `json`: the report alone on stdout, messages on stderr               |
 
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
-writes. A copy that does not exist yet is fine for the tables without checkpoints (it is created by the first one); a
-copy that cannot be read, or that does not exist although a table has checkpoints, is an `anchor_unavailable`
-violation of each table verified without it (in the report, the JSON and the `ChainVerifiedEvent`).
+writes. A copy that does not exist (not created yet) is fine for the tables without checkpoints; a copy that cannot be
+read, or that does not exist although a table has checkpoints, is an `anchor_unavailable` violation of each table
+verified without it (in the report, the JSON and the `ChainVerifiedEvent`).
 
 `verify.schedule` runs it through the Laravel scheduler (`audit:verify --dispatch-events`, with `--anchor` when
 `anchor.path` is set, `--from-last-seal` with `verify.from_last_seal`): listen to `ChainVerifiedEvent` to alert.
