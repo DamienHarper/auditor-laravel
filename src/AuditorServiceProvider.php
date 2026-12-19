@@ -54,6 +54,7 @@ use DH\AuditorLaravel\History\ViewerObjectUrlResolver;
 use DH\AuditorLaravel\Http\Controllers\McpController;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
 use DH\AuditorLaravel\Integrity\CheckpointPublishers;
+use DH\AuditorLaravel\Integrity\LazyTimestampAuthority;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
 use DH\AuditorLaravel\Mcp\PhraserHistoryDescriber;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
@@ -156,7 +157,8 @@ class AuditorServiceProvider extends ServiceProvider
                 try {
                     $container->make('events')->dispatch($event);
                 } catch (\Throwable $throwable) {
-                    throw $failure ?? $throwable;
+                    // both told: fixing the copy alone would leave the publication of the application undone
+                    throw $failure instanceof \Throwable ? new \RuntimeException(\sprintf('%s A listener of CheckpointCreatedEvent failed too: %s', $failure->getMessage(), $throwable->getMessage()), 0, $failure) : $throwable;
                 }
 
                 if ($failure instanceof \Throwable) {
@@ -1318,25 +1320,49 @@ class AuditorServiceProvider extends ServiceProvider
      */
     private function timestampAuthorities(array $authorities): array
     {
+        // checked now, built at their first use (LazyTimestampAuthority): only the seals need them
         $built = [];
         foreach ($authorities as $authority) {
-            if (null !== $authority['class']) {
-                $instance = $this->app->make($authority['class']);
-                if (!$instance instanceof TimestampAuthorityInterface) {
-                    throw new \InvalidArgumentException(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement %s.', $authority['class'], TimestampAuthorityInterface::class));
+            $class = $authority['class'];
+            if (null !== $class) {
+                if (!is_a($class, TimestampAuthorityInterface::class, true)) {
+                    throw new \InvalidArgumentException(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement %s.', $class, TimestampAuthorityInterface::class));
                 }
 
-                $built[] = $instance;
+                $app = $this->app;
+                $built[] = new LazyTimestampAuthority(static function () use ($app, $class): TimestampAuthorityInterface {
+                    $instance = $app->make($class);
+                    if (!$instance instanceof TimestampAuthorityInterface) {
+                        throw new \InvalidArgumentException(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement %s.', $class, TimestampAuthorityInterface::class));
+                    }
+
+                    return $instance;
+                });
 
                 continue;
             }
 
-            \assert(null !== $authority['url']);
-            [$client, $requestFactory, $streamFactory] = $this->httpClient();
-            $built[] = new Rfc3161TimestampAuthority($authority['url'], $client, $requestFactory, $streamFactory, $authority['policy'], $authority['name']);
+            $url = $authority['url'];
+            \assert(null !== $url);
+            $this->assertHttpClient();
+            $built[] = new LazyTimestampAuthority(function () use ($url, $authority): TimestampAuthorityInterface {
+                [$client, $requestFactory, $streamFactory] = $this->httpClient();
+
+                return new Rfc3161TimestampAuthority($url, $client, $requestFactory, $streamFactory, $authority['policy'], $authority['name']);
+            });
         }
 
         return $built;
+    }
+
+    /**
+     * @throws \LogicException when no PSR-18 client can be built
+     */
+    private function assertHttpClient(): void
+    {
+        if ((!$this->app->bound(ClientInterface::class) && !class_exists(GuzzleClient::class)) || (!class_exists(GuzzleHttpFactory::class) && !class_exists(Psr17Factory::class))) {
+            throw new \LogicException('The timestamp authorities given by URL need a PSR-18 client: run "composer require guzzlehttp/guzzle".');
+        }
     }
 
     /**

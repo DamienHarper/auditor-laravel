@@ -15,6 +15,7 @@ use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
 use DH\Auditor\Integrity\Timestamp\TimestampVerifier;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Integrity\LazyTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\UnboundCheckpointPublisher;
@@ -168,16 +169,18 @@ final class IntegrityOptionsTest extends TestCase
             $this->assertCount(1, new NdjsonCheckpointLog($path)->read(), 'A publisher that cannot be built fails alone.');
         }
 
-        // a listener of the application that fails too: the first failure is thrown
+        // a listener of the application that fails too: both are told, the copy first
         Events::listen(static function (CheckpointCreatedEvent $event): never {
             throw new \RuntimeException('Unreachable chat.');
         });
 
         try {
             $this->app->make(EventDispatcher::class)->dispatch(new CheckpointCreatedEvent($checkpoint));
-            $this->fail('The failure of the copy should be thrown.');
-        } catch (BindingResolutionException $bindingResolutionException) {
-            $this->assertStringContainsString(UnboundCheckpointPublisher::class, $bindingResolutionException->getMessage());
+            $this->fail('The failures should be thrown.');
+        } catch (\RuntimeException $runtimeException) {
+            $this->assertStringContainsString(UnboundCheckpointPublisher::class, $runtimeException->getMessage());
+            $this->assertStringEndsWith(' A listener of CheckpointCreatedEvent failed too: Unreachable chat.', $runtimeException->getMessage());
+            $this->assertInstanceOf(BindingResolutionException::class, $runtimeException->getPrevious());
             $this->assertSame([1, 1], $heard);
         } finally {
             @unlink($path);
@@ -191,10 +194,14 @@ final class IntegrityOptionsTest extends TestCase
         $authorities = $configuration->getTimestampAuthorities();
 
         $this->assertCount(2, $authorities);
-        $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]);
+        // built at their first use: the provider is built on every request
+        $this->assertContainsOnlyInstancesOf(LazyTimestampAuthority::class, $authorities);
+        $this->assertNull(new \ReflectionProperty(LazyTimestampAuthority::class, 'authority')->getValue($authorities[0]));
+        $this->assertNull(new \ReflectionProperty(LazyTimestampAuthority::class, 'authority')->getValue($authorities[1]));
         $this->assertSame('example', $authorities[0]->getName());
-        $this->assertSame('1.2.3.4', new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'policy')->getValue($authorities[0]));
-        $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[1]);
+        $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]->authority());
+        $this->assertSame('1.2.3.4', new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'policy')->getValue($authorities[0]->authority()));
+        $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[1]->authority());
         $verifier = $configuration->getTimestampVerifier();
         $this->assertInstanceOf(TimestampVerifier::class, $verifier);
         $this->assertTrue($verifier->canVerifyAuthorities());
@@ -206,8 +213,22 @@ final class IntegrityOptionsTest extends TestCase
     public function testTheAuthoritiesByUrlUseTheBoundHttpClient(): void
     {
         $authorities = $this->app->make(Configuration::class)->getTimestampAuthorities();
+        $this->assertInstanceOf(LazyTimestampAuthority::class, $authorities[0]);
 
-        $this->assertSame($this->app->make(ClientInterface::class), new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'client')->getValue($authorities[0]));
+        $this->assertSame($this->app->make(ClientInterface::class), new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'client')->getValue($authorities[0]->authority()));
+    }
+
+    #[DefineEnvironment('timestampByUrlAndClass')]
+    public function testAnAuthorityThatTheContainerDoesNotBuildIsRefusedAtItsUse(): void
+    {
+        $this->app->bind(FakeTimestampAuthority::class, static fn (): MemoryCheckpointPublisher => new MemoryCheckpointPublisher());
+        $authorities = $this->app->make(Configuration::class)->getTimestampAuthorities();
+        $this->assertInstanceOf(LazyTimestampAuthority::class, $authorities[1]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement', FakeTimestampAuthority::class));
+
+        $authorities[1]->getName();
     }
 
     public function testAClassThatIsNotAnAuthorityIsRefused(): void
