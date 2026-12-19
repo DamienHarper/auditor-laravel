@@ -259,7 +259,7 @@ final class IntegrityCommandsTest extends TestCase
         $this->writePosts();
         User::create(['email' => 'dana@example.com']);
         $reports = [];
-        Event::listen(static function (ChainVerifiedEvent $event) use (&$reports): void {
+        Event::listen(static function (ChainVerifiedEvent $event) use (&$reports): never {
             $reports[] = $event->report->auditTable;
 
             // an alert that cannot be sent
@@ -581,7 +581,7 @@ final class IntegrityCommandsTest extends TestCase
     public function testAnAdoptedTableWhoseSealIsNotPublishedIsListedWithItsCheckpoint(): void
     {
         $this->writePosts();
-        Event::listen(static function (CheckpointCreatedEvent $event): void {
+        Event::listen(static function (CheckpointCreatedEvent $event): never {
             throw new \RuntimeException('Unreachable storage.');
         });
 

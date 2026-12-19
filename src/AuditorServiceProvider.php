@@ -61,6 +61,7 @@ use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorLaravel\Security\RoleChecker;
 use DH\AuditorLaravel\Security\SecurityProvider;
+use DH\AuditorLaravel\Tests\AuditorServiceProviderTest;
 use DH\AuditorLaravel\Translation\HistoryTranslator;
 use DH\AuditorLaravel\User\UserProvider;
 use DH\AuditorLaravel\View\ViewerHelpers;
@@ -109,6 +110,8 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
  *     anchor: array{path: null|string, publishers: list<string>},
  *     verify: array{schedule: null|string, from_last_seal: bool},
  * }
+ *
+ * @see AuditorServiceProviderTest
  */
 class AuditorServiceProvider extends ServiceProvider
 {

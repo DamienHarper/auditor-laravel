@@ -108,7 +108,7 @@ final class CreateCheckpointCommand extends Command implements Isolatable
 
             // the checkpoints missing from the anchored copy (a publication that failed, in this run or an earlier one),
             // never to a copy that does not exist: it is not written again from the database
-            if (null !== $log) {
+            if ($log instanceof NdjsonCheckpointLog) {
                 try {
                     // sealed: the table has a checkpoint
                     if (!$log->exists()) {

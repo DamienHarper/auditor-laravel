@@ -12,6 +12,7 @@ use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Retention\RetentionPruner;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Tests\Console\CleanAuditLogsCommandTest;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Contracts\Console\Isolatable;
@@ -21,6 +22,8 @@ use Illuminate\Database\Query\Builder;
  * audit:clean, the Artisan command of the RetentionPruner of the Eloquent provider, as the Doctrine provider's
  * CleanAuditLogsCommand: a global cutoff, overridden by the retention policies of the models ("max_age",
  * "max_entries"), or the policies only (--policies, what the scheduled run does).
+ *
+ * @see CleanAuditLogsCommandTest
  */
 final class CleanAuditLogsCommand extends Command implements Isolatable
 {
