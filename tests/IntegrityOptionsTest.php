@@ -21,6 +21,7 @@ use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\UnboundCheckpointPublisher;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
+use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\BindingResolutionException;
@@ -217,6 +218,19 @@ final class IntegrityOptionsTest extends TestCase
         $this->assertInstanceOf(LazyTimestampAuthority::class, $authorities[0]);
 
         $this->assertSame($this->app->make(ClientInterface::class), new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'client')->getValue($authorities[0]->authority()));
+    }
+
+    #[DefineEnvironment('timestampByUrlAndClass')]
+    public function testTheAuthoritiesByUrlUseGuzzleWithTimeoutsWithoutBoundHttpClient(): void
+    {
+        $authorities = $this->app->make(Configuration::class)->getTimestampAuthorities();
+        $this->assertInstanceOf(LazyTimestampAuthority::class, $authorities[0]);
+
+        $client = new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'client')->getValue($authorities[0]->authority());
+        $this->assertInstanceOf(GuzzleClient::class, $client);
+        $config = new \ReflectionProperty(GuzzleClient::class, 'config')->getValue($client);
+        $this->assertIsArray($config);
+        $this->assertSame([10, 30], [$config['connect_timeout'] ?? null, $config['timeout'] ?? null]);
     }
 
     #[DefineEnvironment('timestampByUrlAndClass')]

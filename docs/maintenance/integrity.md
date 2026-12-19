@@ -111,7 +111,9 @@ AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES=/etc/auditor/tsa/freetsa-cacert.pem
 
 `audit:checkpoint` (scheduled or by hand) then timestamps each checkpoint by each authority, the earlier checkpoints
 that one of them missed included: an authority that is down is reported (exit code 1), the seal stays, the next run
-tries again. The authorities given by URL use the PSR-18 client bound in the container, Guzzle otherwise. They are
+tries again. The authorities given by URL use the PSR-18 client bound in the container (give it timeouts: an
+authority that never answers would hold the seal), Guzzle otherwise, with a timeout of 10 seconds to connect and 30
+for the request. They are
 checked at boot (a class that is not an authority, no PSR-18 client), and built at their first use, by a seal: the
 requests and the other commands build none. One that cannot be built then (the container cannot resolve it) is
 reported as an authority that fails, and does not stop the others. Only the checkpoints that verify are timestamped:

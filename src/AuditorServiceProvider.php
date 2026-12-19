@@ -113,6 +113,14 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 class AuditorServiceProvider extends ServiceProvider
 {
     /**
+     * Seconds the Guzzle client of the timestamp authorities given by URL (when no PSR-18 client is bound) waits for a
+     * connection, then for the whole request.
+     */
+    public const int TIMESTAMP_CONNECT_TIMEOUT = 10;
+
+    public const int TIMESTAMP_TIMEOUT = 30;
+
+    /**
      * The Octane events that start an operation (a request, a task or a tick) in a worker.
      */
     private const array OCTANE_OPERATIONS = [
@@ -1374,7 +1382,8 @@ class AuditorServiceProvider extends ServiceProvider
     {
         $client = match (true) {
             $this->app->bound(ClientInterface::class) => $this->app->make(ClientInterface::class),
-            class_exists(GuzzleClient::class) => new GuzzleClient(),
+            // with timeouts: an authority that never answers must fail the seal, not hold it (and its isolation lock)
+            class_exists(GuzzleClient::class) => new GuzzleClient(['connect_timeout' => self::TIMESTAMP_CONNECT_TIMEOUT, 'timeout' => self::TIMESTAMP_TIMEOUT]),
             default => null,
         };
         $factory = match (true) {
