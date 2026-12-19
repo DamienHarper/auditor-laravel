@@ -177,7 +177,7 @@ php artisan audit:integrity:adopt --seal      # chain, then seal right away
 | Argument / option | Description                                                                          |
 |-------------------|--------------------------------------------------------------------------------------|
 | `models`          | Models (class names) whose audit table is adopted, every chained audit table by default |
-| `--batch-size`    | Entries chained per transaction (1000)                                               |
+| `--batch-size`    | Entries chained (or unchained, with `--abandon`) per transaction (1000)              |
 | `--seal`          | Seal each adopted table right away (needs the signing key)                           |
 | `--dry-run`       | Count the entries to chain, change nothing                                           |
 | `--abandon`       | Abandon the adoption in progress: the old entries it chained are unchained again     |
@@ -187,7 +187,10 @@ since the activation after them. It freezes those entries as they are when it ru
 nothing. It is refused once a table has a checkpoint: run it right after enabling `integrity`, before the first
 scheduled seal. Until it is finished, the seals, prunes and redactions of
 the table are refused (`audit:clean` cleans the other tables, then exits with 1) and `audit:verify` fails with the `adoption_in_progress` notice: if it is interrupted, run it
-again, it goes on where it stopped; if it cannot finish, `--abandon` puts the old entries out of the chain again. See
+again, it goes on where it stopped; if it cannot finish, `--abandon` puts the old entries out of the chain again, from
+the last one down, by batches (the writes to the table wait for one batch at a time; an interrupted abandon goes on when
+it runs again). The link of the entries chained since the activation locks the writes to the table while it rewrites
+them: adopt right after enabling `integrity`, while they are few. See
 [Adopting existing entries](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-adopting-existing-entries).
 
 ## ✅ Verifying

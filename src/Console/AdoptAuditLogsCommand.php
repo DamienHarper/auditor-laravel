@@ -23,7 +23,7 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
 {
     protected $signature = 'audit:integrity:adopt
                             {models?* : Models (FQCN) whose audit table is adopted, every chained audit table by default}
-                            {--batch-size='.AuditAdopter::BATCH_SIZE.' : Entries chained per transaction}
+                            {--batch-size='.AuditAdopter::BATCH_SIZE.' : Entries chained (or unchained, with --abandon) per transaction}
                             {--seal : Seal each adopted table right away (needs the signing key)}
                             {--dry-run : Count the entries to chain, change nothing}
                             {--abandon : Abandon the adoption in progress: the old entries it chained are unchained again}';
@@ -89,7 +89,7 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
         }
 
         if ($abandon) {
-            return $this->abandon($manager, array_keys($tables));
+            return $this->abandon($manager, array_keys($tables), (int) $batchSize);
         }
 
         // a table that cannot be adopted does not stop the others
@@ -159,13 +159,13 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
     /**
      * @param list<string> $tables
      */
-    private function abandon(IntegrityManager $manager, array $tables): int
+    private function abandon(IntegrityManager $manager, array $tables, int $batchSize): int
     {
         $rows = [];
         $failed = false;
         foreach ($tables as $auditTable) {
             try {
-                $unchained = $manager->abandonAdoption($auditTable);
+                $unchained = $manager->abandonAdoption($auditTable, $batchSize);
                 $rows[] = [$auditTable, $unchained ?? 'no adoption in progress'];
             } catch (\Throwable $throwable) {
                 $this->output->getErrorStyle()->error(\sprintf('The adoption of the audit table "%s" could not be abandoned: %s', $auditTable, $throwable->getMessage()));

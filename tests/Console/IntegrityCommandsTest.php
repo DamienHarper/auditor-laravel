@@ -9,6 +9,7 @@ use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
+use DH\Auditor\Integrity\EntryHasher;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
@@ -24,6 +25,7 @@ use DH\AuditorLaravel\Tests\Fixtures\Integrity\ThrowingTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
@@ -620,10 +622,11 @@ final class IntegrityCommandsTest extends TestCase
             ->assertExitCode(1)
         ;
         $this->assertTrue($manager->hasAdoptionInProgress('posts_audit'));
+        $this->assertSame(0, DB::connection('testing')->table('posts_audit')->where('object_id', '=', 'old')->whereNotNull('hash')->count(), 'The old entries are unchained by batches before the adoption is cleared.');
         DB::connection('testing')->statement('DROP TRIGGER kept');
 
         $this->artisan('audit:integrity:adopt', ['--abandon' => true])
-            ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 1]])
+            ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 0]])
             ->expectsOutput('Abandoned: the old entries are out of the chain again, run audit:verify to check the tables.')
             ->assertExitCode(0)
         ;
@@ -636,6 +639,37 @@ final class IntegrityCommandsTest extends TestCase
             ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 'no adoption in progress']])
             ->assertExitCode(0)
         ;
+    }
+
+    public function testAnAdoptionIsAbandonedByBatchesOfTheBatchSize(): void
+    {
+        foreach (['PT2M', 'PT1M'] as $age) {
+            DB::connection('testing')->table('posts_audit')->insert(['schema_version' => 2, 'type' => 'update', 'object_id' => 'old', 'diffs' => '{}', 'created_at' => new \DateTimeImmutable()->sub(new \DateInterval($age))->format('Y-m-d H:i:s')]);
+        }
+
+        $this->writePosts();
+        // the old entries chained by a run that could not link the others
+        $rows = DB::connection('testing')->table('posts_audit')->where('object_id', '=', 'old')->orderBy('id')->get()->map(static fn (object $row): array => (array) $row)->all();
+        DB::connection('testing')->table('audit_chain')->where('audit_table', '=', 'posts_audit')->update(['adoption' => $rows[1]['id']]);
+        $previous = EntryHasher::GENESIS;
+        foreach ($rows as $row) {
+            $hash = EntryHasher::hash($row, $previous);
+            DB::connection('testing')->table('posts_audit')->where('id', '=', $row['id'])->update(['hash' => $hash, 'previous_hash' => $previous]);
+            $previous = $hash;
+        }
+
+        $batches = 0;
+        DB::connection('testing')->listen(static function (QueryExecuted $query) use (&$batches): void {
+            if (str_starts_with($query->sql, 'select "id" from "posts_audit"')) {
+                ++$batches;
+            }
+        });
+
+        $this->artisan('audit:integrity:adopt', ['--abandon' => true, '--batch-size' => '1'])
+            ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 2]])
+            ->assertExitCode(0)
+        ;
+        $this->assertSame(3, $batches, 'One entry per batch, then the batch that finds none left.');
     }
 
     public function testAnAdoptedTableThatCannotBeSealedIsReported(): void
