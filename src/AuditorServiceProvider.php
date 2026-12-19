@@ -829,8 +829,11 @@ class AuditorServiceProvider extends ServiceProvider
                 throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.timestamp.%s" option must be a list of paths to PEM files, or a comma-separated string of them.', $key));
             }
 
+            // relative to the base path of the application, as "anchor.path": never to the working directory
+            $application = Container::getInstance();
+
             /** @var list<string> $certificates */
-            $normalized[$key] = $certificates;
+            $normalized[$key] = array_map(static fn (string $certificate): string => !self::isAbsolutePath($certificate) && $application instanceof Application ? $application->basePath($certificate) : $certificate, $certificates);
         }
 
         return $normalized;

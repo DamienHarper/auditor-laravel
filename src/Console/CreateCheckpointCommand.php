@@ -88,8 +88,8 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             } catch (\Throwable $throwable) {
                 $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be sealed: %s', $auditTable, $throwable->getMessage()));
                 $failed = true;
-
-                continue;
+                // its earlier checkpoints are still timestamped and anchored
+                $checkpoint = false;
             }
 
             // the checkpoints of the table not timestamped yet, this one and those an earlier run could not timestamp
@@ -110,12 +110,15 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             // never to a copy that does not exist: it is not written again from the database
             if ($log instanceof NdjsonCheckpointLog) {
                 try {
-                    // sealed: the table has a checkpoint
-                    if (!$log->exists()) {
+                    // a table never sealed (its seal failed) has nothing to anchor
+                    $checkpoints = $manager->getCheckpoints($auditTable);
+                    if ([] === $checkpoints) {
+                        $published = [];
+                    } elseif (!$log->exists()) {
                         $this->output->getErrorStyle()->warning(\sprintf('The anchored copy does not exist, although "%s" has checkpoints: create it empty to append them, unless it was deleted.', $auditTable));
                         $published = [];
                     } else {
-                        $published = $log->publishMissing($manager->getCheckpoints($auditTable));
+                        $published = $log->publishMissing($checkpoints);
                     }
 
                     if ([] !== $published) {
@@ -127,14 +130,15 @@ final class CreateCheckpointCommand extends Command implements Isolatable
                 }
             }
 
-            $rows[] = $checkpoint instanceof Checkpoint
-                ? [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-', \count($timestamped)]
-                : [$auditTable, 'already sealed', '-', '-', \count($timestamped)];
+            $rows[] = match (true) {
+                $checkpoint instanceof Checkpoint => [$auditTable, $checkpoint->id ?? '-', $checkpoint->entryId ?? '-', $checkpoint->keyId ?? '-', \count($timestamped)],
+                false === $checkpoint => [$auditTable, 'not sealed', '-', '-', \count($timestamped)],
+                default => [$auditTable, 'already sealed', '-', '-', \count($timestamped)],
+            };
         }
 
-        if ([] !== $rows) {
-            $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], $rows);
-        }
+        // every table is listed, sealed or not
+        $this->table(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], $rows);
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }

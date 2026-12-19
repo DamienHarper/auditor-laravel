@@ -209,7 +209,7 @@ final class IntegrityCommandsTest extends TestCase
 
         $this->artisan('audit:checkpoint')
             ->expectsOutputToContain('The audit table "posts_audit" could not be sealed:')
-            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['users_audit', 1, 1, KeyPair::keyId(self::keyPair()->publicKey), 0]])
+            ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 'not sealed', '-', '-', 0], ['users_audit', 1, 1, KeyPair::keyId(self::keyPair()->publicKey), 0]])
             ->assertExitCode(1)
         ;
         $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->where('audit_table', 'posts_audit')->count());
@@ -502,6 +502,46 @@ final class IntegrityCommandsTest extends TestCase
                 ->expectsOutputToContain('The checkpoints of "posts_audit" could not be appended')
                 ->assertExitCode(1)
             ;
+        } finally {
+            @unlink(self::anchorPath());
+        }
+    }
+
+    #[DefineEnvironment('timestampAndAnchor')]
+    public function testTheCheckpointsOfATableThatCannotBeSealedAreStillTimestampedAndAnchored(): void
+    {
+        $this->writePosts();
+        $adoption = static fn (?int $value): int => DB::connection('testing')->table('audit_chain')->where('audit_table', 'posts_audit')->update(['adoption' => $value]);
+
+        try {
+            // never sealed: nothing to timestamp nor to anchor, even without the copy
+            $adoption(1);
+            $this->artisan('audit:checkpoint')
+                ->expectsOutputToContain('The audit table "posts_audit" could not be sealed:')
+                ->doesntExpectOutputToContain('The anchored copy does not exist')
+                ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 'not sealed', '-', '-', 0]])
+                ->assertExitCode(1)
+            ;
+
+            // sealed earlier, but neither timestamped nor anchored, then refused (an adoption in progress)
+            $adoption(null);
+            touch(self::anchorPath());
+            $manager = new IntegrityManager($this->app->make(EloquentProvider::class));
+            $manager->seal('posts_audit');
+            file_put_contents(self::anchorPath(), '');
+            $this->writePosts();
+            $adoption(1);
+
+            $this->artisan('audit:checkpoint')
+                ->expectsOutputToContain('The audit table "posts_audit" could not be sealed:')
+                ->expectsOutputToContain('1 checkpoint(s) of "posts_audit"')
+                ->expectsTable(['Audit table', 'Checkpoint', 'Sealed entry', 'Key', 'Timestamps added'], [['posts_audit', 'not sealed', '-', '-', 1]])
+                ->assertExitCode(1)
+            ;
+            $checkpoints = $manager->getCheckpoints('posts_audit');
+            $this->assertCount(1, $checkpoints);
+            $this->assertTrue($checkpoints[0]->isTimestampedBy('fake'));
+            $this->assertSame([$checkpoints[0]->id], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
         } finally {
             @unlink(self::anchorPath());
         }

@@ -73,7 +73,8 @@ AUDITOR_INTEGRITY_SCHEDULE="*/10 * * * *"   # every 10 minutes
 The schedule runs `php artisan audit:checkpoint --isolated` through the
 [Laravel scheduler](https://laravel.com/docs/scheduling) (`schedule:run` from cron, or `schedule:work`). It needs the
 signing key: a schedule without it throws when auditor starts. A table whose last entry is already sealed is left as
-it is. A table that cannot be sealed is reported and does not stop the others, and so is a table whose checkpoint is
+it is. A table that cannot be sealed is reported (listed as `not sealed`, its earlier checkpoints still timestamped and
+copied to `anchor.path`) and does not stop the others, and so is a table whose checkpoint is
 stored but whose `CheckpointCreatedEvent` listener failed (it is listed with its checkpoint); the command then exits
 with a failure. The command can also be run by hand, for some models only:
 
@@ -108,6 +109,9 @@ AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES=/etc/auditor/tsa/freetsa-cacert.pem
     'untrusted_certificates' => [],
 ],
 ```
+
+A relative certificate path (`config/tsa/freetsa-cacert.pem`) is resolved against the base path of the application,
+never the working directory of the process.
 
 `audit:checkpoint` (scheduled or by hand) then timestamps each checkpoint by each authority, the earlier checkpoints
 that one of them missed included: an authority that is down is reported (exit code 1), the seal stays, the next run
