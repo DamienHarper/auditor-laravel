@@ -307,8 +307,9 @@ table in the transaction of the change (head locked in `audit_chain`, +2 stateme
 `audit:schema:update` after turning it on. Seals (`audit:checkpoint`, scheduled by `integrity.checkpoint.schedule`)
 are stored in `audit_checkpoint` and dispatched as `CheckpointCreatedEvent` (`Event::listen()`) to be kept elsewhere
 (a listener that fails becomes a `CheckpointDispatchException` holding the stored checkpoint); `integrity.anchor.path`
-appends them to a file (relative to the base path, before the listeners of the application; `audit:checkpoint` appends
-those missing, `audit:verify --anchor` compares and fails on a copy unreadable, or missing while a table has checkpoints), `integrity.timestamp.authorities` (RFC 3161 URLs, through
+appends them to a file (relative to the base path, before the listeners of the application, its failure thrown after
+them; `audit:checkpoint` appends those missing to an existing file, `audit:verify --anchor` compares, `anchor_unavailable`
+for a copy unreadable, or missing while a table has checkpoints), `integrity.timestamp.authorities` (RFC 3161 URLs, through
 Guzzle or the bound PSR-18 client) timestamps them, `integrity.verify.schedule` schedules `audit:verify
 --dispatch-events` (`ChainVerifiedEvent` per table). `audit:integrity:adopt` chains the entries written before.
 Retention deletes only the start of a chained table (`prune` checkpoint); erase personal data with

@@ -114,12 +114,6 @@ class AuditorServiceProvider extends ServiceProvider
     /**
      * The Octane events that start an operation (a request, a task or a tick) in a worker.
      */
-    /**
-     * Priority of the listener copying the checkpoints outside of the database: before the one handing the event to
-     * Laravel's dispatcher, whose listeners could fail or stop the propagation.
-     */
-    public const int ANCHOR_PRIORITY = 1_024;
-
     private const array OCTANE_OPERATIONS = [
         'Laravel\Octane\Events\RequestReceived',
         'Laravel\Octane\Events\TaskReceived',
@@ -144,19 +138,31 @@ class AuditorServiceProvider extends ServiceProvider
                 $event->setPayload($copy->getPayload());
             });
 
-            // A checkpoint is committed when it is dispatched: Event::listen(CheckpointCreatedEvent::class, …)
-            // publishes it outside of the database
-            $dispatcher->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event): void {
-                Container::getInstance()->make('events')->dispatch($event);
-            });
-
-            // "auditor.integrity.anchor": a copy of each committed checkpoint outside of the database (a failure is
-            // reported as a CheckpointDispatchException, the checkpoint stays)
+            // A checkpoint is committed when it is dispatched: "auditor.integrity.anchor" copies it outside of the
+            // database, then Event::listen(CheckpointCreatedEvent::class, …) publishes it. The copy is made first, so
+            // that a listener of the application that fails does not skip it, and its failure is thrown after them, so
+            // that it does not skip them either (reported as a CheckpointDispatchException, the checkpoint stays)
             $dispatcher->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event): void {
                 $container = Container::getInstance();
-                $anchor = self::integrityOptions($container->make('config')->get('auditor.integrity'))['anchor'];
-                new CheckpointPublishers(self::checkpointPublishers($anchor, $container))($event->checkpoint);
-            }, self::ANCHOR_PRIORITY);
+                $failure = null;
+
+                try {
+                    $anchor = self::integrityOptions($container->make('config')->get('auditor.integrity'))['anchor'];
+                    new CheckpointPublishers(self::checkpointPublishers($anchor, $container))($event->checkpoint);
+                } catch (\Throwable $throwable) {
+                    $failure = $throwable;
+                }
+
+                try {
+                    $container->make('events')->dispatch($event);
+                } catch (\Throwable $throwable) {
+                    throw $failure ?? $throwable;
+                }
+
+                if ($failure instanceof \Throwable) {
+                    throw $failure;
+                }
+            });
 
             return $dispatcher;
         });
@@ -1276,19 +1282,24 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * The publishers of "auditor.integrity.anchor": the file of "path", then the "publishers", built by the container.
+     * The publishers of "auditor.integrity.anchor": the file of "path", then the "publishers", built by the container
+     * when used.
      *
      * @param array{path: null|string, publishers: list<string>} $anchor
      *
-     * @return list<CheckpointPublisherInterface>
+     * @return list<CheckpointPublisherInterface|(\Closure(): CheckpointPublisherInterface)>
      */
     private static function checkpointPublishers(array $anchor, Container $container): array
     {
         $publishers = null === $anchor['path'] ? [] : [new NdjsonCheckpointLog($anchor['path'])];
         foreach ($anchor['publishers'] as $class) {
-            $publisher = $container->make($class);
-            \assert($publisher instanceof CheckpointPublisherInterface);
-            $publishers[] = $publisher;
+            // built when used: a publisher that cannot be built fails alone
+            $publishers[] = static function () use ($container, $class): CheckpointPublisherInterface {
+                $publisher = $container->make($class);
+                \assert($publisher instanceof CheckpointPublisherInterface);
+
+                return $publisher;
+            };
         }
 
         return $publishers;

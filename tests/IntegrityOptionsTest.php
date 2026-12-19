@@ -17,9 +17,11 @@ use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\AuditorLaravel\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
+use DH\AuditorLaravel\Tests\Fixtures\Integrity\UnboundCheckpointPublisher;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Event as Events;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -140,6 +142,43 @@ final class IntegrityOptionsTest extends TestCase
         } catch (\RuntimeException $exception) {
             $this->assertSame('Unreachable chat.', $exception->getMessage());
             $this->assertCount(1, new NdjsonCheckpointLog($path)->read());
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testACopyThatFailsDoesNotSkipTheListenersOfTheApplication(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'anchor');
+        $this->assertIsString($path);
+        unlink($path);
+        config()->set('auditor.integrity.anchor', ['path' => $path, 'publishers' => [UnboundCheckpointPublisher::class, MemoryCheckpointPublisher::class]]);
+        $heard = [];
+        Events::listen(static function (CheckpointCreatedEvent $event) use (&$heard): void {
+            $heard[] = $event->checkpoint->id;
+        });
+        $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, new \DateTimeImmutable(), id: 1);
+
+        try {
+            $this->app->make(EventDispatcher::class)->dispatch(new CheckpointCreatedEvent($checkpoint));
+            $this->fail('The failure of the copy should be thrown.');
+        } catch (BindingResolutionException $bindingResolutionException) {
+            $this->assertStringContainsString(UnboundCheckpointPublisher::class, $bindingResolutionException->getMessage());
+            $this->assertSame([1], $heard, 'The listeners of the application ran.');
+            $this->assertCount(1, new NdjsonCheckpointLog($path)->read(), 'A publisher that cannot be built fails alone.');
+        }
+
+        // a listener of the application that fails too: the first failure is thrown
+        Events::listen(static function (CheckpointCreatedEvent $event): never {
+            throw new \RuntimeException('Unreachable chat.');
+        });
+
+        try {
+            $this->app->make(EventDispatcher::class)->dispatch(new CheckpointCreatedEvent($checkpoint));
+            $this->fail('The failure of the copy should be thrown.');
+        } catch (BindingResolutionException $bindingResolutionException) {
+            $this->assertStringContainsString(UnboundCheckpointPublisher::class, $bindingResolutionException->getMessage());
+            $this->assertSame([1, 1], $heard);
         } finally {
             @unlink($path);
         }

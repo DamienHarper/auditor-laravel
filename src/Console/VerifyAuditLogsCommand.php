@@ -9,6 +9,7 @@ use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\IntegrityReport;
 use DH\Auditor\Integrity\Violation;
+use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
 use Illuminate\Console\Command;
@@ -74,11 +75,11 @@ final class VerifyAuditLogsCommand extends Command
             return 'json' === $format ? $this->json([]) : self::SUCCESS;
         }
 
-        // a copy that cannot be read does not stop the verification: the tables are verified without it, and the
-        // command fails
+        // a copy that cannot be read does not stop the verification: the tables are verified without it, and each
+        // report says so (anchor_unavailable), so that the verification fails
         $log = null;
         $anchored = null;
-        $anchorFailed = false;
+        $unreadable = false;
         $anchor = $this->option('anchor');
         if (\is_string($anchor) && '' !== $anchor) {
             $log = new NdjsonCheckpointLog($anchor);
@@ -88,18 +89,19 @@ final class VerifyAuditLogsCommand extends Command
                 $anchored = $log->exists() ? $log->read() : null;
             } catch (InvalidArgumentException $invalidArgumentException) {
                 $this->output->getErrorStyle()->error($invalidArgumentException->getMessage().' The tables are verified without it.');
-                $anchorFailed = true;
+                $unreadable = true;
             }
         }
 
         $reports = [];
         foreach (array_keys($tables) as $auditTable) {
-            if ($log instanceof NdjsonCheckpointLog && null === $anchored && !$anchorFailed && [] !== $manager->getCheckpoints($auditTable)) {
-                $this->output->getErrorStyle()->error(\sprintf('The anchored copy "%s" does not exist, although "%s" has checkpoints: they were never published, or the copy was deleted.', $anchor, $auditTable));
-                $anchorFailed = true;
+            $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
+            if ($unreadable) {
+                $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" cannot be read: the table was verified without it.', $anchor)));
+            } elseif ($log instanceof NdjsonCheckpointLog && null === $anchored && [] !== $manager->getCheckpoints($auditTable)) {
+                $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', $anchor)));
             }
 
-            $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
             if (true === $this->option('dispatch-events')) {
                 Event::dispatch(new ChainVerifiedEvent($report));
             }
@@ -108,10 +110,10 @@ final class VerifyAuditLogsCommand extends Command
         }
 
         if ('json' === $format) {
-            return $this->json($reports, $anchorFailed);
+            return $this->json($reports);
         }
 
-        $valid = !$anchorFailed;
+        $valid = true;
         foreach ($reports as $report) {
             $valid = $this->text($report) && $valid;
         }
@@ -122,9 +124,9 @@ final class VerifyAuditLogsCommand extends Command
     /**
      * @param list<IntegrityReport> $reports
      */
-    private function json(array $reports, bool $anchorFailed = false): int
+    private function json(array $reports): int
     {
-        $valid = !$anchorFailed && array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
+        $valid = array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
         $this->output->writeln(json_encode([
             'valid' => $valid,
             'tables' => array_map(static fn (IntegrityReport $report): array => $report->toArray(), $reports),

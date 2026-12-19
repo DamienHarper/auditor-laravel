@@ -9,13 +9,14 @@ use DH\Auditor\Integrity\Checkpoint;
 
 /**
  * Copies a committed checkpoint outside of the database ("auditor.integrity.anchor"), as the bundle's
- * CheckpointAnchorListener: every publisher is tried, then the first failure is thrown, so that the provider reports
- * the checkpoint as stored but not published (CheckpointDispatchException) and "audit:checkpoint" exits with 1.
+ * CheckpointAnchorListener: every publisher is tried, a publisher that cannot be built included (given as a closure,
+ * built when used), then the first failure is thrown, so that the provider reports the checkpoint as stored but not
+ * published (CheckpointDispatchException) and "audit:checkpoint" exits with 1.
  */
 final readonly class CheckpointPublishers
 {
     /**
-     * @param list<CheckpointPublisherInterface> $publishers
+     * @param list<CheckpointPublisherInterface|(\Closure(): CheckpointPublisherInterface)> $publishers
      */
     public function __construct(private array $publishers) {}
 
@@ -27,7 +28,7 @@ final readonly class CheckpointPublishers
         $failure = null;
         foreach ($this->publishers as $publisher) {
             try {
-                $publisher->publish($checkpoint);
+                ($publisher instanceof \Closure ? $publisher() : $publisher)->publish($checkpoint);
             } catch (\Throwable $throwable) {
                 $failure ??= $throwable;
             }

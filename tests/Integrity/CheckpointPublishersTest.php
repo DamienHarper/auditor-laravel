@@ -23,12 +23,12 @@ final class CheckpointPublishersTest extends TestCase
         $checkpoint = new Checkpoint('posts_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'), id: 1);
 
         try {
-            new CheckpointPublishers([new MemoryCheckpointPublisher(fails: true), $up])($checkpoint);
+            new CheckpointPublishers([new MemoryCheckpointPublisher(fails: true), static fn (): never => throw new \LogicException('Not buildable.'), static fn (): MemoryCheckpointPublisher => $up])($checkpoint);
             $this->fail('The failure of a publisher should be thrown.');
         } catch (\RuntimeException $runtimeException) {
-            $this->assertSame('The publisher is down.', $runtimeException->getMessage());
+            $this->assertSame('The publisher is down.', $runtimeException->getMessage(), 'The first failure is thrown.');
         }
 
-        $this->assertSame([$checkpoint], $up->published);
+        $this->assertSame([$checkpoint], $up->published, 'Every publisher is tried, a publisher that cannot be built included.');
     }
 }

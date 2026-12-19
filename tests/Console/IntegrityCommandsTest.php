@@ -10,6 +10,7 @@ use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
 use DH\AuditorLaravel\Console\AdoptAuditLogsCommand;
@@ -241,7 +242,11 @@ final class IntegrityCommandsTest extends TestCase
             ->assertExitCode(0)
         ;
         // refused once a table has a checkpoint (on the error output)
-        $this->artisan('audit:integrity:adopt')->assertExitCode(1);
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:integrity:adopt', [], $output));
+        $errors = self::flat($output->getErrorOutput()->fetch());
+        $this->assertStringContainsString('has checkpoints', $errors);
+        $this->assertStringNotContainsString('in progress', $errors, 'No adoption started.');
         $this->artisan('audit:integrity:adopt', ['--batch-size' => '0'])->assertExitCode(2);
     }
 
@@ -290,25 +295,53 @@ final class IntegrityCommandsTest extends TestCase
             // a copy not created yet: nothing to compare for a table without checkpoint
             $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing'])->assertExitCode(0);
             $this->artisan('audit:checkpoint')->assertExitCode(0);
-            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing'])
-                ->expectsOutputToContain('does not exist')
-                ->expectsOutput('The chain is intact.')
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing', '--dispatch-events' => true])
+                ->expectsOutput('3 chained entries, 1 checkpoints, last entry #3.')
+                ->expectsOutputToContain('anchor_unavailable')
                 ->assertExitCode(1)
             ;
+            $this->assertSame([\sprintf('The anchored copy "%s.missing" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', self::anchorPath())], array_map(static fn (Violation $violation): string => $violation->message, $reports[1]->getViolations()), 'The report of the event says it.');
+            $this->assertSame(1, Artisan::call('audit:verify', ['--anchor' => self::anchorPath().'.missing', '--format' => 'json']));
+            $json = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertIsArray($json);
+            $this->assertFalse($json['valid']);
+            $this->assertSame(['anchor_unavailable'], array_column($json['tables'][0]['violations'], 'kind'));
 
             // a copy that cannot be read: the tables are verified without it
             file_put_contents(self::anchorPath().'.broken', "not json\n");
-            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken'])
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken', '--dispatch-events' => true])
                 ->expectsOutputToContain('is not JSON')
-                ->doesntExpectOutputToContain('does not exist')
-                ->expectsOutput('The chain is intact.')
+                ->expectsOutput('3 chained entries, 1 checkpoints, last entry #3.')
+                ->expectsOutputToContain('anchor_unavailable')
                 ->assertExitCode(1)
             ;
-            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken', '--format' => 'json'])->assertExitCode(1);
+            $this->assertSame([\sprintf('The anchored copy "%s.broken" cannot be read: the table was verified without it.', self::anchorPath())], array_map(static fn (Violation $violation): string => $violation->message, $reports[2]->getViolations()));
+
+            // a copy that holds the checkpoints
+            unlink(self::anchorPath().'.broken');
+            foreach (new IntegrityManager($this->app->make(EloquentProvider::class))->getCheckpoints('posts_audit') as $checkpoint) {
+                new NdjsonCheckpointLog(self::anchorPath().'.broken')->publish($checkpoint);
+            }
+
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken'])
+                ->expectsOutput('The chain is intact.')
+                ->assertExitCode(0)
+            ;
         } finally {
             @unlink(self::anchorPath());
             @unlink(self::anchorPath().'.broken');
         }
+    }
+
+    public function testAnAdoptionThatCannotBeCheckedDoesNotStopTheCommand(): void
+    {
+        DB::connection('testing')->table('posts_audit')->insert(['schema_version' => 2, 'type' => 'update', 'object_id' => 'old', 'diffs' => '{}', 'created_at' => new \DateTimeImmutable()->sub(new \DateInterval('PT1M'))->format('Y-m-d H:i:s')]);
+        $this->writePosts();
+        DB::connection('testing')->statement('DROP TABLE audit_chain');
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:integrity:adopt', [], $output));
+        $this->assertStringContainsString('The adoption of "posts_audit" may be in progress (it could not be checked): no checkpoint can be written until it is finished.', self::flat($output->getErrorOutput()->fetch()));
     }
 
     #[DefineEnvironment('timestampAndAnchor')]
@@ -331,13 +364,22 @@ final class IntegrityCommandsTest extends TestCase
                 ->assertExitCode(0)
             ;
 
-            // a copy that does not exist is not written again from the database
+            // a copy that does not exist is not written again from the database, nor does it fail the run (a table
+            // sealed before the copy was configured)
             unlink(self::anchorPath());
+            $output = new BufferedConsoleOutput();
+            $this->assertSame(0, Artisan::call('audit:checkpoint', [], $output));
+            $errors = self::flat($output->getErrorOutput()->fetch());
+            $this->assertStringContainsString('The anchored copy does not exist, although "posts_audit" has checkpoints: create it empty to append them, unless it was deleted.', $errors);
+            $this->assertStringNotContainsString('could not be appended', $errors);
+            $this->assertFileDoesNotExist(self::anchorPath());
+
+            // a copy that cannot be read fails the run
+            file_put_contents(self::anchorPath(), "not json\n");
             $this->artisan('audit:checkpoint')
                 ->expectsOutputToContain('The checkpoints of "posts_audit" could not be appended')
                 ->assertExitCode(1)
             ;
-            $this->assertFileDoesNotExist(self::anchorPath());
         } finally {
             @unlink(self::anchorPath());
         }
@@ -572,6 +614,14 @@ final class IntegrityCommandsTest extends TestCase
             $table->string('email');
             $table->timestamps();
         });
+    }
+
+    /**
+     * The output without the line breaks of SymfonyStyle.
+     */
+    private static function flat(string $output): string
+    {
+        return (string) preg_replace('/\s+/', ' ', $output);
     }
 
     private static function anchorPath(): string

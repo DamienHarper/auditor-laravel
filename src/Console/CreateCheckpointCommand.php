@@ -110,7 +110,14 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             // never to a copy that does not exist: it is not written again from the database
             if (null !== $log) {
                 try {
-                    $published = $log->publishMissing($manager->getCheckpoints($auditTable));
+                    // sealed: the table has a checkpoint
+                    if (!$log->exists()) {
+                        $this->output->getErrorStyle()->warning(\sprintf('The anchored copy does not exist, although "%s" has checkpoints: create it empty to append them, unless it was deleted.', $auditTable));
+                        $published = [];
+                    } else {
+                        $published = $log->publishMissing($manager->getCheckpoints($auditTable));
+                    }
+
                     if ([] !== $published) {
                         $this->output->getErrorStyle()->warning(\sprintf('%d checkpoint(s) of "%s" missing from the anchored copy appended to it.', \count($published), $auditTable));
                     }
