@@ -236,7 +236,8 @@ return [
     | the container or Guzzle; 'trusted_certificates': the PEM files of their
     | root certificates, to verify the timestamps.
     | 'anchor.path': a file each checkpoint is appended to once committed
-    | (put it on a write-once storage), compared by "audit:verify --anchor";
+    | (put it on a write-once storage; relative to the base path), compared
+    | by "audit:verify --anchor";
     | 'anchor.publishers': other CheckpointPublisherInterface classes.
     | 'verify.schedule': a cron expression ("@daily") that schedules
     | "audit:verify" (against 'anchor.path' when set): a ChainVerifiedEvent

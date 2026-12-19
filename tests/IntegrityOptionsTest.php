@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests;
 
+use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\Checkpoint;
+use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
@@ -17,12 +21,14 @@ use DH\AuditorLaravel\Tests\Fixtures\Post;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Event as Events;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 /**
  * The "integrity" options of config/auditor.php, and the "integrity" option of a model.
@@ -103,6 +109,40 @@ final class IntegrityOptionsTest extends TestCase
         // empty values of the environment
         $options = AuditorServiceProvider::integrityOptions(['verify' => ['schedule' => '', 'from_last_seal' => '']]);
         $this->assertSame(['schedule' => null, 'from_last_seal' => false], $options['verify']);
+    }
+
+    #[TestWith(['/mnt/worm/checkpoints.ndjson', '/mnt/worm/checkpoints.ndjson'])]
+    #[TestWith(['C:\audit\checkpoints.ndjson', 'C:\audit\checkpoints.ndjson'])]
+    #[TestWith(['c:/audit/checkpoints.ndjson', 'c:/audit/checkpoints.ndjson'])]
+    #[TestWith(['\\\server\share\checkpoints.ndjson', '\\\server\share\checkpoints.ndjson'])]
+    #[TestWith(['s3://bucket/checkpoints.ndjson', 's3://bucket/checkpoints.ndjson'])]
+    #[TestWith(['storage/checkpoints.ndjson', null])]
+    #[TestWith(['./var/c:/checkpoints.ndjson', null])]
+    public function testARelativeAnchorPathIsResolvedAgainstTheBasePath(string $path, ?string $resolved): void
+    {
+        $this->assertSame($resolved ?? $this->app->basePath($path), AuditorServiceProvider::integrityOptions(['anchor' => ['path' => $path]])['anchor']['path']);
+    }
+
+    public function testTheAnchoredCopyIsWrittenBeforeTheListenersOfTheApplication(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'anchor');
+        $this->assertIsString($path);
+        unlink($path);
+        config()->set('auditor.integrity.anchor.path', $path);
+        Events::listen(static function (CheckpointCreatedEvent $event): never {
+            throw new \RuntimeException('Unreachable chat.');
+        });
+        $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, new \DateTimeImmutable(), id: 1);
+
+        try {
+            $this->app->make(EventDispatcher::class)->dispatch(new CheckpointCreatedEvent($checkpoint));
+            $this->fail('The listener of the application did not run.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Unreachable chat.', $exception->getMessage());
+            $this->assertCount(1, new NdjsonCheckpointLog($path)->read());
+        } finally {
+            @unlink($path);
+        }
     }
 
     #[DefineEnvironment('timestampByUrlAndClass')]

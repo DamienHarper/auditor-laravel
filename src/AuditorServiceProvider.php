@@ -114,6 +114,12 @@ class AuditorServiceProvider extends ServiceProvider
     /**
      * The Octane events that start an operation (a request, a task or a tick) in a worker.
      */
+    /**
+     * Priority of the listener copying the checkpoints outside of the database: before the one handing the event to
+     * Laravel's dispatcher, whose listeners could fail or stop the propagation.
+     */
+    public const int ANCHOR_PRIORITY = 1_024;
+
     private const array OCTANE_OPERATIONS = [
         'Laravel\Octane\Events\RequestReceived',
         'Laravel\Octane\Events\TaskReceived',
@@ -150,7 +156,7 @@ class AuditorServiceProvider extends ServiceProvider
                 $container = Container::getInstance();
                 $anchor = self::integrityOptions($container->make('config')->get('auditor.integrity'))['anchor'];
                 new CheckpointPublishers(self::checkpointPublishers($anchor, $container))($event->checkpoint);
-            });
+            }, self::ANCHOR_PRIORITY);
 
             return $dispatcher;
         });
@@ -828,6 +834,13 @@ class AuditorServiceProvider extends ServiceProvider
             throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.anchor.path" option must be the path of a file; %s given.', get_debug_type($path)));
         }
 
+        // relative to the base path of the application, so that every process writes to the same file whatever its
+        // working directory
+        $application = Container::getInstance();
+        if (null !== $path && !self::isAbsolutePath($path) && $application instanceof Application) {
+            $path = $application->basePath($path);
+        }
+
         $publishers = $anchor['publishers'] ?? [];
         if (!\is_array($publishers) || !array_is_list($publishers) || array_any($publishers, static fn (mixed $publisher): bool => !\is_string($publisher) || !is_a($publisher, CheckpointPublisherInterface::class, true))) {
             throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.anchor.publishers" option must be a list of classes implementing %s.', CheckpointPublisherInterface::class));
@@ -1254,6 +1267,14 @@ class AuditorServiceProvider extends ServiceProvider
      *
      * @throws \InvalidArgumentException when the value is neither
      */
+    /**
+     * Whether a path is absolute: from the root, a Windows drive or share, or a stream wrapper (s3://…).
+     */
+    private static function isAbsolutePath(string $path): bool
+    {
+        return str_starts_with($path, '/') || str_starts_with($path, '\\') || 1 === preg_match('#^([A-Za-z]:[\\\/]|[A-Za-z][A-Za-z0-9+.-]*://)#', $path);
+    }
+
     /**
      * The publishers of "auditor.integrity.anchor": the file of "path", then the "publishers", built by the container.
      *

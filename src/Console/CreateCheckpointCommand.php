@@ -6,9 +6,11 @@ namespace DH\AuditorLaravel\Console;
 
 use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
+use DH\AuditorLaravel\AuditorServiceProvider;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
 
@@ -40,7 +42,9 @@ final class CreateCheckpointCommand extends Command implements Isolatable
         "auditor.integrity.checkpoint.schedule". Each checkpoint is dispatched as a CheckpointCreatedEvent
         once committed, so that a listener can publish it outside of the database ("auditor.integrity.anchor"),
         then timestamped by each authority of "auditor.integrity.timestamp.authorities" (those an authority
-        missed included): an authority that fails is reported, the next run tries again.
+        missed included): an authority that fails is reported, the next run tries again. With
+        "auditor.integrity.anchor.path", the checkpoints missing from the file (a publication that failed) are
+        then appended to it.
         HELP;
 
     public function handle(EloquentProvider $provider): int
@@ -66,6 +70,9 @@ final class CreateCheckpointCommand extends Command implements Isolatable
 
             return self::SUCCESS;
         }
+
+        $anchorPath = AuditorServiceProvider::integrityOptions($this->laravel->make('config')->get('auditor.integrity'))['anchor']['path'];
+        $log = null === $anchorPath ? null : new NdjsonCheckpointLog($anchorPath);
 
         // a table that cannot be sealed does not stop the others
         $rows = [];
@@ -97,6 +104,20 @@ final class CreateCheckpointCommand extends Command implements Isolatable
             foreach ($timestampFailures as $timestampFailure) {
                 $this->output->getErrorStyle()->error(\sprintf('The checkpoints of "%s" could not all be timestamped: %s', $auditTable, $timestampFailure->getMessage()));
                 $failed = true;
+            }
+
+            // the checkpoints missing from the anchored copy (a publication that failed, in this run or an earlier one),
+            // never to a copy that does not exist: it is not written again from the database
+            if (null !== $log) {
+                try {
+                    $published = $log->publishMissing($manager->getCheckpoints($auditTable));
+                    if ([] !== $published) {
+                        $this->output->getErrorStyle()->warning(\sprintf('%d checkpoint(s) of "%s" missing from the anchored copy appended to it.', \count($published), $auditTable));
+                    }
+                } catch (\Throwable $throwable) {
+                    $this->output->getErrorStyle()->error(\sprintf('The checkpoints of "%s" could not be appended to the anchored copy: %s', $auditTable, $throwable->getMessage()));
+                    $failed = true;
+                }
             }
 
             $rows[] = $checkpoint instanceof Checkpoint

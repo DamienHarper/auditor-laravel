@@ -74,20 +74,31 @@ final class VerifyAuditLogsCommand extends Command
             return 'json' === $format ? $this->json([]) : self::SUCCESS;
         }
 
+        // a copy that cannot be read does not stop the verification: the tables are verified without it, and the
+        // command fails
+        $log = null;
         $anchored = null;
+        $anchorFailed = false;
         $anchor = $this->option('anchor');
         if (\is_string($anchor) && '' !== $anchor) {
-            try {
-                $anchored = new NdjsonCheckpointLog($anchor)->read();
-            } catch (InvalidArgumentException $invalidArgumentException) {
-                $this->output->getErrorStyle()->error($invalidArgumentException->getMessage());
+            $log = new NdjsonCheckpointLog($anchor);
 
-                return self::FAILURE;
+            try {
+                // created by the first checkpoint published: a table without checkpoint has nothing to compare
+                $anchored = $log->exists() ? $log->read() : null;
+            } catch (InvalidArgumentException $invalidArgumentException) {
+                $this->output->getErrorStyle()->error($invalidArgumentException->getMessage().' The tables are verified without it.');
+                $anchorFailed = true;
             }
         }
 
         $reports = [];
         foreach (array_keys($tables) as $auditTable) {
+            if ($log instanceof NdjsonCheckpointLog && null === $anchored && !$anchorFailed && [] !== $manager->getCheckpoints($auditTable)) {
+                $this->output->getErrorStyle()->error(\sprintf('The anchored copy "%s" does not exist, although "%s" has checkpoints: they were never published, or the copy was deleted.', $anchor, $auditTable));
+                $anchorFailed = true;
+            }
+
             $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
             if (true === $this->option('dispatch-events')) {
                 Event::dispatch(new ChainVerifiedEvent($report));
@@ -97,10 +108,10 @@ final class VerifyAuditLogsCommand extends Command
         }
 
         if ('json' === $format) {
-            return $this->json($reports);
+            return $this->json($reports, $anchorFailed);
         }
 
-        $valid = true;
+        $valid = !$anchorFailed;
         foreach ($reports as $report) {
             $valid = $this->text($report) && $valid;
         }
@@ -111,9 +122,9 @@ final class VerifyAuditLogsCommand extends Command
     /**
      * @param list<IntegrityReport> $reports
      */
-    private function json(array $reports): int
+    private function json(array $reports, bool $anchorFailed = false): int
     {
-        $valid = array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
+        $valid = !$anchorFailed && array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
         $this->output->writeln(json_encode([
             'valid' => $valid,
             'tables' => array_map(static fn (IntegrityReport $report): array => $report->toArray(), $reports),

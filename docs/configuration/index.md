@@ -610,7 +610,7 @@ run applies the retention policies of the models only. See [Retention](../mainte
 | `integrity.timestamp.authorities` | `array\|string`  | `[]`    | RFC 3161 authorities timestamping each checkpoint: URLs (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES`), `['url', 'policy', 'name']` or `['class' => …]` |
 | `integrity.timestamp.trusted_certificates` | `array\|string` | `[]` | PEM files of the root certificates of the authorities (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES`) |
 | `integrity.timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include |
-| `integrity.anchor.path`          | `?string`          | `null`  | File each checkpoint is appended to once committed (`AUDITOR_INTEGRITY_ANCHOR`) |
+| `integrity.anchor.path`          | `?string`          | `null`  | File each checkpoint is appended to once committed, relative to the base path (`AUDITOR_INTEGRITY_ANCHOR`) |
 | `integrity.anchor.publishers`    | `array`            | `[]`    | Other `CheckpointPublisherInterface` classes each checkpoint is published to |
 | `integrity.verify.schedule`      | `?string`          | `null`  | Cron expression that schedules `audit:verify --dispatch-events` (`AUDITOR_INTEGRITY_VERIFY_SCHEDULE`) |
 | `integrity.verify.from_last_seal` | `bool`            | `false` | The scheduled verification checks the entries written since the last seal only |

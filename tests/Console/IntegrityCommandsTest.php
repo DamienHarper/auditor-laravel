@@ -6,6 +6,8 @@ namespace DH\AuditorLaravel\Tests\Console;
 
 use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Event\CheckpointCreatedEvent;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -285,10 +287,57 @@ final class IntegrityCommandsTest extends TestCase
             ;
             $this->assertCount(1, $reports, 'No event without --dispatch-events.');
 
+            // a copy not created yet: nothing to compare for a table without checkpoint
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing'])->assertExitCode(0);
+            $this->artisan('audit:checkpoint')->assertExitCode(0);
             $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.missing'])
-                ->expectsOutputToContain('cannot be read')
+                ->expectsOutputToContain('does not exist')
+                ->expectsOutput('The chain is intact.')
                 ->assertExitCode(1)
             ;
+
+            // a copy that cannot be read: the tables are verified without it
+            file_put_contents(self::anchorPath().'.broken', "not json\n");
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken'])
+                ->expectsOutputToContain('is not JSON')
+                ->doesntExpectOutputToContain('does not exist')
+                ->expectsOutput('The chain is intact.')
+                ->assertExitCode(1)
+            ;
+            $this->artisan('audit:verify', ['--anchor' => self::anchorPath().'.broken', '--format' => 'json'])->assertExitCode(1);
+        } finally {
+            @unlink(self::anchorPath());
+            @unlink(self::anchorPath().'.broken');
+        }
+    }
+
+    #[DefineEnvironment('timestampAndAnchor')]
+    public function testTheCheckpointsMissingFromTheAnchoredCopyAreAppendedToIt(): void
+    {
+        $this->writePosts();
+
+        try {
+            $this->artisan('audit:checkpoint')->assertExitCode(0);
+            // the publication failed
+            file_put_contents(self::anchorPath(), '');
+
+            $this->artisan('audit:checkpoint')
+                ->expectsOutputToContain('1 checkpoint(s) of "posts_audit"')
+                ->assertExitCode(0)
+            ;
+            $this->assertSame([1], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
+            $this->artisan('audit:checkpoint')
+                ->doesntExpectOutputToContain('checkpoint(s) of')
+                ->assertExitCode(0)
+            ;
+
+            // a copy that does not exist is not written again from the database
+            unlink(self::anchorPath());
+            $this->artisan('audit:checkpoint')
+                ->expectsOutputToContain('The checkpoints of "posts_audit" could not be appended')
+                ->assertExitCode(1)
+            ;
+            $this->assertFileDoesNotExist(self::anchorPath());
         } finally {
             @unlink(self::anchorPath());
         }
