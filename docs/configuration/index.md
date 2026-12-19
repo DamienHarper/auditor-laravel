@@ -44,6 +44,27 @@ return [
         'schedule' => env('AUDITOR_RETENTION_SCHEDULE'),
         'default_max_age' => env('AUDITOR_RETENTION_DEFAULT_MAX_AGE'),
     ],
+    'integrity' => [
+        'enabled' => env('AUDITOR_INTEGRITY', false),
+        'signing_key' => env('AUDITOR_INTEGRITY_SIGNING_KEY'),
+        'verify_keys' => env('AUDITOR_INTEGRITY_VERIFY_KEYS', []),
+        'checkpoint' => [
+            'schedule' => env('AUDITOR_INTEGRITY_SCHEDULE'),
+        ],
+        'timestamp' => [
+            'authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []),
+            'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', []),
+            'untrusted_certificates' => [],
+        ],
+        'anchor' => [
+            'path' => env('AUDITOR_INTEGRITY_ANCHOR'),
+            'publishers' => [],
+        ],
+        'verify' => [
+            'schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'),
+            'from_last_seal' => env('AUDITOR_INTEGRITY_VERIFY_FROM_LAST_SEAL', false),
+        ],
+    ],
     'discover' => [
         app_path('Models'),
     ],
@@ -514,6 +535,7 @@ converts the columns back, without losing data.
 | `roots`           | `array`  | `[]`    | Audit root paths, added to those of [`#[AuditRoot]`](attributes.md#-auditroot) |
 | `max_age`         | `?string` | `null` | Retention: entries older than this ISO 8601 duration are deleted by `audit:clean` (see [Retention](../maintenance/retention.md)) |
 | `max_entries`     | `?int`   | `null`  | Retention: only the N most recent entries are kept by `audit:clean` (digits accepted) |
+| `integrity`       | `?bool`  | `null`  | Chains the entries of the model whatever `integrity.enabled` (`null`: `#[Auditable(integrity:)]`, then `integrity.enabled`; see [Integrity](../maintenance/integrity.md)) |
 
 **Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -576,6 +598,29 @@ another connection than the one of the audited models (`--database=…`, tenant 
 
 Nothing is deleted automatically unless `schedule` is set (`AUDITOR_RETENTION_SCHEDULE="0 3 * * *"`). The scheduled
 run applies the retention policies of the models only. See [Retention](../maintenance/retention.md).
+
+### integrity
+
+| Option                           | Type               | Default | Description |
+|----------------------------------|--------------------|---------|-------------|
+| `integrity.enabled`              | `bool`             | `false` | Chains the entries of every audited model (hash of each entry linked to the one before it) |
+| `integrity.signing_key`          | `?string`          | `null`  | Base64 Ed25519 secret key of the checkpoints (`php artisan audit:integrity:keygen`) |
+| `integrity.verify_keys`          | `array\|string`    | `[]`    | Public keys of the former signing keys (comma-separated in `AUDITOR_INTEGRITY_VERIFY_KEYS`) |
+| `integrity.checkpoint.schedule`  | `?string`          | `null`  | Cron expression (`'*/10 * * * *'`) that schedules `audit:checkpoint`; needs `signing_key` |
+| `integrity.timestamp.authorities` | `array\|string`  | `[]`    | RFC 3161 authorities timestamping each checkpoint: URLs (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES`), `['url', 'policy', 'name']` or `['class' => …]` |
+| `integrity.timestamp.trusted_certificates` | `array\|string` | `[]` | PEM files of the root certificates of the authorities (comma-separated in `AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES`) |
+| `integrity.timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include |
+| `integrity.anchor.path`          | `?string`          | `null`  | File each checkpoint is appended to once committed, relative to the base path; create it empty once (`AUDITOR_INTEGRITY_ANCHOR`) |
+| `integrity.anchor.publishers`    | `array`            | `[]`    | Other `CheckpointPublisherInterface` classes each checkpoint is published to |
+| `integrity.verify.schedule`      | `?string`          | `null`  | Cron expression that schedules `audit:verify --dispatch-events` (`AUDITOR_INTEGRITY_VERIFY_SCHEDULE`) |
+| `integrity.verify.from_last_seal` | `bool`            | `false` | The scheduled verification checks the entries written since the last seal only |
+
+Off by default. Turned on (`AUDITOR_INTEGRITY=true`), the entries are chained in the transaction of the changes, and
+`php artisan audit:verify` finds a modified, deleted, inserted or reordered entry; run `audit:schema:update` (or
+`migrate`) first, which adds the `hash` and `previous_hash` columns and the `audit_chain` and `audit_checkpoint`
+tables. `'integrity' => true` is `enabled` alone. A wrong value throws when auditor starts, as a schedule without
+signing key. Timestamps, the anchored copy, scheduled verifications and `audit:integrity:adopt` (to chain the entries
+written before) are described in [Integrity](../maintenance/integrity.md).
 
 ### user_provider
 
@@ -872,6 +917,12 @@ return [
 'table_suffix'       => env('AUDITOR_TABLE_SUFFIX', '_audit'),
 'batch_size'         => env('AUDITOR_BATCH_SIZE', 'auto'),
 'compression'        => env('AUDITOR_COMPRESSION', false),
+'integrity'          => [
+    'enabled'     => env('AUDITOR_INTEGRITY', false),
+    'signing_key' => env('AUDITOR_INTEGRITY_SIGNING_KEY'),
+    'verify_keys' => env('AUDITOR_INTEGRITY_VERIFY_KEYS', []),
+    'checkpoint'  => ['schedule' => env('AUDITOR_INTEGRITY_SCHEDULE')],
+],
 ```
 
 Corresponding `.env` entries:
@@ -883,6 +934,9 @@ AUDITOR_STORAGE_CONNECTION=audit_db
 AUDITOR_VIEWER_ENABLED=true
 AUDITOR_BATCH_SIZE=500
 AUDITOR_COMPRESSION=false
+AUDITOR_INTEGRITY=true
+AUDITOR_INTEGRITY_SIGNING_KEY=…            # php artisan audit:integrity:keygen
+AUDITOR_INTEGRITY_SCHEDULE="*/10 * * * *"
 ```
 
 ---

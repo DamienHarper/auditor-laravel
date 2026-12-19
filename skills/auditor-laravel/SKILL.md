@@ -74,9 +74,19 @@ return [
             'diff_label_resolvers' => ['team_id' => TeamLabel::class],
             'roots' => ['company'],                           // also in the history of its company
             'max_age' => 'P2Y', 'max_entries' => null,        // retention policy (audit:clean)
+            'integrity' => null,                              // true/false: chain this model whatever integrity.enabled
         ],
     ],
     'retention' => ['schedule' => null, 'default_max_age' => null], // cron: schedules audit:clean --policies
+    'integrity' => [                                          // hash chain + Ed25519 checkpoints (off by default)
+        'enabled' => env('AUDITOR_INTEGRITY', false),
+        'signing_key' => env('AUDITOR_INTEGRITY_SIGNING_KEY'), // php artisan audit:integrity:keygen
+        'verify_keys' => env('AUDITOR_INTEGRITY_VERIFY_KEYS', []), // public keys of former signing keys
+        'checkpoint' => ['schedule' => env('AUDITOR_INTEGRITY_SCHEDULE')], // cron: schedules audit:checkpoint
+        'timestamp' => ['authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []), 'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', [])], // RFC 3161
+        'anchor' => ['path' => env('AUDITOR_INTEGRITY_ANCHOR'), 'publishers' => []],     // copy of the checkpoints
+        'verify' => ['schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'), 'from_last_seal' => false], // scheduled audit:verify
+    ],
     'discover' => [app_path('Models')],
     'update_schema_on_migrate' => true,
     'user_provider' => null, 'impersonator_resolver' => null, 'security_provider' => null,
@@ -277,6 +287,10 @@ role-checker, extra-data, blame-context)
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
+| `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--format=text\|json`); exit 1 on a finding |
+| `audit:checkpoint` | Seal each chained audit table with a signed checkpoint of its last entry (`models` argument), then timestamp the checkpoints (`integrity.timestamp.authorities`); needs `integrity.signing_key`; a table that fails is reported and the others are still sealed (exit code 1) |
+| `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`models`, `--batch-size`, `--seal`, `--dry-run`, `--abandon` for an adoption that cannot finish, by batches of `--batch-size`); refused once a table has a checkpoint; no checkpoint while one is in progress |
+| `audit:integrity:keygen` | Print a new Ed25519 key pair for `integrity.signing_key` / `verify_keys` |
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<email or id>`, `--guard`: reads as that user; without it, only models with no `view` role). Needs `auditor.mcp.enabled` and `damienharper/auditor-mcp` |
 
 MCP server (opt-in, `AUDITOR_MCP_ENABLED`): `auditor.mcp` takes `expose_ip` (false), `expose_username` (true),
@@ -287,6 +301,22 @@ token guard authenticates the client, 401 + `WWW-Authenticate: Bearer` otherwise
 `viewAudit` gate when no `required_ability` is set and the gate is defined). Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/mcp
 
 Scheduled pruning: set `retention.schedule` (cron) and run the Laravel scheduler (`schedule:run` / `schedule:work`).
+
+Verifiable integrity (opt-in, `AUDITOR_INTEGRITY`): each entry carries `hash` and `previous_hash`, chained per audit
+table in the transaction of the change (head locked in `audit_chain`, +2 statements per transaction); run
+`audit:schema:update` after turning it on. Seals (`audit:checkpoint`, scheduled by `integrity.checkpoint.schedule`)
+are stored in `audit_checkpoint` and dispatched as `CheckpointCreatedEvent` (`Event::listen()`) to be kept elsewhere
+(a listener that fails becomes a `CheckpointDispatchException` holding the stored checkpoint); `integrity.anchor.path`
+appends them to a file (created empty once, never by the package; relative to the base path, before the listeners of the application, its failure thrown after
+them; `audit:checkpoint` appends those missing to an existing file, `audit:verify --anchor` compares, `anchor_unavailable`
+for a copy unreadable, or missing while a table has checkpoints), `integrity.timestamp.authorities` (RFC 3161 URLs, through
+Guzzle or the bound PSR-18 client) timestamps them, `integrity.verify.schedule` schedules `audit:verify
+--dispatch-events` (`ChainVerifiedEvent` per table). `audit:integrity:adopt` chains the entries written before.
+Retention deletes only the start of a chained table (`prune` checkpoint); erase personal data with
+`IntegrityManager::recordRedaction()`. PostgreSQL needs `READ COMMITTED`, MariaDB 11.6+ `READ COMMITTED` too. A chained table stays on the connection of
+its model (`storage_mapper` elsewhere: refused), and two storages cannot both have a chained audit table of the same
+name (refused by `audit:schema:update`). Docs:
+https://damienharper.github.io/auditor-docs/auditor-laravel/maintenance/integrity
 
 ## 9. Assert the audit in application tests
 

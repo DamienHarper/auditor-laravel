@@ -92,6 +92,17 @@ one. The command fails before deleting anything when:
 - `--include` or `--exclude` selects some of the models of the table only: select all of them or none;
 - several models of the table have different policies (`P1Y` and `P12M` are the same): give them the same one.
 
+### Chained audit tables
+
+On a chained audit table (see [Integrity](integrity.md)), only the start of the table is deleted, up to the first entry
+kept, and the deletion is recorded in a `prune` checkpoint (signed when a signing key is set): an entry older than
+the policy that follows a kept one stays until a later run can reach it. While an
+[adoption](integrity.md#-adopting-existing-entries) of the table is in progress, its cleaning is refused, the dry run's
+too: `audit:clean` reports it, cleans the other tables and exits with 1. When the `prune` checkpoint is stored but
+cannot be published (the [anchored copy](integrity.md#-keeping-the-checkpoints-elsewhere) or a listener of
+`CheckpointCreatedEvent` fails), the entries are deleted all the same: the table is listed as cleaned, its statements
+with `--dump-sql`, and the command reports the failure and exits with 1.
+
 ## ⏰ Scheduled Pruning
 
 Set `retention.schedule` to a cron expression to prune the entries with the
@@ -145,5 +156,6 @@ as the Doctrine provider's command) and `--include`, and `--force` where the com
 ## 🚀 Next Steps
 
 - 📤 [Export](export.md) the entries before deleting them
+- 🔗 [Integrity](integrity.md): make the audit tables tamper-evident
 - ⚙️ [Configuration Reference](../configuration/index.md)
 - 🏷️ [Entity Attributes](../configuration/attributes.md)
