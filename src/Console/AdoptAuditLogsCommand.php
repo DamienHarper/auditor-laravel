@@ -25,7 +25,8 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
                             {models?* : Models (FQCN) whose audit table is adopted, every chained audit table by default}
                             {--batch-size='.AuditAdopter::BATCH_SIZE.' : Entries chained per transaction}
                             {--seal : Seal each adopted table right away (needs the signing key)}
-                            {--dry-run : Count the entries to chain, change nothing}';
+                            {--dry-run : Count the entries to chain, change nothing}
+                            {--abandon : Abandon the adoption in progress: the old entries it chained are unchained again}';
 
     protected $description = 'Chain the entries written before integrity was enabled, so that each chained audit table is one chain.';
 
@@ -44,7 +45,8 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
         It freezes those entries as they are when it runs: a change made before proves nothing. It is refused
         once a table has a checkpoint: run it right after enabling "integrity", before the first seal. The old
         entries are chained by batches while the application keeps writing; an interrupted run goes on where it
-        stopped.
+        stopped. Until it is finished, no checkpoint of the table can be written: an adoption that cannot finish
+        is abandoned with <info>--abandon</info>.
         HELP;
 
     public function handle(EloquentProvider $provider): int
@@ -59,6 +61,12 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
         $manager = new IntegrityManager($provider);
         $dryRun = true === $this->option('dry-run');
         $seal = true === $this->option('seal');
+        $abandon = true === $this->option('abandon');
+        if ($abandon && ($dryRun || $seal)) {
+            $this->output->getErrorStyle()->error('--abandon cannot be combined with --dry-run or --seal.');
+
+            return self::INVALID;
+        }
 
         /** @var list<string> $models */
         $models = array_values(array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
@@ -80,6 +88,10 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
             return self::SUCCESS;
         }
 
+        if ($abandon) {
+            return $this->abandon($manager, array_keys($tables));
+        }
+
         // a table that cannot be adopted does not stop the others
         $rows = [];
         $failed = false;
@@ -88,6 +100,10 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
                 [$old, $linked] = $manager->adopt($auditTable, (int) $batchSize, $dryRun);
             } catch (\Throwable $throwable) {
                 $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be adopted: %s', $auditTable, $throwable->getMessage()));
+                if ($manager->hasAdoptionInProgress($auditTable)) {
+                    $this->output->getErrorStyle()->error(\sprintf('The adoption of "%s" is in progress: no checkpoint can be written until it is finished. Run the command again once the cause is fixed, or abandon it (--abandon).', $auditTable));
+                }
+
                 $failed = true;
 
                 continue;
@@ -128,6 +144,36 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
                 ? 'Adopted: run audit:verify to check the tables.'
                 : 'Adopted: seal the tables (audit:checkpoint) to fix this state, then run audit:verify.');
         }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param list<string> $tables
+     */
+    private function abandon(IntegrityManager $manager, array $tables): int
+    {
+        $rows = [];
+        $failed = false;
+        foreach ($tables as $auditTable) {
+            try {
+                $unchained = $manager->abandonAdoption($auditTable);
+                $rows[] = [$auditTable, $unchained ?? 'no adoption in progress'];
+            } catch (\Throwable $throwable) {
+                $this->output->getErrorStyle()->error(\sprintf('The adoption of the audit table "%s" could not be abandoned: %s', $auditTable, $throwable->getMessage()));
+                $failed = true;
+            }
+        }
+
+        if ([] !== $rows) {
+            $this->table(['Audit table', 'Old entries unchained again'], $rows);
+        }
+
+        if ($failed) {
+            return self::FAILURE;
+        }
+
+        $this->info('Abandoned: the old entries are out of the chain again, run audit:verify to check the tables.');
 
         return self::SUCCESS;
     }

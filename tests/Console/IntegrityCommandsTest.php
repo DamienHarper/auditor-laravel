@@ -380,6 +380,53 @@ final class IntegrityCommandsTest extends TestCase
         ;
     }
 
+    public function testAnAdoptionThatStoppedCanBeAbandoned(): void
+    {
+        foreach (['PT2M', 'PT1M'] as $age) {
+            DB::connection('testing')->table('posts_audit')->insert(['schema_version' => 2, 'type' => 'update', 'object_id' => 'old', 'diffs' => '{}', 'created_at' => new \DateTimeImmutable()->sub(new \DateInterval($age))->format('Y-m-d H:i:s')]);
+        }
+
+        $this->writePosts();
+        DB::connection('testing')->statement("CREATE TRIGGER stopped AFTER UPDATE OF hash ON posts_audit WHEN NEW.id = 2 BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+
+        $this->artisan('audit:integrity:adopt', ['--batch-size' => '1'])
+            ->expectsOutputToContain('The adoption of "posts_audit" is in progress')
+            ->assertExitCode(1)
+        ;
+        $manager = new IntegrityManager($this->app->make(EloquentProvider::class));
+        $this->assertTrue($manager->hasAdoptionInProgress('posts_audit'));
+
+        foreach (['--seal', '--dry-run'] as $option) {
+            $this->artisan('audit:integrity:adopt', ['--abandon' => true, $option => true])
+                ->expectsOutputToContain('--abandon cannot be combined with --dry-run or --seal.')
+                ->assertExitCode(2)
+            ;
+        }
+
+        DB::connection('testing')->statement("CREATE TRIGGER kept BEFORE UPDATE OF adoption ON audit_chain BEGIN SELECT RAISE(ABORT, 'read only'); END");
+        $this->artisan('audit:integrity:adopt', ['--abandon' => true])
+            ->expectsOutputToContain('The adoption of the audit table "posts_audit" could not be abandoned:')
+            ->assertExitCode(1)
+        ;
+        $this->assertTrue($manager->hasAdoptionInProgress('posts_audit'));
+        DB::connection('testing')->statement('DROP TRIGGER kept');
+
+        $this->artisan('audit:integrity:adopt', ['--abandon' => true])
+            ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 1]])
+            ->expectsOutput('Abandoned: the old entries are out of the chain again, run audit:verify to check the tables.')
+            ->assertExitCode(0)
+        ;
+        $this->assertFalse($manager->hasAdoptionInProgress('posts_audit'));
+        $report = $manager->verify('posts_audit');
+        $this->assertTrue($report->isValid());
+        $this->assertSame(2, $report->entriesBeforeActivation);
+
+        $this->artisan('audit:integrity:adopt', ['--abandon' => true])
+            ->expectsTable(['Audit table', 'Old entries unchained again'], [['posts_audit', 'no adoption in progress']])
+            ->assertExitCode(0)
+        ;
+    }
+
     public function testAnAdoptedTableThatCannotBeSealedIsReported(): void
     {
         $this->writePosts();

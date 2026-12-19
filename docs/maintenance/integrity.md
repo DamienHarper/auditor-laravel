@@ -163,13 +163,14 @@ php artisan audit:integrity:adopt --seal      # chain, then seal right away
 | `--batch-size`    | Entries chained per transaction (1000)                                               |
 | `--seal`          | Seal each adopted table right away (needs the signing key)                           |
 | `--dry-run`       | Count the entries to chain, change nothing                                           |
+| `--abandon`       | Abandon the adoption in progress: the old entries it chained are unchained again     |
 
 It chains the old entries in id order, by batches while the application keeps writing, then links the entries chained
 since the activation after them. It freezes those entries as they are when it runs: a change made before proves
 nothing. It is refused once a table has a checkpoint: run it right after enabling `integrity`, before the first
 scheduled seal. Until it is finished, the seals, prunes and redactions of
 the table are refused and `audit:verify` fails with the `adoption_in_progress` notice: if it is interrupted, run it
-again, it goes on where it stopped. See
+again, it goes on where it stopped; if it cannot finish, `--abandon` puts the old entries out of the chain again. See
 [Adopting existing entries](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-adopting-existing-entries).
 
 ## ✅ Verifying

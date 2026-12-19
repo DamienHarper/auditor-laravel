@@ -289,7 +289,7 @@ role-checker, extra-data, blame-context)
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
 | `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--format=text\|json`); exit 1 on a finding |
 | `audit:checkpoint` | Seal each chained audit table with a signed checkpoint of its last entry (`models` argument), then timestamp the checkpoints (`integrity.timestamp.authorities`); needs `integrity.signing_key`; a table that fails is reported and the others are still sealed (exit code 1) |
-| `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`models`, `--batch-size`, `--seal`, `--dry-run`); refused once a table has a checkpoint |
+| `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`models`, `--batch-size`, `--seal`, `--dry-run`, `--abandon` for an adoption that cannot finish); refused once a table has a checkpoint; no checkpoint while one is in progress |
 | `audit:integrity:keygen` | Print a new Ed25519 key pair for `integrity.signing_key` / `verify_keys` |
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<email or id>`, `--guard`: reads as that user; without it, only models with no `view` role). Needs `auditor.mcp.enabled` and `damienharper/auditor-mcp` |
 
