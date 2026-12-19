@@ -53,7 +53,8 @@ Store audits in a separate database from your application models.
 > A table with [integrity](../maintenance/integrity.md) on is always stored on the connection of the model it
 > audits: the Eloquent provider refuses to chain a table that the storage mapper sends to another database. See
 > [Integrity and a dedicated storage](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#integrity-and-a-dedicated-storage)
-> for the tables that need both.
+> for the tables that need both. Two storages, each on the connection it audits, can both hold chained tables, but
+> not two chained tables of the same name: `audit:schema:update` refuses it.
 
 ### Configuration
 

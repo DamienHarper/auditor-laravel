@@ -313,7 +313,9 @@ for a copy unreadable, or missing while a table has checkpoints), `integrity.tim
 Guzzle or the bound PSR-18 client) timestamps them, `integrity.verify.schedule` schedules `audit:verify
 --dispatch-events` (`ChainVerifiedEvent` per table). `audit:integrity:adopt` chains the entries written before.
 Retention deletes only the start of a chained table (`prune` checkpoint); erase personal data with
-`IntegrityManager::recordRedaction()`. PostgreSQL needs `READ COMMITTED`, MariaDB 11.6+ `READ COMMITTED` too. Docs:
+`IntegrityManager::recordRedaction()`. PostgreSQL needs `READ COMMITTED`, MariaDB 11.6+ `READ COMMITTED` too. A chained table stays on the connection of
+its model (`storage_mapper` elsewhere: refused), and two storages cannot both have a chained audit table of the same
+name (refused by `audit:schema:update`). Docs:
 https://damienharper.github.io/auditor-docs/auditor-laravel/maintenance/integrity
 
 ## 9. Assert the audit in application tests
