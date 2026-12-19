@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Console;
 
+use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Model\RetentionPolicy;
 use DH\Auditor\Provider\Eloquent\Configuration;
@@ -148,7 +149,14 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
         foreach ($tables as $table) {
             // a table that cannot be cleaned (a chained table being adopted, say) does not stop the others
             try {
-                array_push($statements, ...$pruner->pruneEntity($table['models'][0], $table['policy'], $cutoff, $dryRun));
+                try {
+                    array_push($statements, ...$pruner->pruneEntity($table['models'][0], $table['policy'], $cutoff, $dryRun));
+                } catch (CheckpointDispatchException $checkpointDispatchException) {
+                    // deleted all the same: only the publication of the prune checkpoint failed
+                    array_push($statements, ...$checkpointDispatchException->statements);
+                    $failures[] = \sprintf('The audit entries of %s (%s) were cleaned, but their prune checkpoint was not published: %s', $table['table'], implode(', ', $table['models']), $checkpointDispatchException->getMessage());
+                }
+
                 array_push($statements, ...$this->pruneRootIndex($provider, $table['models'][0], $table['table'], $dryRun));
             } catch (\Throwable $throwable) {
                 $failures[] = \sprintf('The audit entries of %s (%s) could not be cleaned: %s', $table['table'], implode(', ', $table['models']), $throwable->getMessage());

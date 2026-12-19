@@ -1337,7 +1337,7 @@ class AuditorServiceProvider extends ServiceProvider
                     }
 
                     return $instance;
-                });
+                }, $class);
 
                 continue;
             }
@@ -1349,7 +1349,7 @@ class AuditorServiceProvider extends ServiceProvider
                 [$client, $requestFactory, $streamFactory] = $this->httpClient();
 
                 return new Rfc3161TimestampAuthority($url, $client, $requestFactory, $streamFactory, $authority['policy'], $authority['name']);
-            });
+            }, $authority['name'] ?? (string) parse_url($url, PHP_URL_HOST));
         }
 
         return $built;

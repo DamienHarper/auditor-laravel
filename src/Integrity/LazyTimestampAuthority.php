@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Integrity;
 
+use DH\Auditor\Exception\TimestampException;
 use DH\Auditor\Integrity\Timestamp\Timestamp;
 use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
 use DH\AuditorLaravel\Tests\Integrity\LazyTimestampAuthorityTest;
@@ -22,8 +23,9 @@ final class LazyTimestampAuthority implements TimestampAuthorityInterface
 
     /**
      * @param \Closure(): TimestampAuthorityInterface $factory
+     * @param string                                  $label   names the authority in the error when it cannot be built
      */
-    public function __construct(private readonly \Closure $factory) {}
+    public function __construct(private readonly \Closure $factory, private readonly string $label) {}
 
     public function getName(): string
     {
@@ -37,9 +39,15 @@ final class LazyTimestampAuthority implements TimestampAuthorityInterface
 
     /**
      * The authority, built once.
+     *
+     * @throws TimestampException when it cannot be built: as an authority that fails, it does not stop the others
      */
     public function authority(): TimestampAuthorityInterface
     {
-        return $this->authority ??= ($this->factory)();
+        try {
+            return $this->authority ??= ($this->factory)();
+        } catch (\Throwable $throwable) {
+            throw new TimestampException(\sprintf('The timestamp authority "%s" could not be built: %s', $this->label, $throwable->getMessage()), 0, $throwable);
+        }
     }
 }

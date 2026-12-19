@@ -98,7 +98,10 @@ On a chained audit table (see [Integrity](integrity.md)), only the start of the 
 kept, and the deletion is recorded in a `prune` checkpoint (signed when a signing key is set): an entry older than
 the policy that follows a kept one stays until a later run can reach it. While an
 [adoption](integrity.md#-adopting-existing-entries) of the table is in progress, its cleaning is refused, the dry run's
-too: `audit:clean` reports it, cleans the other tables and exits with 1.
+too: `audit:clean` reports it, cleans the other tables and exits with 1. When the `prune` checkpoint is stored but
+cannot be published (the [anchored copy](integrity.md#-keeping-the-checkpoints-elsewhere) or a listener of
+`CheckpointCreatedEvent` fails), the entries are deleted all the same: the table is listed as cleaned, its statements
+with `--dump-sql`, and the command reports the failure and exits with 1.
 
 ## ⏰ Scheduled Pruning
 

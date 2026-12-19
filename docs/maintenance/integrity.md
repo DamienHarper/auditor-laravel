@@ -113,7 +113,9 @@ AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES=/etc/auditor/tsa/freetsa-cacert.pem
 that one of them missed included: an authority that is down is reported (exit code 1), the seal stays, the next run
 tries again. The authorities given by URL use the PSR-18 client bound in the container, Guzzle otherwise. They are
 checked at boot (a class that is not an authority, no PSR-18 client), and built at their first use, by a seal: the
-requests and the other commands build none.
+requests and the other commands build none. One that cannot be built then (the container cannot resolve it) is
+reported as an authority that fails, and does not stop the others. Only the checkpoints that verify are timestamped:
+the others are reported too (run `audit:verify`).
 `audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the latest.
 See [Timestamps](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-timestamps).
 

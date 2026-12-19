@@ -308,6 +308,26 @@ final class IntegrityCommandsTest extends TestCase
         $this->assertSame(3, DB::connection('testing')->table('posts_audit')->count());
     }
 
+    public function testATableWhosePruneCheckpointIsNotPublishedIsCleaned(): void
+    {
+        $this->writePosts();
+        DB::connection('testing')->table('posts_audit')->update(['created_at' => '2020-01-01 00:00:00']);
+        Event::listen(CheckpointCreatedEvent::class, static function (): never {
+            throw new \RuntimeException('Unreachable storage.');
+        });
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:clean', ['keep' => 'P1D', '--force' => true, '--dump-sql' => true], $output));
+        $display = self::flat($output->fetch());
+        $this->assertStringContainsString('The audit entries of posts_audit ('.Post::class.') were cleaned, but their prune checkpoint was not published: The prune checkpoint #', $display);
+        $this->assertStringContainsString('Unreachable storage.', $display);
+        $this->assertStringContainsString('✓ posts_audit', $display);
+        $this->assertStringContainsString('delete from "posts_audit"', $display, 'The statements run are listed.');
+        $this->assertStringNotContainsString('Audit entries cleaned.', $display);
+        $this->assertSame(0, DB::connection('testing')->table('posts_audit')->count());
+        $this->assertSame(1, DB::connection('testing')->table('audit_checkpoint')->count(), 'The prune checkpoint is stored.');
+    }
+
     public function testAdoptChainsTheOldEntries(): void
     {
         foreach (['PT2M', 'PT1M'] as $age) {

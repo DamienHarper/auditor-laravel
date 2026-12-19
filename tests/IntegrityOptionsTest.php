@@ -6,6 +6,7 @@ namespace DH\AuditorLaravel\Tests;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Exception\TimestampException;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
@@ -225,10 +226,13 @@ final class IntegrityOptionsTest extends TestCase
         $authorities = $this->app->make(Configuration::class)->getTimestampAuthorities();
         $this->assertInstanceOf(LazyTimestampAuthority::class, $authorities[1]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement', FakeTimestampAuthority::class));
-
-        $authorities[1]->getName();
+        try {
+            $authorities[1]->getName();
+            $this->fail('An authority that cannot be built fails as an authority.');
+        } catch (TimestampException $timestampException) {
+            $this->assertStringStartsWith(\sprintf('The timestamp authority "%s" could not be built: The timestamp authority "%s" of "auditor.integrity.timestamp.authorities" must implement', FakeTimestampAuthority::class, FakeTimestampAuthority::class), $timestampException->getMessage());
+            $this->assertInstanceOf(\InvalidArgumentException::class, $timestampException->getPrevious());
+        }
     }
 
     public function testAClassThatIsNotAnAuthorityIsRefused(): void
