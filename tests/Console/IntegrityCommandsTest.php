@@ -11,6 +11,7 @@ use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\Violation;
+use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Integrity\IntegrityManager;
 use DH\AuditorLaravel\Console\AdoptAuditLogsCommand;
@@ -210,6 +211,72 @@ final class IntegrityCommandsTest extends TestCase
             ->assertExitCode(1)
         ;
         $this->assertSame(0, DB::connection('testing')->table('audit_checkpoint')->where('audit_table', 'posts_audit')->count());
+    }
+
+    #[DefineEnvironment('chainThePostsAndTheUsers')]
+    public function testATableThatCannotBeVerifiedDoesNotStopTheOthers(): void
+    {
+        $this->createUserTable();
+        User::create(['email' => 'dana@example.com']);
+        // the audit table of the posts, verified first, is gone
+        DB::connection('testing')->getSchemaBuilder()->drop('posts_audit');
+        $error = 'The audit table "posts_audit" could not be verified:';
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', [], $output));
+        $this->assertStringContainsString($error, self::flat($output->getErrorOutput()->fetch()));
+        $this->assertStringContainsString('users_audit', $display = $output->fetch(), 'The other tables are verified.');
+        $this->assertStringContainsString('The chain is intact.', $display);
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', ['--format' => 'json'], $output));
+        $this->assertStringContainsString($error, self::flat($output->getErrorOutput()->fetch()));
+        $report = json_decode($output->fetch(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($report);
+        $this->assertFalse($report['valid']);
+        // reported as unverifiable, so that a monitoring reading the report alerts
+        $this->assertSame(['posts_audit', 'users_audit'], array_column($report['tables'], 'table'));
+        $this->assertFalse($report['tables'][0]['valid']);
+        $this->assertSame(ViolationKind::Unverifiable->value, $report['tables'][0]['violations'][0]['kind']);
+        $this->assertStringStartsWith('The table could not be verified: ', $report['tables'][0]['violations'][0]['message']);
+        $this->assertTrue($report['tables'][1]['valid']);
+
+        // and in the event, so that the listeners that alert on a violation alert on it
+        $reports = [];
+        Event::listen(static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[$event->report->auditTable] = $event->report->isValid();
+        });
+        $this->assertSame(1, Artisan::call('audit:verify', ['--dispatch-events' => true], new BufferedConsoleOutput()));
+        $this->assertSame(['posts_audit' => false, 'users_audit' => true], $reports);
+    }
+
+    #[DefineEnvironment('chainThePostsAndTheUsers')]
+    public function testAListenerThatFailsDoesNotStopTheVerificationOfTheOthers(): void
+    {
+        $this->createUserTable();
+        $this->writePosts();
+        User::create(['email' => 'dana@example.com']);
+        $reports = [];
+        Event::listen(static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[] = $event->report->auditTable;
+
+            // an alert that cannot be sent
+            throw new \RuntimeException('Unreachable alerting.');
+        });
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', ['--dispatch-events' => true], $output));
+        $this->assertSame(['posts_audit', 'users_audit'], $reports);
+        $errors = self::flat($output->getErrorOutput()->fetch());
+        $this->assertStringContainsString('A listener of ChainVerifiedEvent failed for the audit table "posts_audit": Unreachable alerting.', $errors);
+        $this->assertStringContainsString('A listener of ChainVerifiedEvent failed for the audit table "users_audit": Unreachable alerting.', $errors);
+
+        // the JSON report says the chains are valid, the command still fails
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', ['--dispatch-events' => true, '--format' => 'json'], $output));
+        $report = json_decode($output->fetch(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($report);
+        $this->assertTrue($report['valid']);
     }
 
     #[DefineEnvironment('chainThePostsAndTheUsers')]

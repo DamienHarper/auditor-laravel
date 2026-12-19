@@ -94,26 +94,41 @@ final class VerifyAuditLogsCommand extends Command
         }
 
         $reports = [];
+        // a listener that fails (an alert that cannot be sent) does not stop the others: it fails the command
+        $listenerFailed = false;
         foreach (array_keys($tables) as $auditTable) {
-            $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
-            if ($unreadable) {
-                $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" cannot be read: the table was verified without it.', $anchor)));
-            } elseif ($log instanceof NdjsonCheckpointLog && null === $anchored && [] !== $manager->getCheckpoints($auditTable)) {
-                $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', $anchor)));
+            try {
+                $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
+                if ($unreadable) {
+                    $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" cannot be read: the table was verified without it.', $anchor)));
+                } elseif ($log instanceof NdjsonCheckpointLog && null === $anchored && [] !== $manager->getCheckpoints($auditTable)) {
+                    $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', $anchor)));
+                }
+            } catch (\Throwable $throwable) {
+                // a table that cannot be verified does not stop the others: it is reported as unverifiable, in the
+                // event too, so that the listeners that alert on a violation alert on it
+                $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be verified: %s', $auditTable, $throwable->getMessage()));
+                $report = new IntegrityReport($auditTable);
+                $report->add(new Violation(ViolationKind::Unverifiable, \sprintf('The table could not be verified: %s', $throwable->getMessage())));
             }
 
             if (true === $this->option('dispatch-events')) {
-                Event::dispatch(new ChainVerifiedEvent($report));
+                try {
+                    Event::dispatch(new ChainVerifiedEvent($report));
+                } catch (\Throwable $throwable) {
+                    $listenerFailed = true;
+                    $this->output->getErrorStyle()->error(\sprintf('A listener of ChainVerifiedEvent failed for the audit table "%s": %s', $auditTable, $throwable->getMessage()));
+                }
             }
 
             $reports[] = $report;
         }
 
         if ('json' === $format) {
-            return $this->json($reports);
+            return $this->json($reports, $listenerFailed);
         }
 
-        $valid = true;
+        $valid = !$listenerFailed;
         foreach ($reports as $report) {
             $valid = $this->text($report) && $valid;
         }
@@ -123,8 +138,9 @@ final class VerifyAuditLogsCommand extends Command
 
     /**
      * @param list<IntegrityReport> $reports
+     * @param bool                  $listenerFailed whether a listener of ChainVerifiedEvent failed: the command fails
      */
-    private function json(array $reports): int
+    private function json(array $reports, bool $listenerFailed = false): int
     {
         $valid = array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
         $this->output->writeln(json_encode([
@@ -132,7 +148,7 @@ final class VerifyAuditLogsCommand extends Command
             'tables' => array_map(static fn (IntegrityReport $report): array => $report->toArray(), $reports),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
 
-        return $valid ? self::SUCCESS : self::FAILURE;
+        return $valid && !$listenerFailed ? self::SUCCESS : self::FAILURE;
     }
 
     private function text(IntegrityReport $report): bool

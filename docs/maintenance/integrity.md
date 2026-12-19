@@ -111,7 +111,9 @@ AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES=/etc/auditor/tsa/freetsa-cacert.pem
 
 `audit:checkpoint` (scheduled or by hand) then timestamps each checkpoint by each authority, the earlier checkpoints
 that one of them missed included: an authority that is down is reported (exit code 1), the seal stays, the next run
-tries again. The authorities given by URL use the PSR-18 client bound in the container, Guzzle otherwise.
+tries again. The authorities given by URL use the PSR-18 client bound in the container, Guzzle otherwise. They are
+checked at boot (a class that is not an authority, no PSR-18 client), and built at their first use, by a seal: the
+requests and the other commands build none.
 `audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the latest.
 See [Timestamps](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/integrity#-timestamps).
 
@@ -205,7 +207,10 @@ php artisan audit:verify --format=json      # for monitoring
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
 writes. A copy that does not exist (not created yet) is fine for the tables without checkpoints; a copy that cannot be
 read, or that does not exist although a table has checkpoints, is an `anchor_unavailable` violation of each table
-verified without it (in the report, the JSON and the `ChainVerifiedEvent`).
+verified without it (in the report, the JSON and the `ChainVerifiedEvent`). A table that cannot be verified does not stop the others:
+it is reported on stderr and gets a report holding an `unverifiable` violation (in the JSON and the
+`ChainVerifiedEvent`, so that the alerts fire). A listener of `ChainVerifiedEvent` that fails does not stop the others
+either: it is reported on stderr, and the command exits with 1.
 
 `verify.schedule` runs it through the Laravel scheduler (`audit:verify --dispatch-events`, with `--anchor` when
 `anchor.path` is set, `--from-last-seal` with `verify.from_last_seal`): listen to `ChainVerifiedEvent` to alert.
