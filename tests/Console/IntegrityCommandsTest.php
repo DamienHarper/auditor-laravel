@@ -11,6 +11,7 @@ use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\EntryHasher;
 use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Integrity\VerificationRecord;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -58,7 +59,7 @@ final class IntegrityCommandsTest extends TestCase
     protected function tearDown(): void
     {
         $schema = DB::connection('testing')->getSchemaBuilder();
-        foreach (['posts_audit', 'users_audit', 'users', 'audit_chain', 'audit_checkpoint'] as $table) {
+        foreach (['posts_audit', 'users_audit', 'users', 'audit_chain', 'audit_checkpoint', 'audit_verification'] as $table) {
             $schema->dropIfExists($table);
         }
         $this->dropPostTable();
@@ -99,6 +100,8 @@ final class IntegrityCommandsTest extends TestCase
         $this->assertIsArray($report);
         $this->assertTrue($report['valid']);
         $this->assertSame('posts_audit', $report['tables'][0]['table'] ?? null);
+        $this->assertTrue($report['tables'][0]['recorded'] ?? null);
+        $this->assertTrue($report['recorded'] ?? null);
     }
 
     public function testAnUnknownFormatIsRefused(): void
@@ -135,7 +138,7 @@ final class IntegrityCommandsTest extends TestCase
 
         $this->assertSame(0, Artisan::call('audit:verify', ['--format' => 'json'], $output));
 
-        $this->assertSame(['valid' => true, 'tables' => []], json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(['valid' => true, 'recorded' => null, 'tables' => []], json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR));
         $this->assertStringContainsString('No audit table is chained', $output->getErrorOutput()->fetch());
     }
 
@@ -150,6 +153,97 @@ final class IntegrityCommandsTest extends TestCase
         $errors = $output->getErrorOutput()->fetch();
         $this->assertStringContainsString('The format must be "text" or "json", "xml" given.', $errors);
         $this->assertStringContainsString('stdClass', $errors);
+    }
+
+    public function testEachVerificationIsRecordedSignedAndGivenToTheEvent(): void
+    {
+        $this->writePosts();
+        $records = [];
+        Event::listen(static function (ChainVerifiedEvent $event) use (&$records): void {
+            $records[] = $event->record;
+        });
+
+        $this->artisan('audit:verify', ['--dispatch-events' => true])->assertExitCode(0);
+
+        $manager = new IntegrityManager($this->app->make(EloquentProvider::class));
+        $record = $manager->getLastVerification('posts_audit');
+        $this->assertInstanceOf(VerificationRecord::class, $record);
+        $this->assertTrue($record->valid);
+        $this->assertSame(3, $record->entries);
+        $this->assertSame(3, $record->lastEntryId);
+        $this->assertFalse($record->fromLastSeal);
+        $this->assertFalse($record->anchored);
+        $this->assertSame(KeyPair::keyId(self::keyPair()->publicKey), $record->keyId);
+        $this->assertNotNull($record->signature);
+        $this->assertCount(1, $records);
+        $this->assertSame($record->id, $records[0]?->id);
+        $this->assertSame(1, DB::connection('testing')->table('audit_verification')->count());
+
+        // a failed verification is recorded too, with its violations
+        DB::connection('testing')->table('posts_audit')->where('id', 2)->update(['blame_id' => 'someone else']);
+        $this->artisan('audit:verify', ['--from-last-seal' => true])->assertExitCode(1);
+        $record = $manager->getLastVerification('posts_audit');
+        $this->assertInstanceOf(VerificationRecord::class, $record);
+        $this->assertFalse($record->valid);
+        // no seal to start from
+        $this->assertFalse($record->fromLastSeal);
+        $this->assertSame([ViolationKind::ModifiedEntry->value => 1], $record->violations);
+    }
+
+    public function testNothingIsRecordedWithNoRecord(): void
+    {
+        $this->writePosts();
+        $records = [];
+        Event::listen(static function (ChainVerifiedEvent $event) use (&$records): void {
+            $records[] = $event->record;
+        });
+
+        $this->artisan('audit:verify', ['--no-record' => true, '--dispatch-events' => true])->assertExitCode(0);
+
+        $this->assertSame(0, DB::connection('testing')->table('audit_verification')->count());
+        $this->assertSame([null], $records);
+    }
+
+    public function testARecordThatCannotBeStoredFailsTheCommand(): void
+    {
+        $this->writePosts();
+        // the audit tables of a new version not updated yet
+        DB::connection('testing')->getSchemaBuilder()->drop('audit_verification');
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', [], $output));
+        $this->assertStringContainsString('The chain is intact.', $output->fetch());
+        $this->assertStringContainsString('The verification of "posts_audit" could not be recorded (--no-record verifies without storing it):', self::flat($output->getErrorOutput()->fetch()));
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', ['--format' => 'json'], $output));
+        $report = json_decode($output->fetch(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($report);
+        $this->assertTrue($report['valid']);
+        $this->assertSame([false], array_column($report['tables'], 'recorded'), 'what failed is told');
+        $this->assertFalse($report['recorded'] ?? null);
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(0, Artisan::call('audit:verify', ['--no-record' => true, '--format' => 'json'], $output));
+        $report = json_decode($output->fetch(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($report);
+        $this->assertSame([null], array_column($report['tables'], 'recorded'), 'nothing to record');
+        $this->assertArrayHasKey('recorded', $report);
+        $this->assertNull($report['recorded']);
+    }
+
+    #[DefineEnvironment('verifyKeysOnly')]
+    public function testWithTheVerifyKeysOnlyAVerificationIsNotRecorded(): void
+    {
+        $this->writePosts();
+
+        $output = new BufferedConsoleOutput();
+        $this->assertSame(1, Artisan::call('audit:verify', [], $output));
+        $this->assertStringContainsString('The chain is intact.', $output->fetch());
+        $this->assertStringContainsString('requires the integrity signing key when verify keys are configured', self::flat($output->getErrorOutput()->fetch()));
+        $this->assertSame(0, DB::connection('testing')->table('audit_verification')->count());
+
+        $this->assertSame(0, Artisan::call('audit:verify', ['--no-record' => true], new BufferedConsoleOutput()));
     }
 
     public function testTheLastEntryIsSealedOnce(): void
@@ -250,6 +344,19 @@ final class IntegrityCommandsTest extends TestCase
         });
         $this->assertSame(1, Artisan::call('audit:verify', ['--dispatch-events' => true], new BufferedConsoleOutput()));
         $this->assertSame(['posts_audit' => false, 'users_audit' => true], $reports);
+
+        // compared with the anchored copy: the table that could not be verified was not
+        $anchor = (string) tempnam(sys_get_temp_dir(), 'dh_auditor_anchor_');
+
+        try {
+            $this->assertSame(1, Artisan::call('audit:verify', ['--anchor' => $anchor], new BufferedConsoleOutput()));
+        } finally {
+            unlink($anchor);
+        }
+
+        $manager = new IntegrityManager($this->app->make(EloquentProvider::class));
+        $this->assertFalse($manager->getLastVerification('posts_audit')?->anchored);
+        $this->assertTrue($manager->getLastVerification('users_audit')?->anchored);
     }
 
     #[DefineEnvironment('chainThePostsAndTheUsers')]
@@ -403,6 +510,7 @@ final class IntegrityCommandsTest extends TestCase
             ;
             $this->assertCount(1, $reports);
             $this->assertSame(1, $reports[0]->anchoredCheckpoints);
+            $this->assertTrue(new IntegrityManager($this->app->make(EloquentProvider::class))->getLastVerification('posts_audit')?->anchored, 'recorded as compared with the anchored copy');
 
             DB::connection('testing')->table('audit_checkpoint')->delete();
             $this->artisan('audit:verify', ['--anchor' => self::anchorPath()])
@@ -789,6 +897,11 @@ final class IntegrityCommandsTest extends TestCase
     protected function keepTheLastEntry(Application $app): void
     {
         $app['config']->set('auditor.entities', [Post::class => ['enabled' => true, 'max_entries' => 1]]);
+    }
+
+    protected function verifyKeysOnly(Application $app): void
+    {
+        $app['config']->set('auditor.integrity', ['enabled' => true, 'verify_keys' => [self::keyPair()->publicKey]]);
     }
 
     protected function chainNothing(Application $app): void

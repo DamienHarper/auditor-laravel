@@ -18,6 +18,7 @@ use DH\AuditorLaravel\History\ObjectUrl;
 use DH\AuditorLaravel\History\ObjectUrlResolverInterface;
 use DH\AuditorLaravel\History\Part\ObjectReference;
 use DH\AuditorLaravel\History\Phrase;
+use DH\AuditorLaravel\Tests\View\ViewerHelpersTest;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ViewableEntity;
@@ -31,6 +32,8 @@ use Illuminate\Support\HtmlString;
  * The helpers of the views of the viewer and of the <x-auditor::history> component, given to them as $auditor (the
  * equivalent of the Twig functions and filters of auditor-bundle). Applications may call them in their own views
  * through the container: app(ViewerHelpers::class)->phrase($item).
+ *
+ * @see ViewerHelpersTest
  */
 final readonly class ViewerHelpers
 {
@@ -333,6 +336,25 @@ final readonly class ViewerHelpers
         );
 
         return $formatter->format($date) ?: $date->format('none' === $timeFormat ? 'Y-m-d' : ('none' === $dateFormat ? 'H:i' : 'Y-m-d H:i'));
+    }
+
+    /**
+     * A date in the timezone of auditor, in which the dates of the entries are shown (the integrity dates are kept in
+     * UTC).
+     */
+    public function inAuditorTimezone(\DateTimeInterface $date): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($date)->setTimezone(new \DateTimeZone($this->reader->getProvider()->getAuditor()->getConfiguration()->timezone));
+    }
+
+    /**
+     * A number in the format of the locale (format_number() of the Twig intl extension): 10,000, 10 000, 10.000.
+     */
+    public function formatNumber(int $number): string
+    {
+        $formatter = new \NumberFormatter(Container::getInstance()->make('translator')->getLocale(), \NumberFormatter::DECIMAL);
+
+        return $formatter->format($number) ?: (string) $number;
     }
 
     /**

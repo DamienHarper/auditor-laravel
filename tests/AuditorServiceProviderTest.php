@@ -173,6 +173,28 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertSame('history', $options['prefix']);
     }
 
+    #[TestWith([null, true])]
+    #[TestWith([true, true])]
+    #[TestWith(['', true])]
+    #[TestWith([false, false])]
+    #[TestWith(['0', false])]
+    #[TestWith(['off', false])]
+    public function testTheIntegrityOfTheViewerIsOnByDefault(mixed $integrity, bool $expected): void
+    {
+        $this->assertTrue(AuditorServiceProvider::viewerOptions(true)['integrity']);
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions(['enabled' => true, 'integrity' => $integrity])['integrity']);
+    }
+
+    #[TestWith(['maybe', 'The "auditor.viewer.integrity" option must be a boolean; "maybe" given.'])]
+    #[TestWith([[], 'The "auditor.viewer.integrity" option must be a boolean; array given.'])]
+    public function testAnIntegrityOfTheViewerThatCannotBeReadThrows(mixed $integrity, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        AuditorServiceProvider::viewerOptions(['enabled' => true, 'integrity' => $integrity]);
+    }
+
     /**
      * @param array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}} $expected
      */

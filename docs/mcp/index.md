@@ -42,6 +42,7 @@ application boots.
 | `search_entries` | Entries across models: by user, types, changed fields, dates, origin, impersonation, field values, extra data |
 | `diff_between` | The net change of each field of an object between two dates, or between two of its actions (`fromTransaction`, `toTransaction`) |
 | `count_entries` | The number of entries and actions matching the same filters, per model and, with `byDay`, by day |
+| `get_integrity_status` | Whether the [chained](../maintenance/integrity.md) audit tables were verified intact, when, and their last seal (auditor-mcp 1.1) |
 
 The history, search and count tools share filters on the operations, fields, users, period, origin, impersonation,
 field values and extra data. Each result holds a text (one readable phrase per action, from the same translations as
@@ -158,6 +159,7 @@ returns less than the viewer by default:
         'App\Models\User::phone',           // in one model
     ],
     'value_search'      => true,    // false: the "values" filter is refused
+    'integrity_status'  => true,    // false: get_integrity_status is not listed
     'log_channel'       => env('AUDITOR_MCP_LOG_CHANNEL'),   // messages of the MCP SDK (null: not logged)
 ],
 ```
@@ -168,6 +170,8 @@ Redaction happens before anything reads the entries, so the phrases never leak a
 The search by value is refused on a redacted field, `extraData` unless `expose_extra_data` is on, and both on a
 string longer than `max_value_length`; `value_search` set to false refuses every value search: see
 [Access control and privacy](https://damienharper.github.io/auditor-docs/auditor-mcp/guides/security) for the reasons.
+`get_integrity_status` tells the state of a whole audit table, its counts of entries included, whatever the
+`read_scope`: set `integrity_status` to false where they would tell a user about the rows the scope hides.
 
 Values read from the environment are accepted (`"50"`, `"off"`); a limit below its minimum, `max_limit` below
 `default_limit`, an unreadable switch or a list that is not one throw when the application boots.

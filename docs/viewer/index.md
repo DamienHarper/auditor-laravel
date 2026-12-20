@@ -78,6 +78,7 @@ written by your own code: see [Phrases](#-phrases). The objects they name link t
   set), their latest activity and, when enabled, their [activity graph](#-activity-graph). The list can be sorted by
   name, number of actions or latest activity (`?sort=name_asc`, `name_desc`, `count_desc`, `count_asc`,
   `activity_desc`, `activity_asc`).
+- **Integrity**, when audit tables are [chained](../maintenance/integrity.md): see [Integrity](#-integrity).
 
 ### Object History (`/audit/{entity}/{id}`)
 
@@ -243,6 +244,45 @@ What keeps the viewer fast on audit tables of millions of entries:
 - **Word by word comparison**: a long text change is compared at a cost that grows with the number of changed words,
   not with the length of the text. A text with more than 500 changed words, spaces and punctuation marks included, is
   shown as its old and new values.
+
+## 🔐 Integrity
+
+When audit tables are [chained](../maintenance/integrity.md), the viewer shows what their last recorded verification
+found (see [Verification records](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#-verification-records)):
+
+- the **overview** lists the chained tables the reader may view, with a badge: *Verified* (intact at the last
+  verification), *Violations*, *Not verified* (no record yet: run `audit:verify`), *Untrusted record* (the signature
+  of the last record does not verify), plus *Late* when two runs of `integrity.verify.schedule` (read in
+  `app.schedule_timezone`, as the scheduler does) went by without recording (the run in progress not counted; never
+  when `verify.record` is false); then when it ran, its findings by kind, the last seal (timestamped or not) and the
+  entries written since;
+- the **model stream** of a chained model shows the same as a panel above its actions (section
+  `dh_auditor_integrity`);
+- each action whose changes shown are all covered by the last seal of their tables (between the start of the chain,
+  as the last verification found it, and the entry of the seal) shows a *Sealed* mark: a change of them would break
+  that signed seal. The mark covers the changes the page shows (on the stream of a model, those of its table): an
+  action that also changed a model whose table is not chained shows none where those changes are shown. The marks need a verification of the whole
+  table recorded once, and again after a failure (a verification from the last seal does not see the start of the
+  chain, nor the entries the seal covers: *Violations* stays until a verification of the whole table passes).
+
+Nothing is verified when a page loads: a page reads four rows per chained table (the last record, the last seal, the
+entries written since it, up to 10,001, and the adoption in progress), and the records back to the last verification
+of the whole table when the last ones are verifications from the last seal. The models follow the `view` roles. A record is
+trusted only signed when the signing key is configured, and its signature is checked with the verify keys: give the
+viewer host the public keys at least (`signing_key` or `verify_keys`), otherwise a record is shown as found,
+unchecked. No hash, key nor signature is shown. The dates are shown in the `timezone` of the configuration.
+
+A status is the one of the whole audit table: the [`read_scope`](../configuration/index.md#read_scope) does not narrow
+it, so its counts (entries verified, written since the last seal, violations) include the rows that the scope hides.
+Where they would tell a user about the activity of others (a table shared by tenants), turn it off with
+`viewer.integrity` (`AUDITOR_VIEWER_INTEGRITY=false`):
+
+```php
+'viewer' => [
+    'enabled' => true,
+    'integrity' => false,
+],
+```
 
 ## 🎨 Theme
 
@@ -769,6 +809,7 @@ pages of the viewer, under a `data-dh-auditor-viewer` element. The layout of the
 | `dh_auditor_content` | Main content area                    | All pages                        |
 | `dh_auditor_header`  | Sub-header with back link & filters  | Model stream, revisions, comparison |
 | `dh_auditor_pager`   | Pagination (empty in the model stream, which loads older actions below) | Model stream, revisions |
+| `dh_auditor_integrity` | Integrity panel of a chained model | Model stream |
 | `javascripts`        | JavaScript includes                  | All pages                        |
 
 ## 🌍 Translations

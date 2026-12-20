@@ -37,11 +37,14 @@
   },
   "require-dev": {
     "ext-pdo": "*",
-    "damienharper/auditor-mcp": "^1.0",
+    "damienharper/auditor-mcp": "^1.1@dev",
     "nyholm/psr7": "^1.8",
     "orchestra/testbench": "^11.0",
     "phpunit/phpunit": "^12.5 || ^13.0",
     "symfony/psr-http-message-bridge": "^8.1"
+  },
+  "conflict": {
+    "damienharper/auditor-mcp": "<1.1"
   },
   "suggest": {
     "damienharper/auditor-mcp": "Required for the read-only MCP server of the audit log (auditor.mcp: audit:mcp command, HTTP endpoint)",

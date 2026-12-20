@@ -67,6 +67,7 @@ use DH\AuditorLaravel\User\UserProvider;
 use DH\AuditorLaravel\View\ViewerHelpers;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorLaravel\Viewer\IntegrityStatuses;
 use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
 use DH\AuditorLaravel\Viewer\Overview;
@@ -108,7 +109,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
  *     schedule: null|string,
  *     timestamp: array{authorities: list<array{url: null|string, policy: null|string, name: null|string, class: null|string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>},
  *     anchor: array{path: null|string, publishers: list<string>},
- *     verify: array{schedule: null|string, from_last_seal: bool},
+ *     verify: array{schedule: null|string, from_last_seal: bool, record: bool},
  * }
  *
  * @see AuditorServiceProviderTest
@@ -421,6 +422,10 @@ class AuditorServiceProvider extends ServiceProvider
                 $parameters[] = '--from-last-seal';
             }
 
+            if (!$integrity['verify']['record']) {
+                $parameters[] = '--no-record';
+            }
+
             if (null !== $integrity['anchor']['path']) {
                 $parameters['--anchor'] = $integrity['anchor']['path'];
             }
@@ -482,7 +487,8 @@ class AuditorServiceProvider extends ServiceProvider
      * "{class}": a TimestampAuthorityInterface built by the container; a comma-separated string of URLs from the
      * environment) and the certificates their tokens are verified with; "anchor" the file the checkpoints are copied to
      * and the other publishers (CheckpointPublisherInterface classes); "verify" the cron expression that schedules
-     * audit:verify, and "from_last_seal".
+     * audit:verify, "from_last_seal" and "record" (on by default: each verification stores a record, which the
+     * viewer shows; false runs it with --no-record).
      *
      * @return IntegrityOptions
      *
@@ -497,7 +503,7 @@ class AuditorServiceProvider extends ServiceProvider
             'schedule' => null,
             'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []],
             'anchor' => ['path' => null, 'publishers' => []],
-            'verify' => ['schedule' => null, 'from_last_seal' => false],
+            'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true],
         ];
         if (null === $integrity || \is_bool($integrity) || \is_string($integrity)) {
             $enabled = null === $integrity ? false : filter_var($integrity, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
@@ -568,8 +574,8 @@ class AuditorServiceProvider extends ServiceProvider
         $normalized['anchor'] = self::anchorOptions($integrity['anchor'] ?? []);
 
         $verify = $integrity['verify'] ?? [];
-        if (!\is_array($verify) || [] !== array_diff(array_map(strval(...), array_keys($verify)), ['schedule', 'from_last_seal'])) {
-            throw new \InvalidArgumentException('The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.');
+        if (!\is_array($verify) || [] !== array_diff(array_map(strval(...), array_keys($verify)), ['schedule', 'from_last_seal', 'record'])) {
+            throw new \InvalidArgumentException('The "auditor.integrity.verify" option must be an array with the "schedule", "from_last_seal" and "record" keys.');
         }
 
         $verifySchedule = $verify['schedule'] ?? null;
@@ -581,10 +587,17 @@ class AuditorServiceProvider extends ServiceProvider
         $fromLastSeal = $verify['from_last_seal'] ?? false;
         $fromLastSeal = \is_bool($fromLastSeal) || \is_string($fromLastSeal) || \is_int($fromLastSeal) ? filter_var($fromLastSeal, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null;
         if (null === $fromLastSeal) {
-            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.from_last_seal" option must be a boolean; %s given.', get_debug_type($verify['from_last_seal'])));
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.from_last_seal" option must be a boolean; %s given.', \is_string($verify['from_last_seal']) ? '"'.$verify['from_last_seal'].'"' : get_debug_type($verify['from_last_seal'])));
         }
 
-        $normalized['verify'] = ['schedule' => $verifySchedule, 'from_last_seal' => $fromLastSeal];
+        // an empty environment value is the default, not false
+        $record = '' === ($verify['record'] ?? '') ? true : $verify['record'];
+        $record = \is_bool($record) || \is_string($record) || \is_int($record) ? filter_var($record, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null;
+        if (null === $record) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.integrity.verify.record" option must be a boolean; %s given.', \is_string($verify['record']) ? '"'.$verify['record'].'"' : get_debug_type($verify['record'])));
+        }
+
+        $normalized['verify'] = ['schedule' => $verifySchedule, 'from_last_seal' => $fromLastSeal, 'record' => $record];
 
         return $normalized;
     }
@@ -627,7 +640,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -646,6 +659,7 @@ class AuditorServiceProvider extends ServiceProvider
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
             'activity_graph' => self::activityGraphOptions($viewer['activity_graph'] ?? []),
             'access_log' => self::accessLogOptions($viewer['access_log'] ?? null),
+            'integrity' => self::viewerIntegrity($viewer['integrity'] ?? null),
         ];
     }
 
@@ -706,7 +720,7 @@ class AuditorServiceProvider extends ServiceProvider
      * Gate ability or null (the "viewAudit" ability when the application defines it, any authenticated user
      * otherwise), "log_channel" as a log channel or null (no log). "options" are the options of DH\Auditor\Mcp\Options, checked here.
      *
-     * @return array{enabled: bool, options: array{default_limit: int, max_limit: int, max_diff_entries: int, max_value_length: int, expose_ip: bool, expose_username: bool, expose_extra_data: bool, redacted_fields: list<string>, value_search: bool}, log_channel: ?string, http: array{enabled: bool, middleware: list<string>, guard: ?string, required_ability: ?string}}
+     * @return array{enabled: bool, options: array{default_limit: int, max_limit: int, max_diff_entries: int, max_value_length: int, expose_ip: bool, expose_username: bool, expose_extra_data: bool, redacted_fields: list<string>, value_search: bool, integrity_status: bool}, log_channel: ?string, http: array{enabled: bool, middleware: list<string>, guard: ?string, required_ability: ?string}}
      *
      * @throws \InvalidArgumentException
      */
@@ -751,6 +765,7 @@ class AuditorServiceProvider extends ServiceProvider
             'expose_extra_data' => self::mcpBool($mcp, 'expose_extra_data', false),
             'redacted_fields' => array_values($redacted),
             'value_search' => self::mcpBool($mcp, 'value_search', true),
+            'integrity_status' => self::mcpBool($mcp, 'integrity_status', true),
         ];
 
         if ($options['max_limit'] < $options['default_limit']) {
@@ -776,6 +791,23 @@ class AuditorServiceProvider extends ServiceProvider
     public static function discoveredModelsCachePath(Application $app): string
     {
         return $app->bootstrapPath('cache/auditor.php');
+    }
+
+    /**
+     * Whether the viewer shows the integrity of the chained tables, as the last recorded verifications left it: on by
+     * default (an empty environment value too). A value that cannot be read throws rather than leave the whole-table
+     * counts shown.
+     *
+     * @throws \InvalidArgumentException when the value is not a boolean
+     */
+    private static function viewerIntegrity(mixed $value): bool
+    {
+        $integrity = null === $value || '' === $value ? true : (\is_bool($value) || \is_string($value) || \is_int($value) ? filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null);
+        if (null === $integrity) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.integrity" option must be a boolean; %s given.', \is_string($value) ? '"'.$value.'"' : get_debug_type($value)));
+        }
+
+        return $integrity;
     }
 
     /**
@@ -948,12 +980,31 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(ObjectUrlResolverInterface::class),
         ));
 
+        // the integrity of the chained tables (a model may be chained with "integrity.enabled" off): disabled when the
+        // viewer shows none (an instance, which the container keeps, where null would be built again at each request)
+        $this->app->singleton(IntegrityStatuses::class, function (): IntegrityStatuses {
+            $config = $this->app->make('config');
+            if (!self::viewerOptions($config->get('auditor.viewer'))['integrity']) {
+                return new IntegrityStatuses($this->app->make(Reader::class), false);
+            }
+
+            $integrity = self::integrityOptions($config->get('auditor.integrity'));
+
+            // a name or a DateTimeZone, as the scheduler takes it
+            $timezone = $config->get('app.schedule_timezone');
+            $timezone = $timezone instanceof \DateTimeZone ? $timezone->getName() : $timezone;
+
+            // a verification that records nothing cannot be late
+            return new IntegrityStatuses($this->app->make(Reader::class), true, $integrity['verify']['record'] ? $integrity['verify']['schedule'] : null, \is_string($timezone) && '' !== $timezone ? $timezone : null);
+        });
+
         $this->app->bind(ViewerController::class, fn (): ViewerController => new ViewerController(
             $this->app->make('view'),
             $this->app->make(Reader::class),
             $this->app->make(HistoryPhraser::class),
             $this->app->make(ObjectExistence::class),
             $this->app->make(ActivityGraphProvider::class),
+            $this->app->make(IntegrityStatuses::class),
         ));
     }
 

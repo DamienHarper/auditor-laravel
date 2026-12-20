@@ -63,6 +63,7 @@ return [
         'verify' => [
             'schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'),
             'from_last_seal' => env('AUDITOR_INTEGRITY_VERIFY_FROM_LAST_SEAL', false),
+            'record' => env('AUDITOR_INTEGRITY_VERIFY_RECORD', true),
         ],
     ],
     'discover' => [
@@ -95,6 +96,7 @@ return [
             'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
             'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
+        'integrity'      => env('AUDITOR_VIEWER_INTEGRITY', true),
     ],
     'mcp' => [
         'enabled'           => env('AUDITOR_MCP_ENABLED', false),
@@ -107,6 +109,7 @@ return [
         'expose_extra_data' => false,
         'redacted_fields'   => [],
         'value_search'      => true,
+        'integrity_status'  => true,
         'log_channel'       => env('AUDITOR_MCP_LOG_CHANNEL'),
         'http'              => [
             'enabled'          => env('AUDITOR_MCP_HTTP_ENABLED', false),
@@ -614,11 +617,12 @@ run applies the retention policies of the models only. See [Retention](../mainte
 | `integrity.anchor.publishers`    | `array`            | `[]`    | Other `CheckpointPublisherInterface` classes each checkpoint is published to |
 | `integrity.verify.schedule`      | `?string`          | `null`  | Cron expression that schedules `audit:verify --dispatch-events` (`AUDITOR_INTEGRITY_VERIFY_SCHEDULE`) |
 | `integrity.verify.from_last_seal` | `bool`            | `false` | The scheduled verification checks the entries written since the last seal only |
+| `integrity.verify.record`        | `bool`             | `true`  | Each verification stores a verification record (signed with the signing key), which the viewer shows (`false`: `--no-record`; `AUDITOR_INTEGRITY_VERIFY_RECORD`, empty: `true`) |
 
 Off by default. Turned on (`AUDITOR_INTEGRITY=true`), the entries are chained in the transaction of the changes, and
 `php artisan audit:verify` finds a modified, deleted, inserted or reordered entry; run `audit:schema:update` (or
-`migrate`) first, which adds the `hash` and `previous_hash` columns and the `audit_chain` and `audit_checkpoint`
-tables. `'integrity' => true` is `enabled` alone. A wrong value throws when auditor starts, as a schedule without
+`migrate`) first, which adds the `hash` and `previous_hash` columns and the `audit_chain`, `audit_checkpoint` and
+`audit_verification` tables. `'integrity' => true` is `enabled` alone. A wrong value throws when auditor starts, as a schedule without
 signing key. Timestamps, the anchored copy, scheduled verifications and `audit:integrity:adopt` (to chain the entries
 written before) are described in [Integrity](../maintenance/integrity.md).
 
@@ -843,6 +847,24 @@ falls back to `bottom`. See [Activity Graph](../viewer/index.md#-activity-graph)
 
 `true` (or `AUDITOR_VIEWER_ACCESS_LOG` set to `1`, `on`…) turns it on, in the default channel; an empty channel is the
 default one. See [Access Log](../viewer/index.md#access-log).
+
+### viewer.integrity
+
+| Type   | Default | Description                                                                          |
+|--------|---------|--------------------------------------------------------------------------------------|
+| `bool` | `true`  | The integrity of the chained audit tables, as the last recorded verifications left it |
+
+```php
+'viewer' => [
+    'integrity' => env('AUDITOR_VIEWER_INTEGRITY', true),
+],
+```
+
+When audit tables are chained ([`integrity`](#integrity), or the `integrity` option of a model), the home page lists the chained audit tables with the state of their last
+recorded verification, the page of a chained model shows it in a panel, and the actions covered by the last seal are
+marked "Sealed". Nothing is verified when a page loads. `false` hides it all (an empty environment value is `true`, a
+value that cannot be read as a boolean throws at boot). See
+[Integrity](../viewer/index.md#-integrity).
 
 ## 💬 change_describers
 

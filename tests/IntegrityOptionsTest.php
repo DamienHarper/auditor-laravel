@@ -78,12 +78,13 @@ final class IntegrityOptionsTest extends TestCase
      *
      * @param array<string, mixed> $expected
      */
-    #[TestWith([null, ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
-    #[TestWith([true, ['enabled' => true, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
-    #[TestWith(['false', ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
-    #[TestWith([['enabled' => '1', 'signing_key' => '', 'verify_keys' => '', 'checkpoint' => ['schedule' => '']], ['enabled' => true, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
-    #[TestWith([['enabled' => 'true', 'signing_key' => 'k', 'verify_keys' => 'a, b,', 'checkpoint' => ['schedule' => '@hourly']], ['enabled' => true, 'signing_key' => 'k', 'verify_keys' => ['a', 'b'], 'schedule' => '@hourly', 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
-    #[TestWith([['verify_keys' => ['a']], ['enabled' => false, 'signing_key' => null, 'verify_keys' => ['a'], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false]]])]
+    #[TestWith([null, ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith([true, ['enabled' => true, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith(['false', ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith([['enabled' => '1', 'signing_key' => '', 'verify_keys' => '', 'checkpoint' => ['schedule' => ''], 'verify' => ['record' => '']], ['enabled' => true, 'signing_key' => null, 'verify_keys' => [], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith([['enabled' => 'true', 'signing_key' => 'k', 'verify_keys' => 'a, b,', 'checkpoint' => ['schedule' => '@hourly']], ['enabled' => true, 'signing_key' => 'k', 'verify_keys' => ['a', 'b'], 'schedule' => '@hourly', 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith([['verify_keys' => ['a']], ['enabled' => false, 'signing_key' => null, 'verify_keys' => ['a'], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true]]])]
+    #[TestWith([['verify_keys' => ['a'], 'verify' => ['schedule' => '@daily', 'record' => false]], ['enabled' => false, 'signing_key' => null, 'verify_keys' => ['a'], 'schedule' => null, 'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []], 'anchor' => ['path' => null, 'publishers' => []], 'verify' => ['schedule' => '@daily', 'from_last_seal' => false, 'record' => false]]])]
     public function testTheOptionsAreNormalized(mixed $integrity, array $expected): void
     {
         $this->assertSame($expected, AuditorServiceProvider::integrityOptions($integrity));
@@ -111,11 +112,22 @@ final class IntegrityOptionsTest extends TestCase
             'untrusted_certificates' => [$this->app->basePath('config/tsa/intermediate.pem'), 'C:\tsa\intermediate.pem'],
         ], $options['timestamp']);
         $this->assertSame(['path' => null, 'publishers' => [MemoryCheckpointPublisher::class]], $options['anchor']);
-        $this->assertSame(['schedule' => '@daily', 'from_last_seal' => true], $options['verify']);
+        $this->assertSame(['schedule' => '@daily', 'from_last_seal' => true, 'record' => true], $options['verify']);
 
-        // empty values of the environment
-        $options = AuditorServiceProvider::integrityOptions(['verify' => ['schedule' => '', 'from_last_seal' => '']]);
-        $this->assertSame(['schedule' => null, 'from_last_seal' => false], $options['verify']);
+        // empty values of the environment: the defaults (an option on by default stays on)
+        $options = AuditorServiceProvider::integrityOptions(['verify' => ['schedule' => '', 'from_last_seal' => '', 'record' => '']]);
+        $this->assertSame(['schedule' => null, 'from_last_seal' => false, 'record' => true], $options['verify']);
+
+        $options = AuditorServiceProvider::integrityOptions(['verify' => ['record' => 'false']]);
+        $this->assertFalse($options['verify']['record']);
+        $options = AuditorServiceProvider::integrityOptions(['verify' => ['record' => null]]);
+        $this->assertTrue($options['verify']['record']);
+    }
+
+    public function testAWebHostWithTheVerifyKeysAloneKeepsTheVerifySchedule(): void
+    {
+        // it does not run the schedule, but tells from it whether a run is missing
+        $this->assertSame('@daily', AuditorServiceProvider::integrityOptions(['verify_keys' => 'k', 'verify' => ['schedule' => '@daily']])['verify']['schedule']);
     }
 
     #[TestWith(['/mnt/worm/checkpoints.ndjson', '/mnt/worm/checkpoints.ndjson'])]
@@ -275,6 +287,18 @@ final class IntegrityOptionsTest extends TestCase
         $this->assertStringEndsWith("'artisan' audit:verify --dispatch-events --from-last-seal --anchor='/mnt/worm/checkpoints.ndjson'", (string) $events[0]->command);
     }
 
+    #[DefineEnvironment('verifyWithoutRecord')]
+    public function testTheScheduledVerificationsMayRecordNothing(): void
+    {
+        $events = array_values(array_filter(
+            $this->app->make(Schedule::class)->events(),
+            static fn (Event $event): bool => str_contains((string) $event->command, 'audit:verify'),
+        ));
+
+        $this->assertCount(1, $events);
+        $this->assertStringEndsWith("'artisan' audit:verify --dispatch-events --no-record", (string) $events[0]->command);
+    }
+
     #[TestWith([['timestamp' => 'https://tsa'], 'The "auditor.integrity.timestamp" option must be an array with the "authorities", "trusted_certificates" and "untrusted_certificates" keys.'])]
     #[TestWith([['timestamp' => ['authorities' => [42]]], 'The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).'])]
     #[TestWith([['timestamp' => ['authorities' => [['policy' => '1.2']]]], 'A timestamp authority of "auditor.integrity.timestamp.authorities" needs a "url" or a "class".'])]
@@ -292,12 +316,14 @@ final class IntegrityOptionsTest extends TestCase
     #[TestWith([['timestamp' => ['authorities' => [['class' => 'A', 'name' => 'a']]]], 'A timestamp authority of "auditor.integrity.timestamp.authorities" given as a "class" takes no other key: the class sets them.'])]
     #[TestWith([['anchor' => ['file' => '/tmp/x']], 'The "auditor.integrity.anchor" option must be an array with the "path" and "publishers" keys.'])]
     #[TestWith([['anchor' => ['publishers' => ['main' => MemoryCheckpointPublisher::class]]], 'The "auditor.integrity.anchor.publishers" option must be a list of classes implementing DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface.'])]
-    #[TestWith([['verify' => ['cron' => '@daily']], 'The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.'])]
+    #[TestWith([['verify' => ['cron' => '@daily']], 'The "auditor.integrity.verify" option must be an array with the "schedule", "from_last_seal" and "record" keys.'])]
     #[TestWith([['verify' => ['schedule' => 3]], 'The "auditor.integrity.verify.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; int given.'])]
     #[TestWith([['verify' => ['from_last_seal' => 1.0]], 'The "auditor.integrity.verify.from_last_seal" option must be a boolean; float given.'])]
-    #[TestWith([['verify' => '@daily'], 'The "auditor.integrity.verify" option must be an array with the "schedule" and "from_last_seal" keys.'])]
+    #[TestWith([['verify' => '@daily'], 'The "auditor.integrity.verify" option must be an array with the "schedule", "from_last_seal" and "record" keys.'])]
     #[TestWith([['verify' => ['schedule' => 'nightly']], 'The "auditor.integrity.verify.schedule" option must be a cron expression, such as "0 3 * * *" or "@daily"; "nightly" given.'])]
-    #[TestWith([['verify' => ['from_last_seal' => 'maybe']], 'The "auditor.integrity.verify.from_last_seal" option must be a boolean; string given.'])]
+    #[TestWith([['verify' => ['record' => 'maybe']], 'The "auditor.integrity.verify.record" option must be a boolean; "maybe" given.'])]
+    #[TestWith([['verify' => ['record' => 0.0]], 'The "auditor.integrity.verify.record" option must be a boolean; float given.'])]
+    #[TestWith([['verify' => ['from_last_seal' => 'maybe']], 'The "auditor.integrity.verify.from_last_seal" option must be a boolean; "maybe" given.'])]
     #[TestWith(['maybe', 'The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify" keys; "maybe" given.'])]
     #[TestWith([1, 'The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify" keys; int given.'])]
     #[TestWith([['signing' => 'k'], 'Unknown "auditor.integrity" option(s) "signing"; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify".'])]
@@ -374,6 +400,11 @@ final class IntegrityOptionsTest extends TestCase
     {
         $app['config']->set('auditor.integrity.anchor.path', '/mnt/worm/checkpoints.ndjson');
         $app['config']->set('auditor.integrity.verify', ['schedule' => '0 3 * * *', 'from_last_seal' => true]);
+    }
+
+    protected function verifyWithoutRecord(Application $app): void
+    {
+        $app['config']->set('auditor.integrity.verify', ['schedule' => '@daily', 'record' => false]);
     }
 
     protected function chainAndSeal(Application $app): void

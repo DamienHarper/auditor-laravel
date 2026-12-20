@@ -2,7 +2,7 @@
      details. Variables: row (item, phrase, context), root (optional "FQCN:id"), dateFormat ("time" in a list grouped
      by day, "datetime" otherwise), shorten (optional: number of fragments kept), details (false to leave them out),
      detailsUrl (optional: where viewer.js loads the details from when they are opened, instead of rendering them),
-     showAuthor (false on the page of the author). --}}@php $item = $row['item']; @endphp
+     showAuthor (false on the page of the author); row.sealed (optional): when the last seal covering it was made. --}}@php $item = $row['item']; @endphp
 @php $transaction = $item->entries[0]->transactionId ?? null; @endphp
 @php $transactionUrl = $transaction ? $auditor->transactionUrl($transaction, root: $root ?? null) : null; @endphp
 @php $showAuthor = $showAuthor ?? true; @endphp
@@ -48,6 +48,9 @@
             <span class="dh:whitespace-nowrap"><time datetime="{{ $item->createdAt->format('c') }}" title="{{ $fullDate }}">{{ $time }}</time></span>
             @endif
             <span class="dh:contents dh:[&>span]:relative dh:[&>span]:z-10">@include('auditor::history.partials.origin', ['item' => $item])</span>
+            @if ($row['sealed'] ?? null)
+            @include('auditor::history.partials.sealed', ['date' => $row['sealed']])
+            @endif
             @if ($details ?? true)
             <details class="dh:group dh:contents dh:[&::details-content]:relative dh:[&::details-content]:z-10 dh:[&::details-content]:basis-full" data-dh-auditor-details>
                 <summary class="dh:relative dh:z-10 dh:inline-flex dh:cursor-pointer dh:list-none dh:items-center dh:gap-1 dh:font-medium dh:text-dh-muted-foreground dh:hover:text-dh-foreground dh:[&::-webkit-details-marker]:hidden">

@@ -241,7 +241,9 @@ return [
     | 'anchor.publishers': other CheckpointPublisherInterface classes.
     | 'verify.schedule': a cron expression ("@daily") that schedules
     | "audit:verify" (against 'anchor.path' when set): a ChainVerifiedEvent
-    | per table, for Event::listen(). Off when null.
+    | per table, for Event::listen(). Off when null. 'verify.record': store a
+    | verification record of each table (signed with the signing key), which
+    | the viewer shows; false for a read-only database user ("--no-record").
     |--------------------------------------------------------------------------
     */
     'integrity' => [
@@ -263,6 +265,7 @@ return [
         'verify' => [
             'schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'),
             'from_last_seal' => env('AUDITOR_INTEGRITY_VERIFY_FROM_LAST_SEAL', false),
+            'record' => env('AUDITOR_INTEGRITY_VERIFY_RECORD', true),
         ],
     ],
 
@@ -384,6 +387,11 @@ return [
     | access_log: one line per request of the viewer and of the export, who
     | read or exported what (filter values left out), in a log channel of
     | config/logging.php (null: the default channel).
+    |
+    | integrity: when audit tables are chained, the state of each chained audit
+    | table on the home page and on the page of its models, as the last
+    | recorded verification left it, and the actions covered by the last
+    | seal marked "sealed" (nothing is verified when a page loads).
     |--------------------------------------------------------------------------
     */
     'viewer' => [
@@ -405,6 +413,7 @@ return [
             'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
             'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
+        'integrity'      => env('AUDITOR_VIEWER_INTEGRITY', true),
     ],
 
     /*
@@ -444,6 +453,7 @@ return [
         'expose_extra_data' => false,
         'redacted_fields'   => [],
         'value_search'      => true,
+        'integrity_status'  => true,
         'log_channel'       => env('AUDITOR_MCP_LOG_CHANNEL'),
         'http'              => [
             'enabled'          => env('AUDITOR_MCP_HTTP_ENABLED', false),

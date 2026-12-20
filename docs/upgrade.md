@@ -6,6 +6,23 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 > **What changes between minor versions of auditor-laravel**
 
+## ⬆️ Upgrading to 1.2
+
+1.2 needs `damienharper/auditor-eloquent-provider` 1.3 and `damienharper/auditor` 5.3. The audit tables only change
+when [integrity](maintenance/integrity.md) is turned on (it is off by default): then run `audit:schema:update` (or
+`migrate`). Republish the assets of the viewer (`php artisan vendor:publish --tag=auditor-assets --force`, or
+`php artisan auditor:install`): `app.css` changed. With `mcp` on, `damienharper/auditor-mcp` must be 1.1 or later.
+
+- **Integrity**: `integrity` turns on the hash chain, the signed checkpoints and the scheduled seals and verifications
+  (see [Integrity](maintenance/integrity.md)); each verification is stored, unless `integrity.verify.record` is false
+  (a host with the verify keys only, or a read-only database user).
+- **Viewer**: with integrity on, the overview lists the chained tables, the model stream shows a panel (section
+  `dh_auditor_integrity`) and the actions covered by the last seal are marked (see [Integrity](viewer/index.md#-integrity)).
+  A view that overrides `audit/audits.blade.php` gets `integrity` (by audit table), `audit/entity.blade.php` gets
+  `integrity` (null when the model is not chained), and `history/row.blade.php` gets `row['sealed']` (the date of the
+  seal, or null).
+- **MCP**: the `get_integrity_status` tool (`mcp.integrity_status`).
+
 ## ⬆️ Upgrading to 1.1
 
 1.1 needs `damienharper/auditor-eloquent-provider` 1.2 and no schema change. Republish the assets of the viewer
