@@ -205,6 +205,7 @@ them: adopt right after enabling `integrity`, while they are few. See
 php artisan audit:verify                    # every chained table, from the start
 php artisan audit:verify --from-last-seal   # only the entries written since the last seal
 php artisan audit:verify --format=json      # for monitoring
+php artisan audit:verify --no-record        # without storing a verification record
 ```
 
 | Argument / option   | Description                                                                              |
@@ -213,6 +214,7 @@ php artisan audit:verify --format=json      # for monitoring
 | `--from-last-seal`  | Verify the entries written after the last seal of each table only (the seal is checked)  |
 | `--anchor`          | File of an anchored copy of the checkpoints to compare with (`anchor.path`)              |
 | `--dispatch-events` | Dispatch a `ChainVerifiedEvent` per table (the scheduled run does)                       |
+| `--no-record`       | Do not store a verification record of each table                                         |
 | `--format`          | `text` (default) or `json`: the report alone on stdout, messages on stderr               |
 
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
@@ -223,8 +225,18 @@ it is reported on stderr and gets a report holding an `unverifiable` violation (
 `ChainVerifiedEvent`, so that the alerts fire). A listener of `ChainVerifiedEvent` that fails does not stop the others
 either: it is reported on stderr, and the command exits with 1.
 
+Each result is stored as a verification record in the `audit_verification` table (signed with `signing_key`; see
+[Verification records](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#-verification-records)),
+which the [viewer](../viewer/index.md#-integrity) shows, and given to the listeners as `$event->record`. A record that
+cannot be stored (the table not created yet: run `audit:schema:update`) is reported on stderr and the command exits
+with 1, once every table is verified; in the JSON, `recorded` tells it for each table and for the run (`null` with `--no-record`). `--no-record` stores nothing, for a database user that may only read, or a host
+that has the verify keys but not the signing key: with a key, only the signed records are read, so such a host cannot
+record a verification. Run the verifications where the signing key is.
+
 `verify.schedule` runs it through the Laravel scheduler (`audit:verify --dispatch-events`, with `--anchor` when
-`anchor.path` is set, `--from-last-seal` with `verify.from_last_seal`): listen to `ChainVerifiedEvent` to alert.
+`anchor.path` is set, `--from-last-seal` with `verify.from_last_seal`, `--no-record` when `verify.record` is false):
+listen to `ChainVerifiedEvent` to alert. On a host that has `verify_keys` but no `signing_key`, a run that records fails: run the scheduler
+where the signing key is, or set `verify.record` to false there.
 
 ```dotenv
 AUDITOR_INTEGRITY_VERIFY_SCHEDULE="0 3 * * *"   # every night

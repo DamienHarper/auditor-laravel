@@ -11,6 +11,7 @@ use DH\Auditor\History\Change;
 use DH\Auditor\History\ChangeExtractor;
 use DH\Auditor\History\HistoryGrouper;
 use DH\Auditor\History\HistoryItem;
+use DH\Auditor\Integrity\IntegrityStatus;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Eloquent\Configuration;
@@ -31,6 +32,7 @@ use DH\AuditorLaravel\Viewer\ActionNavigator;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\HistoryFilters;
 use DH\AuditorLaravel\Viewer\HistoryRows;
+use DH\AuditorLaravel\Viewer\IntegrityStatuses;
 use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
 use DH\AuditorLaravel\Viewer\Overview;
@@ -72,6 +74,7 @@ final readonly class ViewerController
         private HistoryPhraser $phraser,
         private ObjectExistence $existence,
         private ?ActivityGraphProvider $activityGraphProvider = null,
+        private ?IntegrityStatuses $integrity = null,
     ) {}
 
     /**
@@ -108,9 +111,12 @@ final readonly class ViewerController
             unset($data);
         }
 
+        $integrity = $this->integrity?->all() ?? [];
+
         return $this->render('auditor::audit.audits', [
             'audited' => $this->sortAudited($audited, $sort),
-            'activity' => $this->rows($overview->recentActivity(array_keys($audited), self::RECENT_ACTIONS)),
+            'activity' => $this->rows($overview->recentActivity(array_keys($audited), self::RECENT_ACTIONS), integrity: $integrity, complete: true),
+            'integrity' => $this->integrity?->byTable($integrity) ?? [],
             'sort' => $sort->value,
             'sortOptions' => EntitySort::cases(),
             'activityGraphEnabled' => $activityGraphEnabled,
@@ -159,7 +165,8 @@ final readonly class ViewerController
             }
         }
 
-        $rows = $this->rows([$item], null === $root ? null : [$root['class'], $root['id']]);
+        // the page of an action shows no Sealed mark: no integrity status read
+        $rows = $this->rows([$item], null === $root ? null : [$root['class'], $root['id']], sealed: false);
         if (null !== $root) {
             $rows[0]['phrase'] = $this->phraser->focus($rows[0]['phrase'], $root['class'], $root['id']);
         }
@@ -393,9 +400,11 @@ final readonly class ViewerController
             $pageEntries = array_column(WholeActions::read([$entity => $query], $transactions), 'entry');
             $last = [] === $transactions ? null : $transactions[\count($transactions) - 1];
             $activeFilters = array_filter($filters, static fn (string $value): bool => '' !== $value);
+            // read once, for the panel and the marks of the actions
+            $status = $this->integrity?->of($entity);
             $parameters = [
                 'entity' => $entity,
-                'rows' => $this->rows(HistoryGrouper::byTransaction($pageEntries)),
+                'rows' => $this->rows(HistoryGrouper::byTransaction($pageEntries), integrity: [$entity => $status]),
                 'more' => $hasMore && null !== $last ? ['after' => ActionCursor::encode($last)] + $activeFilters : null,
                 'moreRoute' => 'auditor.entity',
                 'moreRouteParameters' => ['entity' => UrlHelper::namespaceToParam($entity)],
@@ -413,6 +422,8 @@ final readonly class ViewerController
         }
 
         return $this->render('auditor::audit.entity', $parameters + [
+            // a status is only read with the service
+            'integrity' => $status instanceof IntegrityStatus ? ['status' => $status, 'late' => $this->integrity->isLate($status)] : null,
             'actionCount' => $actionCount,
             'paginator' => $this->streamPager($actionCount, $pageSize, $hasMore),
             'filters' => $filters,
@@ -623,16 +634,24 @@ final readonly class ViewerController
     }
 
     /**
-     * Phrases of the actions of a page, the objects they name checked for deletion in one query per class.
+     * Phrases of the actions of a page, the objects they name checked for deletion in one query per class, and when the
+     * last seal covering each action was made (see IntegrityStatuses::sealedAt()).
      *
      * @param list<HistoryItem>                $items
-     * @param null|array{0: string, 1: string} $root  class and id of the history the actions are shown in
+     * @param null|array{0: string, 1: string} $root      class and id of the history the actions are shown in
+     * @param array<string, ?IntegrityStatus>  $integrity statuses already read (null: none): those of the other models of the actions are read
+     * @param bool                             $sealed    whether the Sealed marks are wanted (false: no status read)
+     * @param bool                             $complete  whether $integrity holds every status there is (none read)
      *
-     * @return list<array{item: HistoryItem, phrase: Phrase, context: ?Phrase}>
+     * @return list<array{item: HistoryItem, phrase: Phrase, context: ?Phrase, sealed: ?\DateTimeImmutable}>
      */
-    private function rows(array $items, ?array $root = null): array
+    private function rows(array $items, ?array $root = null, array $integrity = [], bool $sealed = true, bool $complete = false): array
     {
-        return new HistoryRows($this->phraser, $this->existence)->build($items, $root);
+        $rows = new HistoryRows($this->phraser, $this->existence)->build($items, $root);
+        $statuses = $this->integrity;
+        $integrity = $sealed && $statuses instanceof IntegrityStatuses ? $statuses->ofItems($items, $integrity, $complete) : [];
+
+        return array_map(static fn (array $row): array => $row + ['sealed' => [] === $integrity ? null : $statuses->sealedAt($row['item'], $integrity)], $rows);
     }
 
     /**

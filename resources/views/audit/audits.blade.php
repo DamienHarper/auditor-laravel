@@ -22,6 +22,29 @@
         @endif
     </section>
 
+    @if ([] !== ($integrity ?? []))
+    <section class="dh:mt-8" data-dh-auditor-integrity-tables>
+        <div class="dh:mb-3">
+            <h2 class="dh:text-sm dh:font-semibold">{{ __('auditor::viewer.audit.integrity.title') }}</h2>
+            <p class="dh:text-xs dh:text-dh-muted-foreground">{{ __('auditor::viewer.audit.integrity.subtitle') }} {{ trans_choice('auditor::viewer.audit.integrity.tables', \count($integrity)) }}.</p>
+        </div>
+        <ul class="dh:divide-y dh:divide-dh-border dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card">
+            @foreach ($integrity as $table => $data)
+                <li class="dh:flex dh:flex-col dh:gap-2 dh:px-4 dh:py-3" data-dh-auditor-integrity-table="{{ $table }}">
+                    <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-2">
+                        @include('auditor::audit.partials.integrity.badge', ['status' => $data['status'], 'late' => $data['late']])
+                        <span class="dh:font-mono dh:text-xs dh:text-dh-muted-foreground">{{ $table }}</span>
+                        @foreach ($data['entities'] as $entity)
+                            <a href="{{ $auditor->entityUrl($entity) }}" class="dh:text-sm dh:font-medium dh:hover:underline" title="{{ $entity }}">{{ $auditor->entityName($entity, 2) }}</a>
+                        @endforeach
+                    </div>
+                    @include('auditor::audit.partials.integrity.facts', ['status' => $data['status']])
+                </li>
+            @endforeach
+        </ul>
+    </section>
+    @endif
+
     <section class="dh:mt-8">
         <div class="dh:mb-3 dh:flex dh:flex-col dh:gap-3 dh:sm:flex-row dh:sm:items-center dh:sm:justify-between">
             <h2 class="dh:text-sm dh:font-semibold">{{ __('auditor::viewer.audit.home.audited') }}</h2>
@@ -54,7 +77,7 @@
                                 <a href="{{ $auditor->entityUrl($entity) }}" class="dh:font-medium dh:hover:underline" title="{{ $entity }}">{{ $auditor->entityName($entity, 2) }}</a>
                                 <div class="dh:font-mono dh:text-xs dh:text-dh-muted-foreground">{{ $entity }}</div>
                             </td>
-                            <td class="dh:px-4 dh:py-2 dh:text-right dh:tabular-nums">{{ number_format($data['count']) }}</td>
+                            <td class="dh:px-4 dh:py-2 dh:text-right dh:tabular-nums">{{ $auditor->formatNumber($data['count']) }}</td>
                             @if ($activityGraphEnabled)
                                 <td class="dh:hidden dh:px-4 dh:py-2 dh:sm:table-cell">
                                     @isset($data['activityGraph'])

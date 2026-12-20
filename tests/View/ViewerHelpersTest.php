@@ -82,6 +82,15 @@ final class ViewerHelpersTest extends TestCase
         $this->assertSame('15:16', $helpers->formatTime($date));
     }
 
+    public function testFormatsNumbersInTheLocale(): void
+    {
+        $helpers = $this->helpers();
+
+        $this->assertSame('10,000', $helpers->formatNumber(10_000));
+        $this->app->setLocale('de');
+        $this->assertSame('10.000', $helpers->formatNumber(10_000));
+    }
+
     public function testRefusesAnUnknownDateFormat(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -114,7 +114,7 @@ final class McpControllerTest extends TestCase
         $this->actingAs($this->bob);
         $result = $this->mcp(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 
-        $this->assertSame(['list_audited_entities', 'get_entity_history', 'get_root_history', 'get_transaction', 'search_entries', 'diff_between', 'count_entries'], array_column($result['tools'], 'name'), 'The Eloquent reader can count.');
+        $this->assertSame(['list_audited_entities', 'get_entity_history', 'get_root_history', 'get_transaction', 'search_entries', 'diff_between', 'count_entries', 'get_integrity_status'], array_column($result['tools'], 'name'), 'The Eloquent reader can count and tell the integrity.');
     }
 
     public function testValueSearchAndCounts(): void

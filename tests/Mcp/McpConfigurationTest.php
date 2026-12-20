@@ -45,6 +45,7 @@ final class McpConfigurationTest extends TestCase
             'expose_extra_data' => false,
             'redacted_fields' => [],
             'value_search' => true,
+            'integrity_status' => true,
         ], $config['options'], 'The defaults of the published config are those of DH\Auditor\Mcp\Options.');
 
         $defaults = new Options();
@@ -56,6 +57,7 @@ final class McpConfigurationTest extends TestCase
         $this->assertSame($defaults->exposeUsername, $config['options']['expose_username']);
         $this->assertSame($defaults->exposeExtraData, $config['options']['expose_extra_data']);
         $this->assertSame($defaults->valueSearch, $config['options']['value_search']);
+        $this->assertSame($defaults->integrityStatus, $config['options']['integrity_status']);
 
         $this->assertArrayNotHasKey('audit:mcp', $this->app->make(Kernel::class)->all());
         $this->assertFalse($this->app->make('router')->getRoutes()->hasNamedRoute('auditor.mcp'));
@@ -74,6 +76,7 @@ final class McpConfigurationTest extends TestCase
         $this->assertFalse($options->exposeExtraData);
         $this->assertSame(['email', Post::class.'::body'], $options->redactedFields);
         $this->assertFalse($options->valueSearch);
+        $this->assertFalse($options->integrityStatus);
 
         $this->assertInstanceOf(AuditTools::class, $this->app->make(AuditTools::class));
         $this->assertInstanceOf(PhraserHistoryDescriber::class, $this->app->make(PhraserHistoryDescriber::class));
@@ -192,6 +195,7 @@ final class McpConfigurationTest extends TestCase
             'expose_username' => false,
             'redacted_fields' => ['email', Post::class.'::body'],
             'value_search' => false,
+            'integrity_status' => 'off',
         ]);
     }
 

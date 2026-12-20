@@ -92,6 +92,21 @@
     </div>
     @show
 
+    {{-- Integrity of the audit table of the model, when it is chained --}}
+    @section('dh_auditor_integrity')
+    @if ($integrity ?? null)
+        <section class="dh:mb-6 dh:flex dh:flex-col dh:gap-2 dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card dh:p-4" data-dh-auditor-integrity-panel>
+            <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-2">
+                <h2 class="dh:text-sm dh:font-semibold">{{ __('auditor::viewer.audit.integrity.title') }}</h2>
+                @include('auditor::audit.partials.integrity.badge', ['status' => $integrity['status'], 'late' => $integrity['late']])
+                <span class="dh:font-mono dh:text-xs dh:text-dh-muted-foreground">{{ $integrity['status']->auditTable }}</span>
+            </div>
+            <p class="dh:text-xs dh:text-dh-muted-foreground">{{ __('auditor::viewer.audit.integrity.state_help.'.$integrity['status']->state()->value) }}@if ($integrity['late']) {{ __('auditor::viewer.audit.integrity.late_help') }}@endif</p>
+            @include('auditor::audit.partials.integrity.facts', ['status' => $integrity['status']])
+        </section>
+    @endif
+    @show
+
     {{-- Actions of the page --}}
     <section data-dh-auditor-actions>
         <label class="dh:inline-flex dh:items-center dh:gap-1.5 dh:text-sm dh:text-dh-muted-foreground">

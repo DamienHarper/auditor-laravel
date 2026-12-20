@@ -85,7 +85,7 @@ return [
         'checkpoint' => ['schedule' => env('AUDITOR_INTEGRITY_SCHEDULE')], // cron: schedules audit:checkpoint
         'timestamp' => ['authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []), 'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', [])], // RFC 3161, PEM paths relative to base_path()
         'anchor' => ['path' => env('AUDITOR_INTEGRITY_ANCHOR'), 'publishers' => []],     // copy of the checkpoints
-        'verify' => ['schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'), 'from_last_seal' => false], // scheduled audit:verify
+        'verify' => ['schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'), 'from_last_seal' => false, 'record' => true], // scheduled audit:verify; record: store a verification record
     ],
     'discover' => [app_path('Models')],
     'update_schema_on_migrate' => true,
@@ -101,6 +101,7 @@ return [
         'activity_graph' => ['enabled' => true, 'days' => 30, 'layout' => 'bottom',
                              'cache' => ['enabled' => true, 'store' => null, 'ttl' => 300]],
         'access_log' => ['enabled' => false, 'channel' => null], // one log line per viewer / export request
+        'integrity' => true,                                  // state of the chained tables, "Sealed" actions
     ],
     'change_describers' => [],                                // #[AsChangeDescriber] classes
 ];
@@ -287,7 +288,7 @@ role-checker, extra-data, blame-context)
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
-| `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--format=text\|json`); exit 1 on a finding |
+| `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--no-record`, `--format=text\|json`); stores a signed verification record per table unless `--no-record`; exit 1 on a finding, or when a record cannot be stored |
 | `audit:checkpoint` | Seal each chained audit table with a signed checkpoint of its last entry (`models` argument), then timestamp the checkpoints (`integrity.timestamp.authorities`); needs `integrity.signing_key`; a table that fails is reported and the others are still sealed (exit code 1) |
 | `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`models`, `--batch-size`, `--seal`, `--dry-run`, `--abandon` for an adoption that cannot finish, by batches of `--batch-size`); refused once a table has a checkpoint; no checkpoint while one is in progress |
 | `audit:integrity:keygen` | Print a new Ed25519 key pair for `integrity.signing_key` / `verify_keys` |
@@ -295,7 +296,7 @@ role-checker, extra-data, blame-context)
 
 MCP server (opt-in, `AUDITOR_MCP_ENABLED`): `auditor.mcp` takes `expose_ip` (false), `expose_username` (true),
 `expose_extra_data` (false), `redacted_fields` (`email` or `App\Models\User::phone`; not searchable by value),
-`value_search` (true), page limits, `log_channel`, and `http: ['enabled' => true, 'guard' => 'sanctum',
+`value_search` (true), `integrity_status` (true: `get_integrity_status`, whole-table counts whatever the `read_scope`), page limits, `log_channel`, and `http: ['enabled' => true, 'guard' => 'sanctum',
 'required_ability' => …]` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; the
 token guard authenticates the client, 401 + `WWW-Authenticate: Bearer` otherwise; 403 without the ability, the
 `viewAudit` gate when no `required_ability` is set and the gate is defined). Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/mcp
@@ -311,7 +312,12 @@ appends them to a file (created empty once, never by the package; relative to th
 them; `audit:checkpoint` appends those missing to an existing file, `audit:verify --anchor` compares, `anchor_unavailable`
 for a copy unreadable, or missing while a table has checkpoints), `integrity.timestamp.authorities` (RFC 3161 URLs, through
 Guzzle or the bound PSR-18 client) timestamps them, `integrity.verify.schedule` schedules `audit:verify
---dispatch-events` (`ChainVerifiedEvent` per table). `audit:integrity:adopt` chains the entries written before.
+--dispatch-events` (`ChainVerifiedEvent` per table, `$event->record` the stored verification record). Each
+verification is stored in `audit_verification` (signed with the signing key, so a host with the verify keys only runs it with `--no-record`; `verify.record` false or `--no-record`
+stores nothing); the viewer (`viewer.integrity`, on by default) shows the state of each chained table from the last
+record (verified, violations, not verified, untrusted record; late after two missed runs of `verify.schedule`), a panel
+on the model stream and a "Sealed" mark on the actions whose entries the last seal all covers, verifying nothing at page load; the
+MCP tool `get_integrity_status` (auditor-mcp 1.1) tells the same. `audit:integrity:adopt` chains the entries written before.
 Retention deletes only the start of a chained table (`prune` checkpoint); erase personal data with
 `IntegrityManager::recordRedaction()`. PostgreSQL needs `READ COMMITTED`, MariaDB 11.6+ `READ COMMITTED` too. A chained table stays on the connection of
 its model (`storage_mapper` elsewhere: refused), and two storages cannot both have a chained audit table of the same

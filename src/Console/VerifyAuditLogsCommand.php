@@ -8,6 +8,7 @@ use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\IntegrityReport;
+use DH\Auditor\Integrity\VerificationRecord;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -27,6 +28,7 @@ final class VerifyAuditLogsCommand extends Command
                             {--from-last-seal : Verify the entries written after the last seal of each table only (faster; the seal itself is checked)}
                             {--anchor= : File of an anchored copy of the checkpoints (auditor.integrity.anchor.path) to compare with}
                             {--dispatch-events : Dispatch a ChainVerifiedEvent per table (the scheduled run does)}
+                            {--no-record : Do not store the result of the verification of each table (by default, a verification record is stored, signed when the signing key is configured)}
                             {--format=text : Output format: text or json}';
 
     protected $description = 'Verify the chains and the checkpoints of the chained audit tables.';
@@ -41,9 +43,12 @@ final class VerifyAuditLogsCommand extends Command
           <info>php artisan %command.name% --format=json</info>
           <info>php artisan %command.name% --anchor=/mnt/worm/audit-checkpoints.ndjson</info>
 
+        The result of each table is stored as a verification record (signed with the signing key), which the
+        viewer shows; <info>--no-record</info> verifies without storing anything.
+
         It fails (exit code 1) when it finds a modified, deleted, inserted or reordered entry, or a checkpoint
-        that does not match. Entries written before the table was chained are reported as a notice. The
-        entries are read by pages and the command can run while entries are written.
+        that does not match, or when a record cannot be stored. Entries written before the table was chained are
+        reported as a notice. The entries are read by pages and the command can run while entries are written.
         HELP;
 
     public function handle(EloquentProvider $provider): int
@@ -94,41 +99,61 @@ final class VerifyAuditLogsCommand extends Command
         }
 
         $reports = [];
-        // a listener that fails (an alert that cannot be sent) does not stop the others: it fails the command
-        $listenerFailed = false;
+        $recorded = [];
+        // a listener that fails (an alert that cannot be sent), or a record that cannot be stored, does not stop the
+        // others: it fails the command
+        $failed = false;
+        $record = true !== $this->option('no-record');
         foreach (array_keys($tables) as $auditTable) {
+            $compared = null !== $anchored;
+
+            // the record of a run that fails is dated when it started, as the others
+            $startedAt = new \DateTimeImmutable();
+
             try {
                 $report = $manager->verify($auditTable, true === $this->option('from-last-seal'), $anchored);
                 if ($unreadable) {
                     $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" cannot be read: the table was verified without it.', $anchor)));
-                } elseif ($log instanceof NdjsonCheckpointLog && null === $anchored && [] !== $manager->getCheckpoints($auditTable)) {
+                } elseif ($log instanceof NdjsonCheckpointLog && null === $anchored && 0 < $report->checkpoints) {
                     $report->add(new Violation(ViolationKind::AnchorUnavailable, \sprintf('The anchored copy "%s" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', $anchor)));
                 }
             } catch (\Throwable $throwable) {
                 // a table that cannot be verified does not stop the others: it is reported as unverifiable, in the
                 // event too, so that the listeners that alert on a violation alert on it
                 $this->output->getErrorStyle()->error(\sprintf('The audit table "%s" could not be verified: %s', $auditTable, $throwable->getMessage()));
-                $report = new IntegrityReport($auditTable);
+                $report = new IntegrityReport($auditTable, startedAt: $startedAt);
                 $report->add(new Violation(ViolationKind::Unverifiable, \sprintf('The table could not be verified: %s', $throwable->getMessage())));
+                $compared = false;
+            }
+
+            $verification = null;
+            if ($record) {
+                try {
+                    $verification = $manager->recordVerification($report, $compared);
+                } catch (\Throwable $throwable) {
+                    $failed = true;
+                    $this->output->getErrorStyle()->error(\sprintf('The verification of "%s" could not be recorded (--no-record verifies without storing it): %s', $auditTable, $throwable->getMessage()));
+                }
             }
 
             if (true === $this->option('dispatch-events')) {
                 try {
-                    Event::dispatch(new ChainVerifiedEvent($report));
+                    Event::dispatch(new ChainVerifiedEvent($report, $verification));
                 } catch (\Throwable $throwable) {
-                    $listenerFailed = true;
+                    $failed = true;
                     $this->output->getErrorStyle()->error(\sprintf('A listener of ChainVerifiedEvent failed for the audit table "%s": %s', $auditTable, $throwable->getMessage()));
                 }
             }
 
             $reports[] = $report;
+            $recorded[] = $record ? $verification instanceof VerificationRecord : null;
         }
 
         if ('json' === $format) {
-            return $this->json($reports, $listenerFailed);
+            return $this->json($reports, $recorded, $failed);
         }
 
-        $valid = !$listenerFailed;
+        $valid = !$failed;
         foreach ($reports as $report) {
             $valid = $this->text($report) && $valid;
         }
@@ -138,17 +163,21 @@ final class VerifyAuditLogsCommand extends Command
 
     /**
      * @param list<IntegrityReport> $reports
-     * @param bool                  $listenerFailed whether a listener of ChainVerifiedEvent failed: the command fails
+     * @param list<?bool>           $recorded whether the verification of each table was recorded, null with --no-record
+     * @param bool                  $failed   whether a listener of ChainVerifiedEvent failed, or a record could not be stored: the command fails
      */
-    private function json(array $reports, bool $listenerFailed = false): int
+    private function json(array $reports, array $recorded = [], bool $failed = false): int
     {
         $valid = array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid());
+        $recorded = array_pad($recorded, \count($reports), null);
         $this->output->writeln(json_encode([
             'valid' => $valid,
-            'tables' => array_map(static fn (IntegrityReport $report): array => $report->toArray(), $reports),
+            // whether every verification was recorded (null with --no-record): "valid" tells the chains only
+            'recorded' => \in_array(false, $recorded, true) ? false : (\in_array(true, $recorded, true) ? true : null),
+            'tables' => array_map(static fn (IntegrityReport $report, ?bool $stored): array => $report->toArray() + ['recorded' => $stored], $reports, $recorded),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
 
-        return $valid && !$listenerFailed ? self::SUCCESS : self::FAILURE;
+        return $valid && !$failed ? self::SUCCESS : self::FAILURE;
     }
 
     private function text(IntegrityReport $report): bool
