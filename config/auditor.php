@@ -234,7 +234,7 @@ return [
     | 'name' => …], or ['class' => a TimestampAuthorityInterface]; comma-
     | separated URLs in the environment), through the PSR-18 client bound in
     | the container or Guzzle; 'trusted_certificates': the PEM files of their
-    | root certificates, to verify the timestamps.
+    | root certificates, to verify the timestamps (relative to the base path).
     | 'anchor.path': a file each checkpoint is appended to once committed
     | (put it on a write-once storage, create it empty once; relative to the
     | base path), compared by "audit:verify --anchor";

@@ -83,7 +83,7 @@ return [
         'signing_key' => env('AUDITOR_INTEGRITY_SIGNING_KEY'), // php artisan audit:integrity:keygen
         'verify_keys' => env('AUDITOR_INTEGRITY_VERIFY_KEYS', []), // public keys of former signing keys
         'checkpoint' => ['schedule' => env('AUDITOR_INTEGRITY_SCHEDULE')], // cron: schedules audit:checkpoint
-        'timestamp' => ['authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []), 'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', [])], // RFC 3161
+        'timestamp' => ['authorities' => env('AUDITOR_INTEGRITY_TIMESTAMP_AUTHORITIES', []), 'trusted_certificates' => env('AUDITOR_INTEGRITY_TIMESTAMP_CERTIFICATES', [])], // RFC 3161, PEM paths relative to base_path()
         'anchor' => ['path' => env('AUDITOR_INTEGRITY_ANCHOR'), 'publishers' => []],     // copy of the checkpoints
         'verify' => ['schedule' => env('AUDITOR_INTEGRITY_VERIFY_SCHEDULE'), 'from_last_seal' => false], // scheduled audit:verify
     ],

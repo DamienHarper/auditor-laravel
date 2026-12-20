@@ -95,6 +95,7 @@ final class IntegrityOptionsTest extends TestCase
             'timestamp' => [
                 'authorities' => 'https://a.example.com/tsr, https://b.example.com/tsr',
                 'trusted_certificates' => '/tsa/a.pem,/tsa/b.pem',
+                'untrusted_certificates' => ['config/tsa/intermediate.pem', 'C:\tsa\intermediate.pem'],
             ],
             'anchor' => ['path' => '', 'publishers' => [MemoryCheckpointPublisher::class]],
             'verify' => ['schedule' => '@daily', 'from_last_seal' => 'true'],
@@ -106,7 +107,8 @@ final class IntegrityOptionsTest extends TestCase
                 ['url' => 'https://b.example.com/tsr', 'policy' => null, 'name' => null, 'class' => null],
             ],
             'trusted_certificates' => ['/tsa/a.pem', '/tsa/b.pem'],
-            'untrusted_certificates' => [],
+            // relative to the base path of the application
+            'untrusted_certificates' => [$this->app->basePath('config/tsa/intermediate.pem'), 'C:\tsa\intermediate.pem'],
         ], $options['timestamp']);
         $this->assertSame(['path' => null, 'publishers' => [MemoryCheckpointPublisher::class]], $options['anchor']);
         $this->assertSame(['schedule' => '@daily', 'from_last_seal' => true], $options['verify']);
