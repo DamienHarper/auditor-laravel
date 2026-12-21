@@ -7,6 +7,7 @@
 [![License](https://poser.pugx.org/damienharper/auditor-laravel/license)](https://packagist.org/packages/damienharper/auditor-laravel)
 [![Total Downloads](https://poser.pugx.org/damienharper/auditor-laravel/downloads)](https://packagist.org/packages/damienharper/auditor-laravel)
 [![Monthly Downloads](https://poser.pugx.org/damienharper/auditor-laravel/d/monthly)](https://packagist.org/packages/damienharper/auditor-laravel)
+[![Sponsor](https://img.shields.io/badge/sponsor-DamienHarper-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/DamienHarper)
 
 `auditor-laravel` integrates the [`auditor`](https://github.com/DamienHarper/auditor) library into Laravel applications.
 
@@ -72,6 +73,12 @@ the [viewer](https://damienharper.github.io/auditor-docs/auditor-laravel/viewer)
 Many-to-many changes are only audited through a custom pivot model, and bulk queries
 (`Model::query()->update([...])`) are not audited: see the [known caveats](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/quick-start#known-caveats).
 
+
+## Sponsoring
+
+auditor is free and MIT licensed. If you or your company rely on it, [sponsoring its development](https://github.com/sponsors/DamienHarper)
+keeps it maintained and up to date with each Symfony, Laravel, Doctrine and PHP release. Organizations can sponsor
+from their GitHub account and are billed by GitHub. See the [sponsors of auditor](https://damienharper.github.io/auditor-docs/sponsors).
 
 ## Contributing
 `auditor-laravel` is an open source project. Contributions made by the community are welcome.
