@@ -67,6 +67,7 @@ use DH\AuditorLaravel\User\UserProvider;
 use DH\AuditorLaravel\View\ViewerHelpers;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorLaravel\Viewer\DatabaseIdentifier;
 use DH\AuditorLaravel\Viewer\IntegrityStatuses;
 use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
@@ -1042,7 +1043,7 @@ class AuditorServiceProvider extends ServiceProvider
             ['activity_graph' => $graph, 'cache' => $options] = self::viewerOptions($this->app->make('config')->get('auditor.viewer'));
             $cache = $options['enabled'] ? $this->app->make('cache')->store($options['store']) : null;
 
-            return new ActivityGraphProvider($graph['days'], $graph['layout'], $options['ttl'], $cache instanceof CacheRepository ? $cache : null, $graph['enabled']);
+            return new ActivityGraphProvider($graph['days'], $graph['layout'], $options['ttl'], $cache instanceof CacheRepository ? $cache : null, $graph['enabled'], new DatabaseIdentifier($this->app->make(EloquentProvider::class)));
         });
         $this->app->singleton(Overview::class, fn (): Overview => new Overview($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
         $this->app->singleton(ObjectHistory::class, fn (): ObjectHistory => new ObjectHistory($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Http;
 
 use DH\Auditor\History\HistoryItem;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+use DH\Auditor\Provider\Eloquent\Service\StorageService;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\History\AuthorNameResolverInterface;
 use DH\AuditorLaravel\History\HistoryPhraser;
@@ -20,7 +23,9 @@ use DH\AuditorLaravel\Tests\TestCase;
 use DH\AuditorLaravel\View\ViewerHelpers;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorLaravel\Viewer\ObjectHistory;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
@@ -117,6 +122,69 @@ final class ViewerControllerTest extends TestCase
         $this->assertSame(1, $cache->getActionCount(Post::class, static fn (): int => -1), 'The overview keeps its counts.');
         $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action');
         $this->assertNotSame([], $cache->getFilterOptions(Post::class, static fn (): array => []));
+    }
+
+    public function testTheCachedValuesOfADatabaseAreNotReadInAnother(): void
+    {
+        $post = $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Post']));
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action')->assertSee('alice');
+        $this->viewer('/audit/'.self::POST.'/'.$post->id)->assertOk()->assertSee('alice');
+        $graph = fn (): int => array_sum($this->app->make(ActivityGraphProvider::class)->getActivityDataWithRaw(Post::class, $this->app->make(Reader::class))['raw']);
+        $this->assertSame(1, $graph());
+
+        // the database of another tenant, behind the same connection: the same post, changed by other users
+        $copy = sys_get_temp_dir().'/dh_auditor_'.bin2hex(random_bytes(8)).'.db';
+        $connection = $this->app->make('db')->connection('testing');
+        $connection->statement('VACUUM INTO ?', [$copy]);
+        $original = $connection->getPdo();
+
+        try {
+            $connection->setPdo(new \PDO('sqlite:'.$copy));
+            $connection->update("UPDATE posts_audit SET blame = REPLACE(blame, 'alice', 'bob')");
+            $this->as(8, 'carol', static fn (): bool => $post->update(['title' => 'Changed']));
+
+            $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('2 actions')->assertSee('bob')->assertDontSee('alice');
+            $this->viewer('/audit/'.self::POST.'/'.$post->id)->assertOk()->assertSee('bob')->assertDontSee('alice');
+            $this->assertSame(2, $graph());
+        } finally {
+            $connection->setPdo($original);
+            unlink($copy);
+        }
+    }
+
+    public function testTheDatabaseOfTheAttachedModelsCounts(): void
+    {
+        $post = $this->as(7, 'alice', static function (): Post {
+            $post = Post::create(['title' => 'Post']);
+            RootedNote::create(['body' => 'Nice', 'post_id' => $post->id]);
+
+            return $post;
+        });
+
+        // the notes are audited in another database
+        $copy = sys_get_temp_dir().'/dh_auditor_'.bin2hex(random_bytes(8)).'.db';
+        DB::connection('testing')->statement('VACUUM INTO ?', [$copy]);
+        $notes = new SQLiteConnection(new \PDO('sqlite:'.$copy), $copy, '', ['driver' => 'sqlite']);
+        $provider = $this->app->make(EloquentProvider::class);
+        $provider->registerStorageService(new StorageService('notes', $notes));
+        $services = $provider->getStorageServices();
+        $provider->getConfiguration()->setStorageMapper(static fn (string $entity): StorageService => RootedNote::class === $entity ? $services['notes'] : array_values($services)[0]);
+        $history = $this->app->make(ObjectHistory::class);
+        $names = static fn (bool $attached): array => array_column($history->authors(Post::class, (string) $post->id, $attached)['users'], 'name');
+
+        try {
+            $this->assertSame(['alice'], $names(true));
+
+            // it alone is switched
+            $notes->update("UPDATE notes_audit SET blame = REPLACE(blame, 'alice', 'bob'), blame_id = '8'");
+            $notes->statement('VACUUM INTO ?', [$copy.'2']);
+            $notes->setPdo(new \PDO('sqlite:'.$copy.'2'));
+
+            $this->assertSame(['alice', 'bob'], $names(true));
+            $this->assertSame(['alice'], $names(false));
+        } finally {
+            array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
+        }
     }
 
     public function testModelStream(): void

@@ -27,9 +27,10 @@ No schema change. Republish the assets of the viewer (`php artisan vendor:publis
   the action counts, the filter lists and the activity graph. It replaces `viewer.activity_graph.cache`, still read for
   the keys that `viewer.cache` leaves out: a published `config/auditor.php` works as is. With the activity graph
   disabled, the counts and the filter lists are now cached too, 5 minutes by default, instead of being computed on every
-  page load: set `'cache' => false` to keep them live. Do it too when the application switches databases (one per
-  tenant) without a `read_scope` nor a cache prefix per tenant: the cache does not tell them apart. A store left under
-  `activity_graph.cache` with the graph disabled is now used, so it must exist.
+  page load: set `'cache' => false` to keep them live. Each database now has its own cached
+  values: an application that switches databases (one per tenant) no longer reads the counts and the user names of one
+  in another, as it could with the activity graph on. A store left under `activity_graph.cache` with the graph disabled
+  is now used, so it must exist.
 
 ## ⬆️ Upgrading to 1.2
 

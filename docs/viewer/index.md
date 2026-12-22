@@ -233,9 +233,11 @@ The cache does not depend on the activity graph: the counts are cached with the 
 With a `read_scope`, the graph and the counts only cover the actions the scope lets the reader see, and are never
 cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
 
-The keys of the cache name the model, not its database. An application that switches databases (one per tenant) without
-a `read_scope` must give each of them its own cache store or prefix, or turn the cache off: a tenant would otherwise
-read the counts and the user names of another.
+Each database has its own cached values, so an application that switches databases (one per tenant) can share the store
+between them. The key holds the server, the database name and the table prefix of the connection, and the current
+database (with the schemas of the `search_path` on PostgreSQL), which takes one short query per cached value. Only the
+database is told apart, not what a user may see in it: with row-level security, set a
+[`read_scope`](../configuration/index.md#read_scope) or turn the cache off.
 
 > [!NOTE]
 > Up to 1.2, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are
@@ -253,7 +255,8 @@ php artisan audit:cache:clear --entity="App\Models\User"
 
 With a store that supports tags, the entries carry the tag `dh_auditor.activity`. With another store (`file`,
 `database`), only the cache of a model can be cleared; the rest expires after its lifetime. For one model, the command
-clears its graph, its number of actions, the filter lists of its stream and its filtered counts, on any store.
+clears its graph, its number of actions, the filter lists of its stream and its filtered counts, in the current
+database, on any store. Without `--entity`, it clears those of every database.
 
 ## ⚡ Large audit tables
 
