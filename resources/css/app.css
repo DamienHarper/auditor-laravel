@@ -9,3 +9,6 @@
 @import "tailwindcss/theme.css" layer(theme) prefix(dh);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./viewer.css";
+
+/* Classes the views of the package no longer use, kept for the views an application copied from an earlier version */
+@source inline("dh:sm:top-16");

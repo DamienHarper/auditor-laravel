@@ -19,6 +19,7 @@ Route::middleware([
     ...$config['middleware'],
     AuthorizeViewer::class,
 ])
+    ->domain($config['domain'])
     ->prefix($config['prefix'])
     ->name('auditor.')
     ->group(static function (): void {

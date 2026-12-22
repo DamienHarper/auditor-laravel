@@ -41,6 +41,14 @@ final class ViewerHelpersTest extends TestCase
         parent::tearDown();
     }
 
+    public function testTheLayoutIsTheConfiguredOne(): void
+    {
+        $this->assertSame('auditor::layout', $this->helpers()->layout());
+
+        config()->set('auditor.viewer', ['enabled' => true, 'layout' => 'layouts.audit']);
+        $this->assertSame('layouts.audit', $this->helpers()->layout());
+    }
+
     public function testTimeAgo(): void
     {
         $helpers = $this->helpers();

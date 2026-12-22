@@ -12,6 +12,7 @@ use DH\Auditor\History\HistoryItem;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\User\User;
+use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\History\Fragment;
 use DH\AuditorLaravel\History\HistoryPhraser;
 use DH\AuditorLaravel\History\ObjectUrl;
@@ -24,6 +25,7 @@ use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ViewableEntity;
 use DH\AuditorLaravel\Viewer\WordDiff;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
@@ -71,6 +73,17 @@ final readonly class ViewerHelpers
         private ViewableEntity $viewable,
         private ?ObjectUrlResolverInterface $urlResolver = null,
     ) {}
+
+    /**
+     * The view the pages of the viewer extend (viewer.layout), read when a page is rendered.
+     */
+    public function layout(): string
+    {
+        $config = Container::getInstance()->make('config');
+        \assert($config instanceof Repository);
+
+        return AuditorServiceProvider::viewerOptions($config->get('auditor.viewer'))['layout'];
+    }
 
     /**
      * The phrase of an action, a fragment or a phrase, as HTML: values in <strong>, object references through

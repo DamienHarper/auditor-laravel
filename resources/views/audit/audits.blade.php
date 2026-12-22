@@ -1,4 +1,4 @@
-@extends('auditor::layout')
+@extends($auditor->layout())
 
 @section('dh_auditor_content')
 {{-- Root of the viewer content: bounds the reset of viewer.css, for a layout that extends the one of the application --}}

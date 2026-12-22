@@ -82,6 +82,8 @@ return [
         'page_size'      => 50,
         'middleware'     => ['web', 'auth'],
         'prefix'         => 'audit',
+        'domain'         => null,
+        'layout'         => null,
         'activity_graph' => [
             'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
             'days'    => 30,
@@ -804,6 +806,37 @@ The `viewAudit` gate, when it is defined, is checked after them on every page: s
 ```
 
 Result: viewer available at `/admin/audit`.
+
+### viewer.domain
+
+| Type           | Default | Description                                      |
+|----------------|---------|--------------------------------------------------|
+| `string\|null` | `null`  | Domain of the viewer routes (`null`: any domain) |
+
+```php
+'viewer' => [
+    'domain' => 'admin.example.com',
+],
+```
+
+The viewer, the export and the [MCP endpoint](#mcp) answer on that domain only, and the links to them from the pages of
+the other domains are absolute. A value that is not a host name (with a port, or a `{parameter}`) throws when the
+application boots.
+
+### viewer.layout
+
+| Type           | Default | Description                                                              |
+|----------------|---------|--------------------------------------------------------------------------|
+| `string\|null` | `null`  | View the pages of the viewer extend (`null`: the layout of the package)  |
+
+```php
+'viewer' => [
+    'layout' => 'layouts.audit',   // resources/views/layouts/audit.blade.php
+],
+```
+
+The view yields `dh_auditor_content` and loads the assets of the viewer: see
+[Custom Layout](../viewer/index.md#custom-layout). A value that is not a string throws when the application boots.
 
 ### viewer.activity_graph
 

@@ -7,6 +7,7 @@ namespace DH\AuditorLaravel\Tests\Http;
 use DH\Auditor\History\HistoryItem;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
+use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\History\AuthorNameResolverInterface;
 use DH\AuditorLaravel\History\HistoryPhraser;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
@@ -21,8 +22,10 @@ use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -498,6 +501,71 @@ final class ViewerControllerTest extends TestCase
         $this->viewer('/audit/'.self::POST.'/999/revisions?selected='.$ids[0])->assertNotFound();
     }
 
+    #[DefineEnvironment('useALayoutOfTheApplication')]
+    public function testEveryPageExtendsTheConfiguredLayout(): void
+    {
+        $this->app->make('view')->addNamespace('fixtures', __DIR__.'/../Fixtures/views');
+        $post = $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'First']));
+        $post->update(['title' => 'Second']);
+        $rows = DB::connection('testing')->table('posts_audit')->orderBy('id')->get(['id', 'transaction_id']);
+        $base = '/audit/'.self::POST;
+
+        foreach ([
+            '/audit',
+            $base,
+            $base.'/'.$post->id,
+            $base.'/'.$post->id.'/revisions',
+            $base.'/'.$post->id.'/compare?from='.$rows[0]->id.'&to='.$rows[1]->id,
+            '/audit/transaction/'.$rows[0]->transaction_id,
+            '/audit/user/7',
+        ] as $uri) {
+            $this->viewer($uri)
+                ->assertOk()
+                ->assertSee('data-host-layout', false)
+                ->assertSee('data-dh-auditor-viewer', false)
+                ->assertDontSee('data-dh-auditor-theme-toggle', false)
+            ;
+        }
+    }
+
+    /**
+     * auditor-filament sets the options of the viewer once the panels are known.
+     */
+    public function testTheRoutesMayBeLoadedLater(): void
+    {
+        $url = $this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7);
+        $this->assertSame('/audit/user/7', $url);
+
+        Route::setRoutes(new RouteCollection());
+        $provider = new AuditorServiceProvider($this->app);
+        $provider->deferRoutes();
+        $provider->boot();
+        $this->assertSame([], Route::getRoutes()->getRoutes());
+        $this->assertNull($this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7), 'No link to a route that does not exist (cached before the viewer was turned on).');
+
+        config()->set('auditor.viewer.prefix', 'admin/audit');
+        $provider->loadRoutes();
+        Route::getRoutes()->refreshNameLookups();
+        $this->assertSame('/admin/audit/user/7', $this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7));
+    }
+
+    #[DefineEnvironment('limitTheViewerToADomain')]
+    public function testTheViewerOnADomain(): void
+    {
+        $post = Post::create(['title' => 'First']);
+        $path = '/audit/'.self::POST.'/'.$post->id;
+
+        $this->viewer('http://localhost/audit')->assertNotFound();
+        $this->viewer('http://localhost/audit/export')->assertNotFound();
+        $this->viewer('http://admin.example.com/audit')->assertOk();
+        $this->viewer('http://admin.example.com'.$path)->assertOk();
+
+        $urls = $this->app->make(AuditViewerUrlGenerator::class);
+        $this->assertSame('http://admin.example.com'.$path, $urls->generateEntityUrl($post), 'Linked from the other domains.');
+        $this->assertSame('http://admin.example.com/audit/transaction/x', $urls->generateTransactionUrl('x'));
+        $this->assertSame('http://admin.example.com/audit/user/7', $urls->generateUserUrl(7));
+    }
+
     #[DefineEnvironment('restrictThePostsToAuditors')]
     public function testTheRolesOfAModelApply(): void
     {
@@ -675,12 +743,22 @@ final class ViewerControllerTest extends TestCase
         $this->assertSame([], $unprefixed);
     }
 
+    protected function limitTheViewerToADomain(Application $app): void
+    {
+        $app['config']->set('auditor.viewer.domain', 'admin.example.com');
+    }
+
     protected function enableTheViewer(Application $app): void
     {
         // the "web" group encrypts the cookies of the session
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('auditor.viewer', ['enabled' => true, 'middleware' => ['web']]);
         $app['config']->set('auditor.entities', [Post::class => [], RootedNote::class => []]);
+    }
+
+    protected function useALayoutOfTheApplication(Application $app): void
+    {
+        $app['config']->set('auditor.viewer', ['enabled' => true, 'middleware' => ['web'], 'layout' => 'fixtures::layout']);
     }
 
     protected function scopeTheReadsToAlice(Application $app): void

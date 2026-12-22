@@ -63,7 +63,7 @@ on the host afterwards. Xdebug is off unless `XDEBUG_MODE` is set.
 ### Entry point
 `AuditorServiceProvider` (`src/AuditorServiceProvider.php`) is the main entry point. It:
 - In `register()`: binds `Auditor`, `EloquentProvider`, `Reader` to the service container
-- In `boot()`: publishes config/views, loads routes conditionally, registers Artisan commands, the `optimize` commands and the schema update after `migrate`
+- In `boot()`: publishes config/views, loads routes conditionally (`loadRoutes()`; auditor-filament holds them back with `deferRoutes()` until the panels are known), registers Artisan commands, the `optimize` commands and the schema update after `migrate`
 
 ### Two event dispatchers (critical)
 - `symfony/event-dispatcher` → used by `Auditor` core to route `LifecycleEvent` to storage providers
@@ -106,7 +106,7 @@ Services built at boot read the request, the auth and the events through the cur
 | `ExportController` | `src/Http/Controllers/ExportController.php` | `/audit/export` (route `auditor.export`, before the model routes), as the bundle's: the provider's `AuditExporter` streamed with `streamDownload()`; format, dates (auditor timezone), role (403, checked before the model: 404) and the queries (`read_scope`: 403 for a named model) checked before the stream starts |
 | `EnsureAuditorIsEnabled` | `src/Http/Middleware/EnsureAuditorIsEnabled.php` | 404 on the viewer and the export while auditor is disabled (as the bundle's `ViewerEventSubscriber`) |
 | `LogViewerAccess` | `src/Http/Middleware/LogViewerAccess.php` | Opt-in access log (`viewer.access_log`, channel of `config/logging.php`), as the bundle's `ViewerAccessListener`: first middleware of the viewer routes (refusals of the other middleware logged with their status, exceptions rendered by the router), one `info` line after the response (route name in the message, not a placeholder); known query parameters only, closed-set values only; user and impersonator from the auditor user provider, IP from the security provider |
-| `History` (`<x-auditor::history>`) | `src/View/Components/History.php` | History of a model in the pages of the app, as the bundle's `<twig:DhAuditor:History>` (`componentNamespace` `auditor`): `RootQuery` page, `HistoryElementInterface` elements mixed by sort key (`element-view`, `Htmlable` or text), `title` / `empty` slots, cursor in the query string (`auditor_after`) |
+| `History` (`<x-auditor::history>`) | `src/View/Components/History.php` | History of a model in the pages of the app, as the bundle's `<twig:DhAuditor:History>` (`componentNamespace` `auditor`): `RootQuery` page, `HistoryElementInterface` elements mixed by sort key (`element-view`, `Htmlable` or text), `title` / `empty` slots, cursor in the query string (`auditor_after`), relative to the page of the reader during a Livewire request (header `X-Livewire`, parameters of the Referer, cursor of the `after` attribute only) |
 | `HistoryPhraser`, `ValueFormatter`, `Part\*` | `src/History/` | Ported from the bundle (Damien's choice: no extraction to core): an action told as a `Phrase` of `Fragment`s; values read through the casts of the model |
 | `ChangeDescriberLocator` | `src/History/ChangeDescriberLocator.php` | PSR-11 locator of the `change_describers` option (`#[AsChangeDescriber]`, keys `FQCN::field` / `FQCN`), built by the current container at each use |
 | `HistoryTranslator` | `src/Translation/HistoryTranslator.php` | Symfony `Translator` (ICU) fed with the `auditor::history` / `auditor::fields` language files of Laravel, following its locale and fallback |
@@ -133,7 +133,8 @@ Testbench applies `#[DefineEnvironment]` before `getEnvironmentSetUp()`: a key s
 ### Viewer
 Blade port of the bundle viewer: views in `resources/views/` (`audit/` pages, `history/` rows and phrases), every
 Tailwind class `dh:`-prefixed (`ViewerControllerTest::testEveryClassOfTheViewsCarriesThePrefix`), no inline script nor
-style. CSS sources in `resources/css/` (copied from the bundle), compiled files **committed** in `resources/dist/`
+style. `viewer.domain` limits the routes (MCP endpoint included) to a domain, and makes the URLs of `AuditViewerUrlGenerator`
+absolute. The pages extend `$auditor->layout()` (`viewer.layout`, the layout of the package by default). CSS sources in `resources/css/` (copied from the bundle), compiled files **committed** in `resources/dist/`
 (`app.css`, `preflight.css`, plus `viewer.js`), published to `public/vendor/auditor` (tags `auditor-assets` and
 `laravel-assets`; `auditor:install` publishes them with `--force`). After a view or CSS change that uses new classes,
 run `make build-assets` (Tailwind standalone CLI, pinned like the bundle) and commit `resources/dist/`. Page texts in
