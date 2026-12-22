@@ -59,29 +59,28 @@ final readonly class DatabaseIdentifier
     }
 
     /**
-     * The server of the connection, and those its current configuration names: DB::reconnect() gives a connection another
-     * server without telling it.
+     * The servers its current configuration gives the connection, then its own when it is not one of them.
+     * DB::reconnect() gives a connection another server without telling it, and one of several write servers is drawn for
+     * each connection: they stand for the same database.
      *
-     * @return list<array<array-key, mixed>>
+     * @return list<list<mixed>>
      */
     private function servers(Connection $connection): array
     {
+        $servers = [];
         $configuration = $this->configuration instanceof \Closure ? ($this->configuration)((string) $connection->getName()) : null;
-        $configuration = \is_array($configuration) ? new ConfigurationUrlParser()->parseConfiguration($configuration) : [];
-        $write = \is_array($configuration['write'] ?? null) ? $configuration['write'] : [];
-
-        $options = array_flip(self::OPTIONS);
-        $servers = [array_intersect_key($configuration, $options)];
-        if (!isset($write[0])) {
-            return [...$servers, array_intersect_key($write, $options), array_map($connection->getConfig(...), self::OPTIONS)];
+        if (\is_array($configuration)) {
+            $configuration = new ConfigurationUrlParser()->parseConfiguration($configuration);
+            $write = \is_array($configuration['write'] ?? null) ? $configuration['write'] : [];
+            foreach (isset($write[0]) ? $write : [$write] as $server) {
+                $server = \is_array($server) ? [...$configuration, ...$server] : $configuration;
+                $servers[] = array_map(static fn (string $option): mixed => $server[$option] ?? null, self::OPTIONS);
+            }
         }
 
-        // several write servers, one of them drawn for each connection: the list stands for the database
-        foreach ($write as $server) {
-            $servers[] = \is_array($server) ? array_intersect_key($server, $options) : [];
-        }
+        $own = array_map($connection->getConfig(...), self::OPTIONS);
 
-        return $servers;
+        return \in_array($own, $servers, true) ? $servers : [...$servers, $own];
     }
 
     /**

@@ -186,7 +186,7 @@ final readonly class ActivityGraphProvider
         }
 
         if (null !== $entity) {
-            $this->taggedCache()->forget(self::GENERATION_KEY_PREFIX.md5($entity));
+            $this->taggedCache()->forget(self::generationKey($entity));
 
             return true;
         }
@@ -222,22 +222,36 @@ final readonly class ActivityGraphProvider
      */
     private function getCacheKey(string $prefix, string $subject, array $entities): string
     {
-        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), array_map($this->generation(...), $entities)]));
+        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), $this->generations($entities)]));
     }
 
     /**
-     * Without lifetime: the values of an entity do not expire before their own.
+     * Read in one go: a history has one per model that can be attached to it. Without lifetime: the values of a model
+     * expire on their own.
+     *
+     * @param list<string> $entities
+     *
+     * @return list<string>
      */
-    private function generation(string $entity): string
+    private function generations(array $entities): array
     {
         $cache = $this->taggedCache();
-        $generation = $cache->get(self::GENERATION_KEY_PREFIX.md5($entity));
-        if (!\is_string($generation)) {
-            $generation = bin2hex(random_bytes(8));
-            $cache->forever(self::GENERATION_KEY_PREFIX.md5($entity), $generation);
+        $generations = [];
+        foreach ($cache->many(array_map(self::generationKey(...), $entities)) as $key => $generation) {
+            if (!\is_string($generation)) {
+                $generation = bin2hex(random_bytes(8));
+                $cache->forever($key, $generation);
+            }
+
+            $generations[] = $generation;
         }
 
-        return $generation;
+        return $generations;
+    }
+
+    private static function generationKey(string $entity): string
+    {
+        return self::GENERATION_KEY_PREFIX.md5($entity);
     }
 
     /**

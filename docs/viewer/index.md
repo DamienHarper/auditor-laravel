@@ -256,7 +256,9 @@ php artisan audit:cache:clear --entity="App\Models\User"
 With a store that supports tags, the entries carry the tag `dh_auditor.activity`. With another store (`file`,
 `database`), only the cache of a model can be cleared; the rest expires after its lifetime. For one model, the command
 clears its graph, its number of actions, the filter lists of its stream and its filtered counts, and the authors of the
-histories it is part of, in every database and on any store.
+histories it is part of, on any store and for every database that shares it (run it for each tenant when each has its own
+store or prefix). The former values are no longer read, but stay in the store until they expire, or until it is flushed
+(`cache:clear`) with a store that does not remove what has expired, such as `file`.
 
 ## ⚡ Large audit tables
 

@@ -99,6 +99,9 @@ final class DatabaseIdentifierTest extends TestCase
         $servers = ['write' => [['host' => 'one'], ['host' => 'two']]];
         $this->assertSame($identify($servers, 'one'), $identify($servers, 'two'));
         $this->assertNotSame($identify($servers), $identify(['write' => [['host' => 'one'], ['host' => 'three']]]));
+        $this->assertNotSame($identify($servers), $identify($servers, 'other'), 'Connected elsewhere under the same name (DB::connectUsing()).');
+        $ports = ['port' => 3_306] + $servers;
+        $this->assertNotSame($identify($ports), $identify(['port' => 3_307] + $ports), 'The common options hold for each of them.');
     }
 
     /**
