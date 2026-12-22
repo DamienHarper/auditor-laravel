@@ -63,7 +63,7 @@ on the host afterwards. Xdebug is off unless `XDEBUG_MODE` is set.
 ### Entry point
 `AuditorServiceProvider` (`src/AuditorServiceProvider.php`) is the main entry point. It:
 - In `register()`: binds `Auditor`, `EloquentProvider`, `Reader` to the service container
-- In `boot()`: publishes config/views, loads routes conditionally, registers Artisan commands, the `optimize` commands and the schema update after `migrate`
+- In `boot()`: publishes config/views, loads routes conditionally (`loadRoutes()`; auditor-filament holds them back with `deferRoutes()` until the panels are known), registers Artisan commands, the `optimize` commands and the schema update after `migrate`
 
 ### Two event dispatchers (critical)
 - `symfony/event-dispatcher` → used by `Auditor` core to route `LifecycleEvent` to storage providers

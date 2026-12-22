@@ -133,6 +133,8 @@ class AuditorServiceProvider extends ServiceProvider
         'Laravel\Octane\Events\TickReceived',
     ];
 
+    private bool $hasDeferredRoutes = false;
+
     #[\Override]
     public function register(): void
     {
@@ -351,21 +353,16 @@ class AuditorServiceProvider extends ServiceProvider
         // $auditor in the views of the package: the counterpart of the Twig functions of auditor-bundle
         $this->app->make('view')->composer('auditor::*', fn (View $view) => $view->with('auditor', $this->app->make(ViewerHelpers::class)));
 
-        // Load routes conditionally
         $config = $this->app->make('config')->get('auditor');
 
-        // The MCP server: its options are checked at boot, its endpoint comes before the viewer routes, whose pages of
-        // a model would take "mcp"
+        // The options of the MCP server are checked at boot
         $mcp = self::mcpOptions($config['mcp'] ?? null);
         if ($mcp['enabled']) {
             self::assertMcpIsInstalled($mcp['http']['enabled']);
-            if ($mcp['http']['enabled']) {
-                $this->loadRoutesFrom(__DIR__.'/../routes/mcp.php');
-            }
         }
 
-        if (self::viewerOptions($config['viewer'] ?? false)['enabled']) {
-            $this->loadRoutesFrom(__DIR__.'/../routes/auditor.php');
+        if (!$this->hasDeferredRoutes) {
+            $this->loadRoutes();
         }
 
         // Register Artisan commands
@@ -475,6 +472,33 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(EloquentProvider::class)->reset();
             $this->app->make(BlameContextStack::class)->reset();
         });
+    }
+
+    /**
+     * Leaves the routes of the viewer and of the MCP endpoint to a package that sets their options once other packages
+     * have booted (auditor-filament): it calls loadRoutes() then. To be called before this provider boots.
+     */
+    public function deferRoutes(): void
+    {
+        $this->hasDeferredRoutes = true;
+    }
+
+    /**
+     * Registers the routes of the viewer and of the MCP endpoint, when they are enabled.
+     */
+    public function loadRoutes(): void
+    {
+        $config = $this->app->make('config');
+        $mcp = self::mcpOptions($config->get('auditor.mcp'));
+
+        // before the viewer routes, whose pages of a model would take "mcp"
+        if ($mcp['enabled'] && $mcp['http']['enabled']) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/mcp.php');
+        }
+
+        if (self::viewerOptions($config->get('auditor.viewer', false))['enabled']) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/auditor.php');
+        }
     }
 
     /**
@@ -1005,7 +1029,10 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app->bind(AuditViewerUrlGenerator::class, function (): AuditViewerUrlGenerator {
             $viewer = self::viewerOptions($this->app->make('config')->get('auditor.viewer'));
 
-            return new AuditViewerUrlGenerator($this->app->make(EloquentProvider::class), $this->app->make('url'), $viewer['enabled'], null !== $viewer['domain']);
+            // without its routes when they were cached before the viewer was turned on
+            $isEnabled = $viewer['enabled'] && $this->app->make('router')->has(AuditViewerUrlGenerator::ENTITY_STREAM_ROUTE);
+
+            return new AuditViewerUrlGenerator($this->app->make(EloquentProvider::class), $this->app->make('url'), $isEnabled, null !== $viewer['domain']);
         });
         $this->app->singleton(ViewableEntity::class, fn (): ViewableEntity => new ViewableEntity($this->app->make(EloquentProvider::class)));
         $this->app->bindIf(ObjectUrlResolverInterface::class, ViewerObjectUrlResolver::class);

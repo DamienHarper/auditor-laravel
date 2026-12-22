@@ -7,6 +7,7 @@ namespace DH\AuditorLaravel\Tests\Http;
 use DH\Auditor\History\HistoryItem;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
+use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\History\AuthorNameResolverInterface;
 use DH\AuditorLaravel\History\HistoryPhraser;
 use DH\AuditorLaravel\Http\Controllers\ViewerController;
@@ -21,8 +22,10 @@ use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -523,6 +526,27 @@ final class ViewerControllerTest extends TestCase
                 ->assertDontSee('data-dh-auditor-theme-toggle', false)
             ;
         }
+    }
+
+    /**
+     * auditor-filament sets the options of the viewer once the panels are known.
+     */
+    public function testTheRoutesMayBeLoadedLater(): void
+    {
+        $url = $this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7);
+        $this->assertSame('/audit/user/7', $url);
+
+        Route::setRoutes(new RouteCollection());
+        $provider = new AuditorServiceProvider($this->app);
+        $provider->deferRoutes();
+        $provider->boot();
+        $this->assertSame([], Route::getRoutes()->getRoutes());
+        $this->assertNull($this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7), 'No link to a route that does not exist (cached before the viewer was turned on).');
+
+        config()->set('auditor.viewer.prefix', 'admin/audit');
+        $provider->loadRoutes();
+        Route::getRoutes()->refreshNameLookups();
+        $this->assertSame('/admin/audit/user/7', $this->app->make(AuditViewerUrlGenerator::class)->generateUserUrl(7));
     }
 
     #[DefineEnvironment('limitTheViewerToADomain')]
