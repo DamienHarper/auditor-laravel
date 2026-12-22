@@ -107,6 +107,13 @@ final class ViewerControllerTest extends TestCase
         Post::create(['title' => 'Post']);
 
         $this->viewer('/audit')->assertOk()->assertDontSee('dh-auditor-bar-h-', false);
+
+        // the counts and the filter lists are cached all the same
+        $this->as(9, 'carol', static fn (): Post => Post::create(['title' => 'Second']));
+        $cache = $this->app->make(ActivityGraphProvider::class);
+        $this->assertSame(1, $cache->getActionCount(Post::class, static fn (): int => -1), 'The overview keeps its counts.');
+        $this->viewer('/audit/'.self::POST)->assertOk()->assertSee('1 action');
+        $this->assertNotSame([], $cache->getFilterOptions(Post::class, static fn (): array => []));
     }
 
     public function testModelStream(): void

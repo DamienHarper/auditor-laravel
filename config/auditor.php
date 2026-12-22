@@ -379,10 +379,13 @@ return [
     | The audit viewer, under /{prefix}. Define the "viewAudit" gate to choose
     | who can open it; the "view" roles of a model still apply.
     |
+    | cache: the number of actions, the filter lists and the activity graph
+    | are kept "ttl" seconds in a cache store (null: the default store; clear
+    | them with "php artisan audit:cache:clear"). false turns it off.
+    |
     | activity_graph: the activity of the last 1 to 30 days on the home page,
-    | at the bottom of each model card or inline next to its name; its counts
-    | are kept "ttl" seconds in a cache store (null: the default store;
-    | clear them with "php artisan audit:cache:clear"). false turns it off.
+    | at the bottom of each model card or inline next to its name. false turns
+    | it off.
     |
     | access_log: one line per request of the viewer and of the export, who
     | read or exported what (filter values left out), in a log channel of
@@ -399,15 +402,15 @@ return [
         'page_size'      => 50,
         'middleware'     => ['web', 'auth'],
         'prefix'         => 'audit',
+        'cache'          => [
+            'enabled' => true,
+            'store'   => null,
+            'ttl'     => 300,
+        ],
         'activity_graph' => [
             'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
             'days'    => 30,
             'layout'  => 'bottom',
-            'cache'   => [
-                'enabled' => true,
-                'store'   => null,
-                'ttl'     => 300,
-            ],
         ],
         'access_log'     => [
             'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),

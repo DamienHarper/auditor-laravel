@@ -6,6 +6,16 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 > **What changes between minor versions of auditor-laravel**
 
+## ⬆️ Upgrading to 1.3
+
+No schema change.
+
+- **Viewer cache**: [`viewer.cache`](configuration/index.md#viewercache) (`enabled`, `store`, `ttl`) sets the cache of
+  the action counts, the filter lists and the activity graph. It replaces `viewer.activity_graph.cache`, still read for
+  the keys that `viewer.cache` leaves out: a published `config/auditor.php` works as is. With the activity graph
+  disabled, the counts and the filter lists are now cached too, 5 minutes by default, instead of being computed on every
+  page load: set `'cache' => false` to keep them live.
+
 ## ⬆️ Upgrading to 1.2
 
 1.2 needs `damienharper/auditor-eloquent-provider` 1.3 and `damienharper/auditor` 5.3. The audit tables only change

@@ -246,6 +246,45 @@ final class AuditorServiceProviderTest extends TestCase
     }
 
     /**
+     * @param array{enabled: bool, store: ?string, ttl: int} $expected
+     */
+    #[DataProvider('provideViewerCacheOptionsCases')]
+    public function testViewerCacheOptions(mixed $viewer, array $expected): void
+    {
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions($viewer)['cache']);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, array{enabled: bool, store: ?string, ttl: int}}>
+     */
+    public static function provideViewerCacheOptionsCases(): iterable
+    {
+        $defaults = ['enabled' => true, 'store' => null, 'ttl' => 300];
+
+        yield 'defaults' => [true, $defaults];
+
+        yield 'null: the defaults' => [['cache' => null], $defaults];
+
+        yield 'on without the graph' => [['activity_graph' => false], $defaults];
+
+        yield 'false' => [['cache' => false], array_replace($defaults, ['enabled' => false])];
+
+        yield 'env "off"' => [['cache' => ['enabled' => 'off']], array_replace($defaults, ['enabled' => false])];
+
+        yield 'store and ttl' => [['cache' => ['store' => 'redis', 'ttl' => '60']], ['enabled' => true, 'store' => 'redis', 'ttl' => 60]];
+
+        yield 'empty store, negative ttl' => [['cache' => ['store' => '', 'ttl' => -1]], array_replace($defaults, ['ttl' => 0])];
+
+        yield 'unreadable: the defaults' => [['cache' => ['enabled' => 'maybe', 'store' => 12, 'ttl' => '1 hour']], $defaults];
+
+        $former = ['enabled' => false, 'cache' => ['enabled' => false, 'store' => 'redis', 'ttl' => 60]];
+
+        yield 'the former place' => [['activity_graph' => $former], $former['cache']];
+
+        yield 'both places: "viewer.cache" first, key by key' => [['cache' => ['enabled' => true, 'store' => null, 'ttl' => 3_600], 'activity_graph' => $former], ['enabled' => true, 'store' => 'redis', 'ttl' => 3_600]];
+    }
+
+    /**
      * @param array{enabled: bool, channel: ?string} $expected
      */
     #[DataProvider('provideAccessLogOptionsCases')]

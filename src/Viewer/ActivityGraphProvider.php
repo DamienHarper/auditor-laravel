@@ -12,7 +12,8 @@ use Illuminate\Cache\Repository;
 use Illuminate\Cache\TaggableStore;
 
 /**
- * Provides activity graph data for audited entities.
+ * Provides activity graph data for audited entities, and holds the cache of the viewer ("viewer.cache" option): its
+ * action counts and filter lists are cached with the graph disabled ($enabled false) too.
  */
 final readonly class ActivityGraphProvider
 {
@@ -33,13 +34,14 @@ final readonly class ActivityGraphProvider
     private const string FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX = 'dh_auditor.filtered_actions_generation.v1.';
 
     /**
-     * @param null|Repository $cache the cache store of the "viewer.activity_graph.cache.store" option, null when the cache is off
+     * @param null|Repository $cache the cache store of the "viewer.cache.store" option, null when the cache is off
      */
     public function __construct(
         public private(set) int $days,
         public private(set) string $layout,
         private int $cacheTtl,
         private ?Repository $cache = null,
+        public private(set) bool $enabled = true,
     ) {}
 
     /**
@@ -149,7 +151,7 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Clear the activity graph cache.
+     * Clear the cache of the viewer.
      *
      * For one entity: its graph, its action count, its filter options and its filtered counts. The authors of the
      * histories (ObjectHistory::authors()) are only cleared with the whole cache (store with tags).

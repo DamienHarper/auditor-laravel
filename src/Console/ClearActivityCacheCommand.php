@@ -8,19 +8,19 @@ use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use Illuminate\Console\Command;
 
 /**
- * audit:cache:clear, as auditor-bundle's command: clears the activity graph and the counts the viewer keeps in the
- * cache.
+ * audit:cache:clear, as auditor-bundle's command: clears the activity graph, the counts and the filter lists the viewer
+ * keeps in the cache.
  */
 final class ClearActivityCacheCommand extends Command
 {
     protected $signature = 'audit:cache:clear
                             {--entity= : Clear the cache of one model only (FQCN)}';
 
-    protected $description = 'Clear the activity graph cache of the audit viewer.';
+    protected $description = 'Clear the cache of the audit viewer.';
 
     protected $help = <<<'HELP'
-        The <info>%command.name%</info> command clears the activity graph and the action counts that the
-        audit viewer keeps in the cache ("viewer.activity_graph.cache" option).
+        The <info>%command.name%</info> command clears the activity graph, the action counts and the filter
+        lists that the audit viewer keeps in the cache ("viewer.cache" option).
 
           <info>php artisan %command.name%</info>
           <info>php artisan %command.name% --entity='App\Models\Post'</info>
@@ -32,14 +32,8 @@ final class ClearActivityCacheCommand extends Command
     public function handle(): int
     {
         $provider = $this->laravel->make(ActivityGraphProvider::class);
-        if (!$provider instanceof ActivityGraphProvider) {
-            $this->components->warn('The activity graph is disabled.');
-
-            return self::SUCCESS;
-        }
-
         if (!$provider->isCacheAvailable()) {
-            $this->components->warn('The activity graph cache is disabled.');
+            $this->components->warn('The viewer cache is disabled.');
 
             return self::SUCCESS;
         }
@@ -48,7 +42,7 @@ final class ClearActivityCacheCommand extends Command
         $entity = \is_string($entity) && '' !== $entity ? mb_ltrim($entity, '\\') : null;
 
         if ($provider->clearCache($entity)) {
-            $this->components->info(null === $entity ? 'The activity graph cache is cleared.' : \sprintf('The activity graph cache of %s is cleared.', $entity));
+            $this->components->info(null === $entity ? 'The viewer cache is cleared.' : \sprintf('The viewer cache of %s is cleared.', $entity));
 
             return self::SUCCESS;
         }
@@ -56,7 +50,7 @@ final class ClearActivityCacheCommand extends Command
         if (null === $entity) {
             $this->components->warn('The cache store does not support tags: clear the cache of a model with --entity.');
         } else {
-            $this->components->warn(\sprintf('Could not clear the activity graph cache of %s.', $entity));
+            $this->components->warn(\sprintf('Could not clear the viewer cache of %s.', $entity));
         }
 
         return self::SUCCESS;

@@ -640,7 +640,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, cache: array{enabled: bool, store: ?string, ttl: int}, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -651,13 +651,15 @@ class AuditorServiceProvider extends ServiceProvider
         $pageSize = filter_var($viewer['page_size'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $middleware = $viewer['middleware'] ?? ['web', 'auth'];
         $prefix = $viewer['prefix'] ?? 'audit';
+        $graph = self::activityGraphOptions($viewer['activity_graph'] ?? []);
 
         return [
             'enabled' => self::bool($viewer['enabled'] ?? false, false),
             'page_size' => \is_int($pageSize) ? $pageSize : Reader::PAGE_SIZE,
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
-            'activity_graph' => self::activityGraphOptions($viewer['activity_graph'] ?? []),
+            'cache' => self::viewerCacheOptions($viewer['cache'] ?? null, $graph['cache']),
+            'activity_graph' => $graph,
             'access_log' => self::accessLogOptions($viewer['access_log'] ?? null),
             'integrity' => self::viewerIntegrity($viewer['integrity'] ?? null),
         ];
@@ -677,6 +679,29 @@ class AuditorServiceProvider extends ServiceProvider
         return [
             'enabled' => self::bool($accessLog['enabled'] ?? false, false),
             'channel' => \is_string($channel) && '' !== $channel ? $channel : null,
+        ];
+    }
+
+    /**
+     * The cache of the viewer (counts, filter lists and activity graph): on by default, 300 seconds in the default
+     * cache store (a cache store name of the "cache" config, null for the default one). A boolean or an environment
+     * value ("0", "off"…) turns it on or off. A key left out, null or unreadable takes its value from $defaults: the
+     * "viewer.activity_graph.cache" option, where these options were up to 1.2.
+     *
+     * @param array{enabled: bool, store: ?string, ttl: int} $defaults
+     *
+     * @return array{enabled: bool, store: ?string, ttl: int}
+     */
+    public static function viewerCacheOptions(mixed $cache, array $defaults = ['enabled' => true, 'store' => null, 'ttl' => 300]): array
+    {
+        $cache = \is_array($cache) ? $cache : ['enabled' => $cache];
+        $ttl = filter_var($cache['ttl'] ?? null, FILTER_VALIDATE_INT);
+        $store = $cache['store'] ?? null;
+
+        return [
+            'enabled' => self::bool($cache['enabled'] ?? $defaults['enabled'], $defaults['enabled']),
+            'store' => \is_string($store) && '' !== $store ? $store : $defaults['store'],
+            'ttl' => \is_int($ttl) ? max(0, $ttl) : $defaults['ttl'],
         ];
     }
 
@@ -949,15 +974,12 @@ class AuditorServiceProvider extends ServiceProvider
         // the deleted objects a page names, read once per request
         $this->app->scoped(ObjectExistence::class);
 
-        $this->app->singleton(ActivityGraphProvider::class, function (): ?ActivityGraphProvider {
-            $graph = self::viewerOptions($this->app->make('config')->get('auditor.viewer'))['activity_graph'];
-            if (!$graph['enabled']) {
-                return null;
-            }
+        // it also holds the cache of the viewer, so it is there with the graph disabled too
+        $this->app->singleton(ActivityGraphProvider::class, function (): ActivityGraphProvider {
+            ['activity_graph' => $graph, 'cache' => $options] = self::viewerOptions($this->app->make('config')->get('auditor.viewer'));
+            $cache = $options['enabled'] ? $this->app->make('cache')->store($options['store']) : null;
 
-            $cache = $graph['cache']['enabled'] ? $this->app->make('cache')->store($graph['cache']['store']) : null;
-
-            return new ActivityGraphProvider($graph['days'], $graph['layout'], $graph['cache']['ttl'], $cache instanceof CacheRepository ? $cache : null);
+            return new ActivityGraphProvider($graph['days'], $graph['layout'], $options['ttl'], $cache instanceof CacheRepository ? $cache : null, $graph['enabled']);
         });
         $this->app->singleton(Overview::class, fn (): Overview => new Overview($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
         $this->app->singleton(ObjectHistory::class, fn (): ObjectHistory => new ObjectHistory($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
