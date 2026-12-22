@@ -43,6 +43,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 #[CoversClass(ViewerController::class)]
 #[CoversClass(AuthorizeViewer::class)]
+#[CoversClass(ObjectHistory::class)]
 #[DefineEnvironment('enableTheViewer')]
 final class ViewerControllerTest extends TestCase
 {
