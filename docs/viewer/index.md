@@ -237,7 +237,8 @@ Each database has its own cached values, so an application that switches databas
 between them. The key holds the server, the database name and the table prefix of the connection, and the current
 database (with the schemas of the `search_path` on PostgreSQL), which takes one short query per cached value. Only the
 database is told apart, not what a user may see in it: with row-level security, set a
-[`read_scope`](../configuration/index.md#read_scope) or turn the cache off.
+[`read_scope`](../configuration/index.md#read_scope) or turn the cache off. An application that changes the host in the
+configuration must reconnect (`DB::reconnect()`) before the viewer reads.
 
 > [!NOTE]
 > Up to 1.2, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are

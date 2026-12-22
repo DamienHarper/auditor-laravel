@@ -11,6 +11,7 @@ use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -189,6 +190,22 @@ final class ActivityGraphProviderTest extends TestCase
         $this->assertSame(2, $authors(), 'The attached models too.');
         $this->assertTrue($graph->clearCache(Post::class));
         $this->assertSame(3, $authors());
+    }
+
+    public function testTheGenerationsAreReadWithinTheLimitsOfDynamoDb(): void
+    {
+        $store = $this->createMock(Store::class);
+        $read = [];
+        $store->expects($this->exactly(2))->method('many')->willReturnCallback(static function (array $keys) use (&$read): array {
+            $read[] = \count($keys);
+
+            return array_fill_keys($keys, 'generation');
+        });
+        $entities = array_map(static fn (int $i): string => 'App\Models\Model'.$i, range(1, 120));
+
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository($store));
+        $this->assertSame(1, $graph->rememberPerDatabase('authors.', 'subject', [...$entities, ...$entities], static fn (): int => 1));
+        $this->assertSame([100, 20], $read, 'Each key once, 100 at a time.');
     }
 
     public function testEachValueHasItsOwnLifetime(): void

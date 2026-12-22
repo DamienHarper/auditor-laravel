@@ -237,13 +237,16 @@ final readonly class ActivityGraphProvider
     {
         $cache = $this->taggedCache();
         $generations = [];
-        foreach ($cache->many(array_map(self::generationKey(...), $entities)) as $key => $generation) {
-            if (!\is_string($generation)) {
-                $generation = bin2hex(random_bytes(8));
-                $cache->forever($key, $generation);
-            }
+        // DynamoDB refuses a key given twice, and more than 100 keys
+        foreach (array_chunk(array_unique(array_map(self::generationKey(...), $entities)), 100) as $keys) {
+            foreach ($cache->many($keys) as $key => $generation) {
+                if (!\is_string($generation)) {
+                    $generation = bin2hex(random_bytes(8));
+                    $cache->forever($key, $generation);
+                }
 
-            $generations[] = $generation;
+                $generations[] = $generation;
+            }
         }
 
         return $generations;
