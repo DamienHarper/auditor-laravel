@@ -78,6 +78,8 @@
         --dh-update-foreground: #1d4ed8;
         --dh-delete: #ffe4e6;
         --dh-delete-foreground: #be123c;
+        /* Height of the header the sub-header of a page sticks under */
+        --dh-header-height: 4rem;
     }
 
     .dark {

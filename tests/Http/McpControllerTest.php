@@ -14,6 +14,7 @@ use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -65,6 +66,19 @@ final class McpControllerTest extends TestCase
 
         $this->assertSame(401, $response->getStatusCode());
         $this->assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
+    }
+
+    #[DefineEnvironment('turnTheMcpServerOff')]
+    public function testNoEndpointWithoutTheMcpServer(): void
+    {
+        $this->assertFalse(Route::has('auditor.mcp'));
+    }
+
+    #[DefineEnvironment('limitTheViewerToADomain')]
+    public function testTheEndpointIsOnTheDomainOfTheViewer(): void
+    {
+        $this->assertSame(404, $this->call('GET', '/audit/mcp')->getStatusCode());
+        $this->assertSame('http://admin.example.com/audit/mcp', route('auditor.mcp'));
     }
 
     #[DefineEnvironment('authenticateOnTheAdminGuard')]
@@ -192,6 +206,16 @@ final class McpControllerTest extends TestCase
     public function testTheEndpointComesBeforeTheViewerPages(): void
     {
         $this->assertSame('auditor.mcp', $this->app->make('router')->getRoutes()->match($this->app->make('request')->create('/audit/mcp', 'GET'))->getName());
+    }
+
+    protected function turnTheMcpServerOff(Application $app): void
+    {
+        $app['config']->set('auditor.mcp.enabled', false);
+    }
+
+    protected function limitTheViewerToADomain(Application $app): void
+    {
+        $app['config']->set('auditor.viewer.domain', 'admin.example.com');
     }
 
     protected function authenticateOnTheAdminGuard(Application $app): void

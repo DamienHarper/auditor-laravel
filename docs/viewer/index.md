@@ -23,12 +23,16 @@ Or in `config/auditor.php`, with all options:
     'page_size'      => 50,
     'middleware'     => ['web', 'auth'],
     'prefix'         => 'audit',
+    'domain'         => null,
+    'layout'         => null,
     'cache'          => ['enabled' => true, 'store' => null, 'ttl' => 300],
     'activity_graph' => [
         'enabled' => true,
         'days'    => 30,
         'layout'  => 'bottom',
     ],
+    'access_log'     => ['enabled' => false, 'channel' => null],
+    'integrity'      => true,
 ],
 ```
 
@@ -45,7 +49,8 @@ Laravel skeleton does) gets them updated with the package.
 
 ## 🛤️ Routes
 
-The viewer registers these routes, under the `viewer.prefix` (`audit` by default) and the `viewer.middleware`:
+The viewer registers these routes, under the `viewer.prefix` (`audit` by default) and the `viewer.middleware`, on the
+`viewer.domain` when it is set:
 
 | Route name            | URL                              | Description                        |
 |-----------------------|----------------------------------|------------------------------------|
@@ -335,7 +340,7 @@ stylesheets on the page.
 | `--dh-create`, `--dh-update`, `--dh-delete` (+ `-foreground`) | Icon of an action by its meaning     |
 
 Redefine any of them to restyle the viewer, after the stylesheet of the package (for instance in the `stylesheets`
-section of an overridden `layout.blade.php`):
+section of a [layout of yours](#custom-layout)):
 
 ```css
 :root { --dh-primary: #4f46e5; --dh-brand: #4f46e5; }
@@ -346,7 +351,8 @@ section of an overridden `layout.blade.php`):
 
 The header holds a dark/light toggle. The dark values of the tokens apply under a `dark` class on an ancestor, set on
 `<html>` by `viewer.js`: it follows the system preference (`prefers-color-scheme`) until the reader clicks the toggle,
-whose choice is kept in `localStorage`.
+whose choice is kept in `localStorage`. A layout with a color scheme of its own loads the script with
+`data-dh-auditor-theme="host"`: it then leaves the scheme alone (see [Custom Layout](#custom-layout)).
 
 ## 🔐 Content Security Policy
 
@@ -517,7 +523,8 @@ $url = $urls->generateTransactionUrl($entry->transactionId, root: Post::class.':
 $url = $urls->generateUserUrl($entry->userId);
 ```
 
-The URLs are relative unless `absolute` is true. Each method returns `null` when the viewer cannot show the page:
+The URLs are relative unless `absolute` is true or the viewer is on a domain of its own
+([`viewer.domain`](../configuration/index.md#viewerdomain)). Each method returns `null` when the viewer cannot show the page:
 viewer disabled, auditor disabled, model not audited, model without key yet, or an entry without user (anonymous
 change) or without transaction id. Access rights are not checked: combine the link with `isViewable()` of the
 [view helpers](#view-helpers) to show it only to users allowed to open it.
@@ -792,22 +799,36 @@ resources/views/vendor/auditor/
 
 ### Custom Layout
 
-To show the viewer inside the layout of your application, override `layout.blade.php`:
+To show the viewer inside the layout of your application, name a view of yours in
+[`viewer.layout`](../configuration/index.md#viewerlayout) (`'layout' => 'layouts.audit'`), which the pages extend
+instead of the layout of the package:
 
 ```blade
-{{-- resources/views/vendor/auditor/layout.blade.php --}}
+{{-- resources/views/layouts/audit.blade.php --}}
 @extends('layouts.app')
 
 @section('content')
     {{-- the viewer, with its own reset bounded to its content, and its behaviours (loaded without defer, so that the
-         theme applies before the first paint) --}}
+         theme applies before the first paint, and once with wire:navigate) --}}
     <link rel="stylesheet" href="{{ asset('vendor/auditor/app.css') }}">
-    <script src="{{ asset('vendor/auditor/viewer.js') }}"></script>
+    <script src="{{ asset('vendor/auditor/viewer.js') }}" data-navigate-once></script>
 
     <div class="container">
         @yield('dh_auditor_content')
     </div>
 @endsection
+```
+
+Overriding `resources/views/vendor/auditor/layout.blade.php` does the same without configuration. A page of `audit/`
+that you override chooses its own layout: start it with `@extends($auditor->layout())` for the option to apply to it.
+
+When your pages have a color scheme of their own, set through a `dark` class on an ancestor, load the script with
+`data-dh-auditor-theme="host"`: it then neither reads the system preference nor changes that class, and the viewer
+follows your pages. The sub-header of a page (back link, filters) sticks `--dh-header-height` below the top of the
+window: `4rem`, the height of the header of the package. Set it to the height of yours, `0px` when it scrolls away:
+
+```css
+:root { --dh-header-height: 0px; }
 ```
 
 `vendor/auditor/app.css` holds the `dh:` classes of the viewer, its tokens and its controls. It may come before or

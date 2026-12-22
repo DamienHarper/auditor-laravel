@@ -193,6 +193,44 @@ The component shows one page of actions. Its "Older" link reloads the current pa
 the query string (`?auditor_after=…`, the other parameters kept); give two components on the same page their own
 `cursor-parameter`. An element of your application is shown once, on the page whose actions surround it.
 
+In a Livewire component, keep the cursor in a property and follow the link in place:
+
+```php
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\RootQuery;
+use Livewire\Attributes\Locked;
+
+#[Locked]
+public ?string $after = null;
+
+public function mount(): void
+{
+    // the link opened in a new tab
+    $cursor = request()->query('auditor_after');
+    $this->older(\is_string($cursor) ? $cursor : '');
+}
+
+public function older(string $cursor): void
+{
+    $this->after = RootQuery::isCursor($cursor) ? $cursor : null;
+}
+```
+
+```blade
+<div x-data x-on:click="
+    const older = $event.target.closest('a[data-dh-auditor-older]')
+    if (older && ! $event.metaKey && ! $event.ctrlKey && ! $event.shiftKey) {
+        $event.preventDefault()
+        $wire.older(new URL(older.href).searchParams.get('auditor_after'))
+    }
+">
+    <x-auditor::history :model="$post" :after="$after" />
+</div>
+```
+
+Set `$after` back to `null` when the component shows another model. Left to itself, the link reloads the page as it was
+before the last update: the query string comes from the `Referer` header (none with a `no-referrer` policy), without the
+`#[Url]` properties the update changed. A component loaded lazily does not see the cursor of that URL.
+
 On the first page, the `data-dh-auditor-first-cursor` attribute of the component (its `firstCursor` property once
 rendered) holds the position of its most recent entry: read the actions recorded since with
 `$post->auditHistory()->fetch(since: $cursor)`. The attribute is absent while the history is empty.

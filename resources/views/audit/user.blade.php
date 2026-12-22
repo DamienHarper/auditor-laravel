@@ -1,4 +1,4 @@
-@extends('auditor::layout')
+@extends($auditor->layout())
 
 @php
     $name = $latest ? $auditor->author($auditor->historyItem($latest)) : $id;

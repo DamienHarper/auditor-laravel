@@ -26,9 +26,10 @@ use Illuminate\View\Component;
  * attached to it) in a page of the application, its own elements mixed in by sort key, as the <twig:DhAuditor:History>
  * component of auditor-bundle.
  *
- * One page of actions at a time: the "older" link reloads the current URL with the cursor of the page in the query
- * string (the "cursor-parameter" attribute, "auditor_after" by default). An element of the application lands on the
- * page whose actions surround it, so that it is shown once whatever the page it is read from.
+ * One page of actions at a time: the "older" link reloads the current page (in a Livewire component, the page that holds
+ * it) with the cursor of the next actions in the query string (the "cursor-parameter" attribute, "auditor_after" by
+ * default). An element of the application lands on the page whose actions surround it, so that it is shown once whatever
+ * the page it is read from.
  */
 final class History extends Component
 {
@@ -135,9 +136,7 @@ final class History extends Component
             }
 
             if ($page->hasMore && null !== $page->lastCursor) {
-                $parameters = $request->query->all();
-                $parameters[$this->cursorParameter] = $page->lastCursor;
-                $olderUrl = $request->getBaseUrl().$request->getPathInfo().'?'.http_build_query($parameters);
+                $olderUrl = $this->olderUrl($request, $page->lastCursor);
             }
         }
 
@@ -185,6 +184,25 @@ final class History extends Component
         }
 
         return [$query, $class.':'.$id];
+    }
+
+    /**
+     * The current page with the cursor $cursor in its query string. When Livewire renders its components again, the
+     * request is its endpoint, not the page of the reader: the URL is then relative to that page ("?…"), the other
+     * parameters read from the Referer.
+     */
+    private function olderUrl(Request $request, string $cursor): string
+    {
+        $url = $request->getBaseUrl().$request->getPathInfo();
+        $parameters = $request->query->all();
+        if ($request->hasHeader('X-Livewire')) {
+            $url = '';
+            parse_str((string) parse_url((string) $request->headers->get('Referer'), PHP_URL_QUERY), $parameters);
+        }
+
+        $parameters[$this->cursorParameter] = $cursor;
+
+        return $url.'?'.http_build_query($parameters);
     }
 
     /**

@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * Generates links to the audit viewer, so that an application does not depend on the route names
  * and parameters of the viewer, nor on the way a model class is encoded in its URLs.
  *
+ * The URLs are relative unless $absolute is true or the viewer is on a domain of its own (viewer.domain).
+ *
  * Every method returns null when the viewer cannot show the page: viewer disabled (its routes are
  * not registered), auditor disabled, or model class not audited. Access rights are not checked:
  * use isViewable() of the viewer helpers to hide a link from users who cannot open it.
@@ -29,6 +31,7 @@ final readonly class AuditViewerUrlGenerator
         private EloquentProvider $provider,
         private UrlGenerator $urlGenerator,
         private bool $viewerEnabled,
+        private bool $hasDomain = false,
     ) {}
 
     /**
@@ -74,7 +77,7 @@ final readonly class AuditViewerUrlGenerator
             $parameters['id'] = (string) $id;
         }
 
-        return $this->urlGenerator->route(self::ENTITY_STREAM_ROUTE, $parameters, $absolute);
+        return $this->url(self::ENTITY_STREAM_ROUTE, $parameters, $absolute);
     }
 
     /**
@@ -88,7 +91,7 @@ final readonly class AuditViewerUrlGenerator
             return null;
         }
 
-        return $this->urlGenerator->route(self::TRANSACTION_STREAM_ROUTE, ['hash' => $transactionId] + (null === $root || '' === $root ? [] : ['root' => $root]), $absolute);
+        return $this->url(self::TRANSACTION_STREAM_ROUTE, ['hash' => $transactionId] + (null === $root || '' === $root ? [] : ['root' => $root]), $absolute);
     }
 
     /**
@@ -101,7 +104,16 @@ final readonly class AuditViewerUrlGenerator
             return null;
         }
 
-        return $this->urlGenerator->route(self::USER_STREAM_ROUTE, ['id' => (string) $userId], $absolute);
+        return $this->url(self::USER_STREAM_ROUTE, ['id' => (string) $userId], $absolute);
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private function url(string $route, array $parameters, bool $absolute): string
+    {
+        // a viewer on a domain of its own (viewer.domain) is linked from the pages of the others
+        return $this->urlGenerator->route($route, $parameters, $absolute || $this->hasDomain);
     }
 
     private function isViewerAvailable(): bool

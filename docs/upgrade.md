@@ -8,8 +8,21 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 ## ⬆️ Upgrading to 1.3
 
-No schema change.
+No schema change. Republish the assets of the viewer (`php artisan vendor:publish --tag=auditor-assets
+--force`, or `php artisan auditor:install`): `app.css` and `viewer.js` changed.
 
+- **Viewer**: [`viewer.layout`](configuration/index.md#viewerlayout) names the view the pages extend, to show the viewer
+  inside the layout of the application without overriding a view of the package. A script loaded with
+  `data-dh-auditor-theme="host"` leaves the color scheme to that layout, and `--dh-header-height` is the height of the
+  header under which the sub-header of a page sticks (see [Custom Layout](viewer/index.md#custom-layout)). A page of
+  `audit/` that you override keeps the layout it names: for these two options to apply to it, replace
+  `@extends('auditor::layout')` with `@extends($auditor->layout())`, and `dh:sm:top-16` with
+  `dh:sm:top-(--dh-header-height)`.
+- **Viewer**: [`viewer.domain`](configuration/index.md#viewerdomain) limits the viewer, the export and the MCP endpoint
+  to a domain.
+- **`<x-auditor::history>`** in a Livewire component: once Livewire had rendered it again, its "Older" link led to the
+  endpoint of Livewire. It leads to the page of the reader; see [Pages](histories.md#pages) to follow it in place.
+- **`viewer.page_size`** also applies to `<x-auditor::history>` while the viewer is disabled (50 actions before).
 - **Viewer cache**: [`viewer.cache`](configuration/index.md#viewercache) (`enabled`, `store`, `ttl`) sets the cache of
   the action counts, the filter lists and the activity graph. It replaces `viewer.activity_graph.cache`, still read for
   the keys that `viewer.cache` leaves out: a published `config/auditor.php` works as is. With the activity graph

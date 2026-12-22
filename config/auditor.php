@@ -387,6 +387,11 @@ return [
     | at the bottom of each model card or inline next to its name. false turns
     | it off.
     |
+    | domain: the domain of its URLs (null: any).
+    |
+    | layout: the view the pages extend, which yields "dh_auditor_content"
+    | (null: the layout of the package).
+    |
     | access_log: one line per request of the viewer and of the export, who
     | read or exported what (filter values left out), in a log channel of
     | config/logging.php (null: the default channel).
@@ -402,6 +407,8 @@ return [
         'page_size'      => 50,
         'middleware'     => ['web', 'auth'],
         'prefix'         => 'audit',
+        'domain'         => null,
+        'layout'         => null,
         'cache'          => [
             'enabled' => true,
             'store'   => null,
