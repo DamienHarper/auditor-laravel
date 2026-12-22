@@ -22,6 +22,7 @@ No schema change nor break. Republish the assets of the viewer (`php artisan ven
   to a domain.
 - **`<x-auditor::history>`** in a Livewire component: once Livewire had rendered it again, its "Older" link led to the
   endpoint of Livewire. It leads to the page of the reader; see [Pages](histories.md#pages) to follow it in place.
+- **`viewer.page_size`** also applies to `<x-auditor::history>` while the viewer is disabled (50 actions before).
 
 ## ⬆️ Upgrading to 1.2
 

@@ -257,7 +257,7 @@ class AuditorServiceProvider extends ServiceProvider
                 'batch_size' => $this->batchSize($config['batch_size'] ?? null),
                 'compression' => true === filter_var($config['compression'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'entities' => $this->auditedEntities($config),
-                'viewer' => $viewer['enabled'] ? ['enabled' => true, 'page_size' => $viewer['page_size']] : false,
+                'viewer' => ['enabled' => $viewer['enabled'], 'page_size' => $viewer['page_size']],
                 'storage_mapper' => $config['storage_mapper'] ?? null,
                 // An empty AUDITOR_MASK_SECRET means no secret, as a missing one
                 'mask_secret' => \is_string($config['mask_secret'] ?? null) && '' !== $config['mask_secret'] ? $config['mask_secret'] : null,
@@ -831,7 +831,7 @@ class AuditorServiceProvider extends ServiceProvider
             return null;
         }
 
-        if (!\is_string($value) || false === filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+        if (!\is_string($value) || 1 !== preg_match('~^[^\s.:/?#*{}]+(\.[^\s.:/?#*{}]+)*$~D', $value)) {
             throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.domain" option must be a host name without scheme, port nor parameter, such as "admin.example.com"; %s given.', \is_string($value) ? '"'.$value.'"' : get_debug_type($value)));
         }
 

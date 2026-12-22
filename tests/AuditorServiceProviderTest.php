@@ -190,9 +190,21 @@ final class AuditorServiceProviderTest extends TestCase
         AuditorServiceProvider::viewerOptions(['enabled' => true, 'layout' => true]);
     }
 
+    public function testThePageSizeAppliesWithoutTheViewer(): void
+    {
+        config()->set('auditor.viewer', ['enabled' => false, 'page_size' => 10]);
+        $this->app->forgetInstance(EloquentProviderConfiguration::class);
+
+        $configuration = $this->app->make(EloquentProviderConfiguration::class);
+        $this->assertFalse($configuration->isViewerEnabled());
+        $this->assertSame(10, $configuration->getViewerPageSize(), 'The one of <x-auditor::history>.');
+    }
+
     #[TestWith([null, null])]
     #[TestWith(['', null])]
     #[TestWith(['admin.example.com', 'admin.example.com'])]
+    #[TestWith(['my_app.test', 'my_app.test'])]
+    #[TestWith(['localhost', 'localhost'])]
     public function testTheDomainOfTheViewer(mixed $domain, ?string $expected): void
     {
         $this->assertNull(AuditorServiceProvider::viewerOptions(true)['domain']);
