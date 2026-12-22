@@ -841,8 +841,9 @@ shown or not. A missing or null key takes its value from `viewer.activity_graph.
 ],
 ```
 
-`false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph. A missing or null key keeps its default, a `days` value out of range is brought back to 1 or 30, an unknown layout
-falls back to `bottom`. See [Activity Graph](../viewer/index.md#-activity-graph).
+`false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph. A missing or null key keeps its default, a
+`days` value out of range is brought back to 1 or 30, an unknown layout falls back to `bottom`. See
+[Activity Graph](../viewer/index.md#-activity-graph).
 
 ### viewer.access_log
 
