@@ -99,7 +99,7 @@ final readonly class ViewerController
             }
         }
 
-        $activityGraphEnabled = $this->activityGraphProvider instanceof ActivityGraphProvider;
+        $activityGraphEnabled = $this->activityGraphProvider instanceof ActivityGraphProvider && $this->activityGraphProvider->enabled;
         if ($activityGraphEnabled) {
             foreach ($audited as $entity => &$data) {
                 $activityData = $this->activityGraphProvider->getActivityDataWithRaw($entity, $this->reader);
@@ -742,8 +742,8 @@ final readonly class ViewerController
     }
 
     /**
-     * The activity cache, when the viewer shares its values between readers: off without the activity graph provider,
-     * and under a read scope, which makes them depend on the reader.
+     * The cache of the viewer, when it shares its values between readers: off without the activity graph provider, and
+     * under a read scope, which makes them depend on the reader.
      */
     private function sharedCache(): ?ActivityGraphProvider
     {

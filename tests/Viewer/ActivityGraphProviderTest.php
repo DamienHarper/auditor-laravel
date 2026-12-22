@@ -11,6 +11,7 @@ use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -171,6 +172,52 @@ final class ActivityGraphProviderTest extends TestCase
         $this->assertSame(1, $graph->getFilteredActionCount(Post::class, ['type' => 'update'], $count));
         $this->assertTrue($graph->clearCache());
         $this->assertSame(2, $graph->getFilteredActionCount(Post::class, ['type' => 'update'], $count), 'And with the whole cache.');
+    }
+
+    public function testAValueOfSeveralModelsIsClearedWithAnyOfThem(): void
+    {
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $calls = 0;
+        $authors = static function () use ($graph, &$calls): int {
+            return $graph->rememberPerDatabase('authors.', Post::class.'#1', [Post::class, 'App\Models\Comment'], static function () use (&$calls): int {
+                return ++$calls;
+            });
+        };
+
+        $this->assertSame(1, $authors());
+        $this->assertSame(1, $authors(), 'Read from the cache.');
+        $this->assertTrue($graph->clearCache('App\Models\Comment'));
+        $this->assertSame(2, $authors(), 'The attached models too.');
+        $this->assertTrue($graph->clearCache(Post::class));
+        $this->assertSame(3, $authors());
+    }
+
+    public function testTheGenerationsAreReadWithinTheLimitsOfDynamoDb(): void
+    {
+        $store = $this->createMock(Store::class);
+        $read = [];
+        $store->expects($this->exactly(2))->method('many')->willReturnCallback(static function (array $keys) use (&$read): array {
+            $read[] = \count($keys);
+
+            return array_fill_keys($keys, 'generation');
+        });
+        $entities = array_map(static fn (int $i): string => 'App\Models\Model'.$i, range(1, 120));
+
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository($store));
+        $this->assertSame(1, $graph->rememberPerDatabase('authors.', 'subject', [...$entities, ...$entities], static fn (): int => 1));
+        $this->assertSame([100, 20], $read, 'Each key once, 100 at a time.');
+    }
+
+    public function testEachValueHasItsOwnLifetime(): void
+    {
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $this->assertSame(1, $graph->getActionCount(Post::class, static fn (): int => 1));
+        $this->travel(200)->seconds();
+        $this->assertSame([1], $graph->getFilterOptions(Post::class, static fn (): array => [1]));
+        $this->travel(200)->seconds();
+
+        $this->assertSame(2, $graph->getActionCount(Post::class, static fn (): int => 2), 'Expired.');
+        $this->assertSame([1], $graph->getFilterOptions(Post::class, static fn (): array => [2]), 'Cached 200 seconds ago.');
     }
 
     #[DefineEnvironment('scopeTheReads')]

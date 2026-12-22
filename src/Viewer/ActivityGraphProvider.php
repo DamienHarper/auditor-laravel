@@ -12,7 +12,8 @@ use Illuminate\Cache\Repository;
 use Illuminate\Cache\TaggableStore;
 
 /**
- * Provides activity graph data for audited entities.
+ * Provides activity graph data for audited entities, and holds the cache of the viewer ("viewer.cache" option): its
+ * action counts and filter lists are cached with the graph disabled ($enabled false) too.
  */
 final readonly class ActivityGraphProvider
 {
@@ -27,19 +28,21 @@ final readonly class ActivityGraphProvider
     private const string FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX = 'dh_auditor.filtered_actions.v1.';
 
     /**
-     * Generation of the filtered counts of an entity, part of their keys: clearCache() forgets it, which leaves the
-     * counts of the previous generation unread until they expire, on any store.
+     * Generation of the cached values of an entity, part of their keys: clearCache() deletes it, which leaves the values
+     * of the previous generation unread until they expire, on any store and for every database.
      */
-    private const string FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX = 'dh_auditor.filtered_actions_generation.v1.';
+    private const string GENERATION_KEY_PREFIX = 'dh_auditor.generation.v1.';
 
     /**
-     * @param null|Repository $cache the cache store of the "viewer.activity_graph.cache.store" option, null when the cache is off
+     * @param null|Repository $cache the cache store of the "viewer.cache.store" option, null when the cache is off
      */
     public function __construct(
         public private(set) int $days,
         public private(set) string $layout,
         private int $cacheTtl,
         private ?Repository $cache = null,
+        public private(set) bool $enabled = true,
+        private ?DatabaseIdentifier $databaseIdentifier = null,
     ) {}
 
     /**
@@ -75,7 +78,7 @@ final readonly class ActivityGraphProvider
             && \count($data['dates']) === $this->days
             && end($data['dates']) === $today;
 
-        return $this->remember($this->getCacheKey($entity), fn (): array => $this->computeActivityData($entity, $reader), $valid);
+        return $this->rememberPerDatabase(self::CACHE_KEY_PREFIX, $entity, [$entity], fn (): array => $this->computeActivityData($entity, $reader), $valid);
     }
 
     /**
@@ -86,7 +89,7 @@ final readonly class ActivityGraphProvider
      */
     public function getActionCount(string $entity, \Closure $count): int
     {
-        return $this->remember(self::ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity), $count, \is_int(...));
+        return $this->rememberPerDatabase(self::ACTION_COUNT_CACHE_KEY_PREFIX, $entity, [$entity], $count, \is_int(...));
     }
 
     /**
@@ -99,9 +102,8 @@ final readonly class ActivityGraphProvider
     public function getFilteredActionCount(string $entity, array $filters, \Closure $count): int
     {
         ksort($filters);
-        $generation = $this->remember(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity), static fn (): string => bin2hex(random_bytes(8)), \is_string(...));
 
-        return $this->remember(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity.'#'.$generation.'?'.http_build_query($filters)), $count, \is_int(...));
+        return $this->rememberPerDatabase(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX, $entity.'?'.http_build_query($filters), [$entity], $count, \is_int(...));
     }
 
     /**
@@ -116,7 +118,26 @@ final readonly class ActivityGraphProvider
      */
     public function getFilterOptions(string $entity, \Closure $compute): array
     {
-        return $this->remember(self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity), $compute, \is_array(...));
+        return $this->rememberPerDatabase(self::FILTER_OPTIONS_CACHE_KEY_PREFIX, $entity, [$entity], $compute, \is_array(...));
+    }
+
+    /**
+     * Same as remember(), one value per database, cleared with any of the entities: the key is made of the prefix, the
+     * subject, the databases the entries of the entities are read from and their generations. Whatever is computed from
+     * audit entries goes through it.
+     *
+     * @template T
+     *
+     * @param list<string>               $entities
+     * @param \Closure(): T              $compute
+     * @param null|\Closure(mixed): bool $valid
+     *
+     * @return T
+     */
+    public function rememberPerDatabase(string $prefix, string $subject, array $entities, \Closure $compute, ?\Closure $valid = null): mixed
+    {
+        // the database is not asked for its name when nothing is cached
+        return $this->isCacheAvailable() ? $this->remember($this->getCacheKey($prefix, $subject, $entities), $compute, $valid) : $compute();
     }
 
     /**
@@ -149,10 +170,10 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Clear the activity graph cache.
+     * Clear the cache of the viewer.
      *
-     * For one entity: its graph, its action count, its filter options and its filtered counts. The authors of the
-     * histories (ObjectHistory::authors()) are only cleared with the whole cache (store with tags).
+     * For one entity: its graph, its action count, its filter options, its filtered counts and the authors of the
+     * histories it is part of, whatever the database they were read from.
      *
      * @param null|string $entity Clear cache for a specific entity, or all if null
      *
@@ -165,12 +186,7 @@ final readonly class ActivityGraphProvider
         }
 
         if (null !== $entity) {
-            $cache = $this->taggedCache();
-            $cache->forget($this->getCacheKey($entity));
-            $cache->forget(self::ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity));
-            $cache->forget(self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity));
-            // a new generation of filtered counts
-            $cache->forget(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity));
+            $this->taggedCache()->forget(self::generationKey($entity));
 
             return true;
         }
@@ -202,11 +218,43 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Get the cache key for an entity.
+     * @param list<string> $entities
      */
-    private function getCacheKey(string $entity): string
+    private function getCacheKey(string $prefix, string $subject, array $entities): string
     {
-        return self::CACHE_KEY_PREFIX.md5($entity);
+        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), $this->generations($entities)]));
+    }
+
+    /**
+     * Read in one go: a history has one per model that can be attached to it. Without lifetime: the values of a model
+     * expire on their own.
+     *
+     * @param list<string> $entities
+     *
+     * @return list<string>
+     */
+    private function generations(array $entities): array
+    {
+        $cache = $this->taggedCache();
+        $generations = [];
+        // DynamoDB refuses a key given twice, and more than 100 keys
+        foreach (array_chunk(array_unique(array_map(self::generationKey(...), $entities)), 100) as $keys) {
+            foreach ($cache->many($keys) as $key => $generation) {
+                if (!\is_string($generation)) {
+                    $generation = bin2hex(random_bytes(8));
+                    $cache->forever($key, $generation);
+                }
+
+                $generations[] = $generation;
+            }
+        }
+
+        return $generations;
+    }
+
+    private static function generationKey(string $entity): string
+    {
+        return self::GENERATION_KEY_PREFIX.md5($entity);
     }
 
     /**

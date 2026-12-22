@@ -25,11 +25,11 @@ Or in `config/auditor.php`, with all options:
     'prefix'         => 'audit',
     'domain'         => null,
     'layout'         => null,
+    'cache'          => ['enabled' => true, 'store' => null, 'ttl' => 300],
     'activity_graph' => [
         'enabled' => true,
         'days'    => 30,
         'layout'  => 'bottom',
-        'cache'   => ['enabled' => true, 'store' => null, 'ttl' => 300],
     ],
     'access_log'     => ['enabled' => false, 'channel' => null],
     'integrity'      => true,
@@ -79,7 +79,7 @@ written by your own code: see [Phrases](#-phrases). The objects they name link t
   read whole, whatever the number of its entries (a page reads 1,000 entries at most: past that, the largest actions
   tell only their most recent entries).
 - **What is audited**: the audited models (their name from the `auditor::fields` language file, key FQCN), their number
-  of actions (as their stream counts them, cached with the activity graph when its cache is on and no `read_scope` is
+  of actions (as their stream counts them, [cached](#-cache) when the cache is on and no `read_scope` is
   set), their latest activity and, when enabled, their [activity graph](#-activity-graph). The list can be sorted by
   name, number of actions or latest activity (`?sort=name_asc`, `name_desc`, `count_desc`, `count_asc`,
   `activity_desc`, `activity_asc`).
@@ -142,11 +142,10 @@ its most recent entries. Since a page starts at the cursor instead of an offset,
 (see [Large audit tables](#-large-audit-tables)).
 
 The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
-audit table. Both are cached with the activity graph (same lifetime and tag, see [Activity Graph](#-activity-graph)),
-the count of the whole stream shared with the overview: they may lag behind by up to the cache lifetime. A filtered
-count is cached only when its type, user and changed field are among the filter lists and no period is set, so that
-free values in the URL do not fill the cache. Without the activity graph, with its cache disabled, or with a
-`read_scope`, they are read on every page load (not when older actions load).
+audit table. Both are kept in the [cache](#-cache) of the viewer, the count of the whole stream shared with the
+overview: they may lag behind by up to the cache lifetime. A filtered count is cached only when its type, user and
+changed field are among the filter lists and no period is set, so that free values in the URL do not fill the cache.
+With the cache disabled, or with a `read_scope`, they are read on every page load (not when older actions load).
 
 > [!NOTE]
 > Up to 1.0, the model stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.
@@ -208,22 +207,47 @@ of that day, as the stream of the model counts them on that day. A bar leads to 
 | `activity_graph.enabled`     | `true`     | Show the graph (`AUDITOR_VIEWER_ACTIVITY_GRAPH`); `false` for the whole key hides it |
 | `activity_graph.days`        | `30`       | Number of days, from 1 to 30                                    |
 | `activity_graph.layout`      | `'bottom'` | `bottom`: below the model, full width; `inline`: next to the number of actions |
-| `activity_graph.cache.enabled` | `true`   | Keep the counts in the cache (`false` for the whole key turns it off) |
-| `activity_graph.cache.store` | `null`     | Cache store of `config/cache.php` (null: the default store)     |
-| `activity_graph.cache.ttl`   | `300`      | Lifetime of the cached counts, in seconds                       |
 
-The number of actions shown for each model on the overview is counted as the model stream counts them, and cached
-with the graph (same lifetime): a count may lag behind by up to the cache lifetime, as the graph does. The model stream
-caches its header count and its filter lists the same way. Without the activity graph, or with its cache disabled, the
-actions are counted on every page load.
+The graph is kept in the [cache](#-cache) of the viewer.
 
-With a `read_scope`, the graph and the number of actions count only the actions the scope lets the reader see, and are
-never cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
+## 🗄️ Cache
+
+Counting the actions of a large audit table is slow. The viewer keeps in a cache store:
+
+- the number of actions of each model, shown on the overview and in the header of its stream;
+- the filter lists and the filtered counts of the model stream;
+- the authors of the history of an object;
+- the [activity graph](#-activity-graph).
+
+These values may lag behind by up to the lifetime of the cache. The actions themselves are always read from the audit
+tables.
+
+| Option          | Default | Description                                                              |
+|-----------------|---------|--------------------------------------------------------------------------|
+| `cache.enabled` | `true`  | Use the cache (`false` for the whole key turns it off)                   |
+| `cache.store`   | `null`  | Cache store of `config/cache.php` (null: the default store)              |
+| `cache.ttl`     | `300`   | Lifetime of the cached values, in seconds                                |
+
+The cache does not depend on the activity graph: the counts are cached with the graph disabled too.
+
+With a `read_scope`, the graph and the counts only cover the actions the scope lets the reader see, and are never
+cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
+
+Each database has its own cached values, so an application that switches databases (one per tenant) can share the store
+between them. The key holds the server, the database name and the table prefix of the connection, and the current
+database (with the schemas of the `search_path` on PostgreSQL), which takes one short query per cached value. Only the
+database is told apart, not what a user may see in it: with row-level security, set a
+[`read_scope`](../configuration/index.md#read_scope) or turn the cache off. An application that changes the host in the
+configuration must reconnect (`DB::reconnect()`) before the viewer reads.
+
+> [!NOTE]
+> Up to 1.2, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are
+> still read there, for each key that `viewer.cache` leaves out or sets to null.
 
 ### 🗑️ Clear Cache Command
 
 ```bash
-# Clear the whole activity graph cache (needs a store with tags: redis, memcached, array…)
+# Clear the whole cache of the viewer (needs a store with tags: redis, memcached, array…)
 php artisan audit:cache:clear
 
 # Clear the cache of one model (any store)
@@ -232,16 +256,20 @@ php artisan audit:cache:clear --entity="App\Models\User"
 
 With a store that supports tags, the entries carry the tag `dh_auditor.activity`. With another store (`file`,
 `database`), only the cache of a model can be cleared; the rest expires after its lifetime. For one model, the command
-clears its graph, its number of actions, the filter lists of its stream and its filtered counts, on any store.
+clears its graph, its number of actions, the filter lists of its stream and its filtered counts, and the authors of the
+histories it is part of, on any store and for every database that shares it (run it for each tenant when each has its own
+store or prefix). The former values are no longer read, but stay in the store until they expire, or until it is flushed
+(`cache:clear`) with a store that does not remove what has expired, such as `file`.
 
 ## ⚡ Large audit tables
 
 What keeps the viewer fast on audit tables of millions of entries:
 
 - **Counting is what costs**: the number of actions in the header of the model stream is a pass over the matching
-  entries. It is cached with the activity graph (see [Activity Graph](#-activity-graph)), so that only the first visit
-  in a cache lifetime pays it; "Show older actions" never counts. A filter on a large table makes that first count
-  longer: a period (`date_from`, `date_to`) keeps it short.
+  entries. It is [cached](#-cache), so that only the first visit in a cache lifetime pays it; "Show older actions" never
+  counts. The overview counts the actions of every model, cached the same way: raise `viewer.cache.ttl` to pay it less
+  often, and turn the activity graph off (or lower its `days`) if its queries are the slow ones. A filter on a large
+  table makes that first count longer: a period (`date_from`, `date_to`) keeps it short.
 - **Any depth costs the same**: the stream is read by cursor, from the last action shown, never by offset.
 - **Details on demand**: the lists render the toggle of the technical details of each action, and `viewer.js` loads
   them from the server when they are opened, four at a time when "Expand all" opens them all (without JavaScript, the

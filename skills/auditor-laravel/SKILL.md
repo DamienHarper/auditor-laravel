@@ -100,8 +100,8 @@ return [
         'prefix' => 'audit',
         'domain' => null,                                     // domain of its routes (null: any)
         'layout' => null,                                     // view the pages extend (yields dh_auditor_content)
-        'activity_graph' => ['enabled' => true, 'days' => 30, 'layout' => 'bottom',
-                             'cache' => ['enabled' => true, 'store' => null, 'ttl' => 300]],
+        'cache' => ['enabled' => true, 'store' => null, 'ttl' => 300], // action counts, filter lists, graph
+        'activity_graph' => ['enabled' => true, 'days' => 30, 'layout' => 'bottom'],
         'access_log' => ['enabled' => false, 'channel' => null], // one log line per viewer / export request
         'integrity' => true,                                  // state of the chained tables, "Sealed" actions
     ],
@@ -188,7 +188,7 @@ the page). Publish the views (`--tag=auditor-views`, to `resources/views/vendor/
 use the `dh-*` design tokens; the precompiled `public/vendor/auditor/app.css` only holds the classes the package views
 use. Republish the assets after an update (`vendor:publish --tag=auditor-assets --force`, part of `laravel-assets`).
 The viewer has no inline script nor style: it works under a strict CSP. The model stream loads older actions by cursor
-(`?after=`) and caches its count and filter lists with the activity graph; the technical details of an action are
+(`?after=`) and caches its count and filter lists (`viewer.cache`); the technical details of an action are
 loaded by `viewer.js` when opened (`?details=`, same origin).
 
 To show a history inside your own pages, load `vendor/auditor/app.css` on the page and render
@@ -295,7 +295,7 @@ role-checker, extra-data, blame-context)
 | `audit:export` | Export entries (`models` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
-| `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
+| `audit:cache:clear` | Clear the viewer cache (`--entity=FQCN`) |
 | `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--no-record`, `--format=text\|json`); stores a signed verification record per table unless `--no-record`; exit 1 on a finding, or when a record cannot be stored |
 | `audit:checkpoint` | Seal each chained audit table with a signed checkpoint of its last entry (`models` argument), then timestamp the checkpoints (`integrity.timestamp.authorities`); needs `integrity.signing_key`; a table that fails is reported and the others are still sealed (exit code 1) |
 | `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`models`, `--batch-size`, `--seal`, `--dry-run`, `--abandon` for an adoption that cannot finish, by batches of `--batch-size`); refused once a table has a checkpoint; no checkpoint while one is in progress |

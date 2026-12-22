@@ -8,7 +8,7 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 ## ⬆️ Upgrading to 1.3
 
-No schema change nor break. Republish the assets of the viewer (`php artisan vendor:publish --tag=auditor-assets
+No schema change. Republish the assets of the viewer (`php artisan vendor:publish --tag=auditor-assets
 --force`, or `php artisan auditor:install`): `app.css` and `viewer.js` changed.
 
 - **Viewer**: [`viewer.layout`](configuration/index.md#viewerlayout) names the view the pages extend, to show the viewer
@@ -23,6 +23,14 @@ No schema change nor break. Republish the assets of the viewer (`php artisan ven
 - **`<x-auditor::history>`** in a Livewire component: once Livewire had rendered it again, its "Older" link led to the
   endpoint of Livewire. It leads to the page of the reader; see [Pages](histories.md#pages) to follow it in place.
 - **`viewer.page_size`** also applies to `<x-auditor::history>` while the viewer is disabled (50 actions before).
+- **Viewer cache**: [`viewer.cache`](configuration/index.md#viewercache) (`enabled`, `store`, `ttl`) sets the cache of
+  the action counts, the filter lists and the activity graph. It replaces `viewer.activity_graph.cache`, still read for
+  the keys that `viewer.cache` leaves out: a published `config/auditor.php` works as is. With the activity graph
+  disabled, the counts and the filter lists are now cached too, 5 minutes by default, instead of being computed on every
+  page load: set `'cache' => false` to keep them live. Each database now has its own cached
+  values: an application that switches databases (one per tenant) no longer reads the counts and the user names of one
+  in another, as it could with the activity graph on. A store left under `activity_graph.cache` with the graph disabled
+  is now used, so it must exist.
 
 ## ⬆️ Upgrading to 1.2
 

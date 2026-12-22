@@ -84,15 +84,15 @@ return [
         'prefix'         => 'audit',
         'domain'         => null,
         'layout'         => null,
+        'cache'          => [
+            'enabled' => true,
+            'store'   => null,
+            'ttl'     => 300,
+        ],
         'activity_graph' => [
             'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
             'days'    => 30,
             'layout'  => 'bottom',
-            'cache'   => [
-                'enabled' => true,
-                'store'   => null,
-                'ttl'     => 300,
-            ],
         ],
         'access_log'     => [
             'enabled' => env('AUDITOR_VIEWER_ACCESS_LOG', false),
@@ -838,6 +838,26 @@ application boots.
 The view yields `dh_auditor_content` and loads the assets of the viewer: see
 [Custom Layout](../viewer/index.md#custom-layout). A value that is not a string throws when the application boots.
 
+### viewer.cache
+
+| Type          | Default   | Description                                                       |
+|---------------|-----------|-------------------------------------------------------------------|
+| `array\|bool` | see below | Cache of the action counts, the filter lists and the activity graph |
+
+```php
+'viewer' => [
+    'cache' => [
+        'enabled' => true,
+        'store'   => null,    // a store of config/cache.php, null for the default one
+        'ttl'     => 300,     // seconds
+    ],
+],
+```
+
+`false` turns the cache off: the actions are then counted on every page load. It applies whether the activity graph is
+shown or not. A missing or null key takes its value from `viewer.activity_graph.cache`, where these options were up to
+1.2, then its default. See [Cache](../viewer/index.md#-cache).
+
 ### viewer.activity_graph
 
 | Type          | Default | Description                                   |
@@ -850,18 +870,13 @@ The view yields `dh_auditor_content` and loads the assets of the viewer: see
         'enabled' => env('AUDITOR_VIEWER_ACTIVITY_GRAPH', true),
         'days'    => 30,          // 1 to 30
         'layout'  => 'bottom',    // or 'inline'
-        'cache'   => [
-            'enabled' => true,
-            'store'   => null,    // a store of config/cache.php, null for the default one
-            'ttl'     => 300,     // seconds
-        ],
     ],
 ],
 ```
 
-`false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph; `'cache' => false` turns its cache off.
-A missing or null key keeps its default, a `days` value out of range is brought back to 1 or 30, an unknown layout
-falls back to `bottom`. See [Activity Graph](../viewer/index.md#-activity-graph).
+`false` (or `'activity_graph' => env(…)` set to `0`, `off`…) hides the graph. A missing or null key keeps its default, a
+`days` value out of range is brought back to 1 or 30, an unknown layout falls back to `bottom`. See
+[Activity Graph](../viewer/index.md#-activity-graph).
 
 ### viewer.access_log
 
