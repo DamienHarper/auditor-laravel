@@ -30,10 +30,17 @@
         }
     }
 
-    var theme = readTheme();
-    if ('dark' === theme || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-        root.classList.add('dark');
+    // data-dh-auditor-theme="host" on the <script>: the page has a color scheme of its own (Filament), left alone
+    var hostTheme = !!document.currentScript && 'host' === document.currentScript.getAttribute('data-dh-auditor-theme');
+
+    function applyTheme() {
+        var theme = hostTheme ? null : readTheme();
+        if (!hostTheme && ('dark' === theme || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches))) {
+            root.classList.add('dark');
+        }
     }
+
+    applyTheme();
 
     // Technical mode of a history: opens (or closes) the details of every action of the list.
     function expandAll(container, open) {
@@ -159,12 +166,25 @@
     }
 
     // the copy buttons need the clipboard API (a secure context): hide them without it
-    document.addEventListener('DOMContentLoaded', function () {
+    function hideCopyButtons() {
         if (!navigator.clipboard) {
             document.querySelectorAll('[data-dh-auditor-copy]').forEach(function (button) {
                 button.hidden = true;
             });
         }
+    }
+
+    if ('loading' === document.readyState) {
+        document.addEventListener('DOMContentLoaded', hideCopyButtons);
+    } else {
+        hideCopyButtons();
+    }
+
+    // a host layout may change pages without reloading them (wire:navigate) nor running the script again: the <html>
+    // element then has the attributes the server gave to the new page
+    document.addEventListener('livewire:navigated', function () {
+        applyTheme();
+        hideCopyButtons();
     });
 
     document.addEventListener('click', function (event) {
@@ -173,7 +193,7 @@
             return;
         }
 
-        if (target.closest('[data-dh-auditor-theme-toggle]')) {
+        if (!hostTheme && target.closest('[data-dh-auditor-theme-toggle]')) {
             var dark = root.classList.toggle('dark');
             writeTheme(dark ? 'dark' : 'light');
 

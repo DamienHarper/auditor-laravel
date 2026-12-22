@@ -1,4 +1,4 @@
-@extends('auditor::layout')
+@extends($auditor->layout())
 
 @use('DH\AuditorLaravel\Helper\UrlHelper')
 @use('DH\AuditorLaravel\Viewer\HistoryFilters')

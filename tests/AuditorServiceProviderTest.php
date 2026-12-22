@@ -173,6 +173,46 @@ final class AuditorServiceProviderTest extends TestCase
         $this->assertSame('history', $options['prefix']);
     }
 
+    #[TestWith([null, 'auditor::layout'])]
+    #[TestWith(['', 'auditor::layout'])]
+    #[TestWith(['layouts.audit', 'layouts.audit'])]
+    public function testTheLayoutOfTheViewer(mixed $layout, string $expected): void
+    {
+        $this->assertSame('auditor::layout', AuditorServiceProvider::viewerOptions(true)['layout']);
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions(['enabled' => true, 'layout' => $layout])['layout']);
+    }
+
+    public function testALayoutOfTheViewerThatIsNotAViewNameThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.viewer.layout" option must be the name of a view, such as "layouts.audit"; bool given.');
+
+        AuditorServiceProvider::viewerOptions(['enabled' => true, 'layout' => true]);
+    }
+
+    #[TestWith([null, null])]
+    #[TestWith(['', null])]
+    #[TestWith(['admin.example.com', 'admin.example.com'])]
+    public function testTheDomainOfTheViewer(mixed $domain, ?string $expected): void
+    {
+        $this->assertNull(AuditorServiceProvider::viewerOptions(true)['domain']);
+        $this->assertSame($expected, AuditorServiceProvider::viewerOptions(['enabled' => true, 'domain' => $domain])['domain']);
+    }
+
+    #[TestWith([['admin.example.com'], 'array'])]
+    #[TestWith(['{tenant}.example.com', '"{tenant}.example.com"'])]
+    #[TestWith(['admin.localhost:8000', '"admin.localhost:8000"'])]
+    #[TestWith(['*.example.com', '"*.example.com"'])]
+    #[TestWith(['.example.com', '".example.com"'])]
+    #[TestWith(['https://admin.example.com', '"https://admin.example.com"'])]
+    public function testADomainOfTheViewerThatIsNotAHostNameThrows(mixed $domain, string $given): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "auditor.viewer.domain" option must be a host name without scheme, port nor parameter, such as "admin.example.com"; '.$given.' given.');
+
+        AuditorServiceProvider::viewerOptions(['enabled' => true, 'domain' => $domain]);
+    }
+
     #[TestWith([null, true])]
     #[TestWith([true, true])]
     #[TestWith(['', true])]

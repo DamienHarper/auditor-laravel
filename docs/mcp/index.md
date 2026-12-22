@@ -94,8 +94,8 @@ Client configuration (Claude Desktop, Claude Code `.mcp.json`…):
 ],
 ```
 
-The endpoint is `/audit/mcp` (`mcp` under the [`viewer.prefix`](../configuration/index.md#viewerprefix), route
-`auditor.mcp`), whether the viewer is enabled or not. It accepts `GET`, `POST` and `DELETE` and uses the Streamable HTTP
+The endpoint is `/audit/mcp` (`mcp` under the [`viewer.prefix`](../configuration/index.md#viewerprefix), on the
+[`viewer.domain`](../configuration/index.md#viewerdomain) when it is set, route `auditor.mcp`), whether the viewer is enabled or not. It accepts `GET`, `POST` and `DELETE` and uses the Streamable HTTP
 transport without session, so each request can be served by any PHP worker (Octane included). It answers `404` while
 auditor is disabled.
 

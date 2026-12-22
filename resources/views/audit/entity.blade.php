@@ -1,4 +1,4 @@
-@extends('auditor::layout')
+@extends($auditor->layout())
 
 @use('DH\AuditorLaravel\Helper\UrlHelper')
 
@@ -8,7 +8,7 @@
 <div data-dh-auditor-viewer>
     {{-- Sub-header - sticky with back link --}}
     @section('dh_auditor_header')
-    <div class="dh:-mx-4 dh:px-4 dh:sm:-mx-6 dh:sm:px-6 dh:sm:sticky dh:sm:top-16 dh:sm:z-40 dh:py-3 dh:mb-4 dh:bg-dh-background/80 dh:backdrop-blur">
+    <div class="dh:-mx-4 dh:px-4 dh:sm:-mx-6 dh:sm:px-6 dh:sm:sticky dh:sm:top-(--dh-header-height) dh:sm:z-40 dh:py-3 dh:mb-4 dh:bg-dh-background/80 dh:backdrop-blur">
         {{-- Back link --}}
         <a href="{{ route('auditor.index') }}"
            class="dh:inline-flex dh:items-center dh:text-sm dh:text-dh-muted-foreground dh:hover:text-dh-foreground dh:mb-3">

@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\ViewException;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * <x-auditor::history>: the history of a model in the pages of the application.
@@ -268,6 +269,44 @@ final class HistoryTest extends TestCase
         $request = Request::create('http://localhost/app/index.php/posts/1', server: ['SCRIPT_NAME' => '/app/index.php', 'SCRIPT_FILENAME' => '/var/www/app/index.php']);
 
         $this->assertStringStartsWith('/app/index.php/posts/1?', (string) $this->one($this->render(['model' => $this->post, 'limit' => 1], $request), '[data-dh-auditor-older]')->getAttribute('href'));
+    }
+
+    /**
+     * Livewire renders its components again through an endpoint of its own: the link is relative to the page of the
+     * reader, the other parameters of that page kept.
+     *
+     * @param string $older the "older" link without its cursor
+     */
+    #[TestWith(['http://localhost/posts/1?tab=history&auditor_after=x', '?tab=history&'])]
+    #[TestWith(['http://localhost/posts/1', '?'])]
+    #[TestWith(['http://', '?'])]
+    #[TestWith([null, '?'])]
+    public function testOlderLinkOfALivewireComponent(?string $referer, string $older): void
+    {
+        $request = Request::create('http://localhost/livewire-1234/update?x=1', 'POST');
+        $request->headers->set('X-Livewire', '1');
+        if (null !== $referer) {
+            $request->headers->set('Referer', $referer);
+        }
+
+        $href = (string) $this->one($this->render(['model' => $this->post, 'limit' => 1], $request), '[data-dh-auditor-older]')->getAttribute('href');
+
+        $this->assertStringStartsWith($older.'auditor_after=', $href);
+        $this->assertSame(1, mb_substr_count($href, 'auditor_after'));
+    }
+
+    /**
+     * The page of a Livewire component is the one its "after" attribute gives: a cursor of the Referer may be the one of
+     * another record.
+     */
+    public function testALivewireComponentDoesNotReadTheCursorOfTheReferer(): void
+    {
+        $first = $this->render(['model' => $this->post, 'limit' => 1]);
+        $request = Request::create('http://localhost/livewire-1234/update', 'POST');
+        $request->headers->set('X-Livewire', '1');
+        $request->headers->set('Referer', 'http://localhost'.$this->one($first, '[data-dh-auditor-older]')->getAttribute('href'));
+
+        $this->assertSame($this->firstCursor($first), $this->firstCursor($this->render(['model' => $this->post, 'limit' => 1], $request)));
     }
 
     public function testElementsAloneWithoutHistory(): void

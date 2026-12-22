@@ -67,6 +67,13 @@ final class McpControllerTest extends TestCase
         $this->assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
     }
 
+    #[DefineEnvironment('limitTheViewerToADomain')]
+    public function testTheEndpointIsOnTheDomainOfTheViewer(): void
+    {
+        $this->assertSame(404, $this->call('GET', '/audit/mcp')->getStatusCode());
+        $this->assertSame('http://admin.example.com/audit/mcp', route('auditor.mcp'));
+    }
+
     #[DefineEnvironment('authenticateOnTheAdminGuard')]
     public function testTheGuardOfTheOptionAuthenticatesTheClient(): void
     {
@@ -192,6 +199,11 @@ final class McpControllerTest extends TestCase
     public function testTheEndpointComesBeforeTheViewerPages(): void
     {
         $this->assertSame('auditor.mcp', $this->app->make('router')->getRoutes()->match($this->app->make('request')->create('/audit/mcp', 'GET'))->getName());
+    }
+
+    protected function limitTheViewerToADomain(Application $app): void
+    {
+        $app['config']->set('auditor.viewer.domain', 'admin.example.com');
     }
 
     protected function authenticateOnTheAdminGuard(Application $app): void

@@ -640,7 +640,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, domain: ?string, layout: string, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -657,6 +657,8 @@ class AuditorServiceProvider extends ServiceProvider
             'page_size' => \is_int($pageSize) ? $pageSize : Reader::PAGE_SIZE,
             'middleware' => \is_array($middleware) ? array_values(array_filter($middleware, \is_string(...))) : [],
             'prefix' => \is_string($prefix) ? $prefix : 'audit',
+            'domain' => self::viewerDomain($viewer['domain'] ?? null),
+            'layout' => self::viewerLayout($viewer['layout'] ?? null),
             'activity_graph' => self::activityGraphOptions($viewer['activity_graph'] ?? []),
             'access_log' => self::accessLogOptions($viewer['access_log'] ?? null),
             'integrity' => self::viewerIntegrity($viewer['integrity'] ?? null),
@@ -791,6 +793,43 @@ class AuditorServiceProvider extends ServiceProvider
     public static function discoveredModelsCachePath(Application $app): string
     {
         return $app->bootstrapPath('cache/auditor.php');
+    }
+
+    /**
+     * The domain of the routes of the viewer: any by default (an empty environment value too). Not a pattern: the
+     * controllers would get its parameters before theirs.
+     *
+     * @throws \InvalidArgumentException when the value is not a host name
+     */
+    private static function viewerDomain(mixed $value): ?string
+    {
+        if (null === $value || '' === $value) {
+            return null;
+        }
+
+        if (!\is_string($value) || false === filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.domain" option must be a host name without scheme, port nor parameter, such as "admin.example.com"; %s given.', \is_string($value) ? '"'.$value.'"' : get_debug_type($value)));
+        }
+
+        return $value;
+    }
+
+    /**
+     * The view the pages of the viewer extend: the layout of the package by default (an empty environment value too).
+     *
+     * @throws \InvalidArgumentException when the value is not a string
+     */
+    private static function viewerLayout(mixed $value): string
+    {
+        if (null === $value || '' === $value) {
+            return 'auditor::layout';
+        }
+
+        if (!\is_string($value)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.layout" option must be the name of a view, such as "layouts.audit"; %s given.', get_debug_type($value)));
+        }
+
+        return $value;
     }
 
     /**
@@ -963,11 +1002,11 @@ class AuditorServiceProvider extends ServiceProvider
         $this->app->singleton(ObjectHistory::class, fn (): ObjectHistory => new ObjectHistory($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
 
         // the URL generator of Laravel holds the current request: built at each use
-        $this->app->bind(AuditViewerUrlGenerator::class, fn (): AuditViewerUrlGenerator => new AuditViewerUrlGenerator(
-            $this->app->make(EloquentProvider::class),
-            $this->app->make('url'),
-            self::viewerOptions($this->app->make('config')->get('auditor.viewer'))['enabled'],
-        ));
+        $this->app->bind(AuditViewerUrlGenerator::class, function (): AuditViewerUrlGenerator {
+            $viewer = self::viewerOptions($this->app->make('config')->get('auditor.viewer'));
+
+            return new AuditViewerUrlGenerator($this->app->make(EloquentProvider::class), $this->app->make('url'), $viewer['enabled'], null !== $viewer['domain']);
+        });
         $this->app->singleton(ViewableEntity::class, fn (): ViewableEntity => new ViewableEntity($this->app->make(EloquentProvider::class)));
         $this->app->bindIf(ObjectUrlResolverInterface::class, ViewerObjectUrlResolver::class);
         // given to every view of the package (view composer): built once per request (scoped: Octane requests too)

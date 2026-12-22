@@ -98,6 +98,8 @@ return [
         'page_size' => 50,                                    // actions per page (also <x-auditor::history>)
         'middleware' => ['web', 'auth'],
         'prefix' => 'audit',
+        'domain' => null,                                     // domain of its routes (null: any)
+        'layout' => null,                                     // view the pages extend (yields dh_auditor_content)
         'activity_graph' => ['enabled' => true, 'days' => 30, 'layout' => 'bottom',
                              'cache' => ['enabled' => true, 'store' => null, 'ttl' => 300]],
         'access_log' => ['enabled' => false, 'channel' => null], // one log line per viewer / export request
@@ -193,7 +195,13 @@ To show a history inside your own pages, load `vendor/auditor/app.css` on the pa
 `<x-auditor::history :model="$post" />`. Attributes: `limit` (default `page_size`), `with` (your own
 `DH\AuditorLaravel\History\HistoryElementInterface` elements, sorted with `SortKey::of()`, rendered by `element-view`,
 as `Htmlable` or as text), `grouper`, `attached`, `details` (`true` or a Gate ability), `after`, `cursor-parameter`
-(default `auditor_after`), `title` and `empty` slots.
+(default `auditor_after`), `title` and `empty` slots. In a Livewire component, keep the cursor in a property given to
+`after` and follow the "Older" link (`a[data-dh-auditor-older]`) in place: its URL is the one of the page before the
+update.
+
+To show the viewer in the layout of the application, `viewer.layout` names a view that yields `dh_auditor_content` and
+loads `app.css` and `viewer.js`, with `data-dh-auditor-theme="host"` when the page sets its `dark` class itself;
+`--dh-header-height` is the height of its fixed header (`4rem` by default).
 
 Phrases: field and model labels come from the `auditor::fields` language file (key `FQCN.field`), phrases from
 `auditor::history` (ICU); customize them with `#[AsChangeDescriber]` classes listed in `change_describers`, and bind
