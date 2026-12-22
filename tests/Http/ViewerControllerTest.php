@@ -152,6 +152,16 @@ final class ViewerControllerTest extends TestCase
         }
     }
 
+    public function testTheCachedValuesOfAServerAreNotReadOnAnother(): void
+    {
+        $cache = $this->app->make(ActivityGraphProvider::class);
+        config()->set('database.connections.testing.host', 'one');
+        $this->assertSame(1, $cache->getActionCount(Post::class, static fn (): int => 1));
+
+        config()->set('database.connections.testing.host', 'two');
+        $this->assertSame(2, $cache->getActionCount(Post::class, static fn (): int => 2));
+    }
+
     public function testTheDatabaseOfTheAttachedModelsCounts(): void
     {
         $post = $this->as(7, 'alice', static function (): Post {

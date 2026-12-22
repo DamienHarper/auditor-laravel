@@ -62,9 +62,9 @@ final class DatabaseIdentifierTest extends TestCase
         $this->assertSame($expected(1), $read(-1), 'The first one keeps its own.');
 
         $this->assertTrue($cache->clearCache(self::ENTITY));
-        $this->assertSame(3, $cache->getActionCount(self::ENTITY, static fn (): int => 3), 'Cleared.');
+        $this->assertSame($expected(3), $read(3), 'Cleared.');
         $this->switchTo($connection, $second);
-        $this->assertSame(2, $cache->getActionCount(self::ENTITY, static fn (): int => -1), 'In the current database only.');
+        $this->assertSame($expected(4), $read(4), 'In every database: the console is not connected to that of a tenant.');
     }
 
     public function testTheConfigurationTellsTheServersApart(): void
@@ -77,6 +77,28 @@ final class DatabaseIdentifierTest extends TestCase
         $this->assertNotSame($identify($config), $identify(['port' => 3_307] + $config));
         $this->assertNotSame($identify($config), $identify($config, 'other'));
         $this->assertNotSame($identify($config), $identify($config, 'app', 'tenant_'));
+    }
+
+    public function testTheCurrentConfigurationTellsTheServersApart(): void
+    {
+        $identify = function (array $current, string $host = 'one'): string {
+            $connection = $this->connection(['driver' => 'mysql', 'host' => $host], 'app', '');
+            $connection->method('getName')->willReturn('tenant');
+
+            return new DatabaseIdentifier($this->provider($connection), static fn (string $name): ?array => 'tenant' === $name ? $current : null)->identify([self::ENTITY]);
+        };
+
+        // DB::reconnect() only replaces the PDO: the connection still names its first server
+        $this->assertNotSame($identify(['host' => 'one']), $identify(['host' => 'two']));
+        $this->assertNotSame($identify(['url' => 'mysql://app:secret@one/app']), $identify(['url' => 'mysql://app:secret@two/app']));
+        $this->assertSame($identify(['url' => 'mysql://app:secret@one/app']), $identify(['url' => 'mysql://app:other@one/app']), 'Credentials may rotate.');
+        $this->assertNotSame($identify(['write' => ['host' => 'one']]), $identify(['write' => ['host' => 'two']]));
+        $this->assertNotSame($identify(['host' => 'one'], 'one'), $identify(['host' => 'one'], 'two'), 'Configured, not reconnected yet.');
+
+        // one of several write servers is drawn for each connection
+        $servers = ['write' => [['host' => 'one'], ['host' => 'two']]];
+        $this->assertSame($identify($servers, 'one'), $identify($servers, 'two'));
+        $this->assertNotSame($identify($servers), $identify(['write' => [['host' => 'one'], ['host' => 'three']]]));
     }
 
     /**
@@ -101,6 +123,8 @@ final class DatabaseIdentifierTest extends TestCase
         yield 'MySQL, USE' => ['mysql', ['name' => 'tenant_1'], ['name' => 'tenant_2']];
 
         yield 'MariaDB, USE' => ['mariadb', ['name' => 'tenant_1'], ['name' => 'tenant_2']];
+
+        yield 'SQL Server, default schema of the login' => ['sqlsrv', ['name' => 'app', 'schemas' => 'tenant_1'], ['name' => 'app', 'schemas' => 'tenant_2']];
 
         yield 'PostgreSQL, SET search_path' => ['pgsql', ['name' => 'app', 'schemas' => 'tenant_1,public'], ['name' => 'app', 'schemas' => 'tenant_2,public']];
     }

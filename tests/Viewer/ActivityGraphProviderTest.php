@@ -173,6 +173,36 @@ final class ActivityGraphProviderTest extends TestCase
         $this->assertSame(2, $graph->getFilteredActionCount(Post::class, ['type' => 'update'], $count), 'And with the whole cache.');
     }
 
+    public function testAValueOfSeveralModelsIsClearedWithAnyOfThem(): void
+    {
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $calls = 0;
+        $authors = static function () use ($graph, &$calls): int {
+            return $graph->rememberPerDatabase('authors.', Post::class.'#1', [Post::class, 'App\Models\Comment'], static function () use (&$calls): int {
+                return ++$calls;
+            });
+        };
+
+        $this->assertSame(1, $authors());
+        $this->assertSame(1, $authors(), 'Read from the cache.');
+        $this->assertTrue($graph->clearCache('App\Models\Comment'));
+        $this->assertSame(2, $authors(), 'The attached models too.');
+        $this->assertTrue($graph->clearCache(Post::class));
+        $this->assertSame(3, $authors());
+    }
+
+    public function testEachValueHasItsOwnLifetime(): void
+    {
+        $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository(new ArrayStore()));
+        $this->assertSame(1, $graph->getActionCount(Post::class, static fn (): int => 1));
+        $this->travel(200)->seconds();
+        $this->assertSame([1], $graph->getFilterOptions(Post::class, static fn (): array => [1]));
+        $this->travel(200)->seconds();
+
+        $this->assertSame(2, $graph->getActionCount(Post::class, static fn (): int => 2), 'Expired.');
+        $this->assertSame([1], $graph->getFilterOptions(Post::class, static fn (): array => [2]), 'Cached 200 seconds ago.');
+    }
+
     #[DefineEnvironment('scopeTheReads')]
     public function testAReadScopeBypassesTheCache(): void
     {

@@ -1043,7 +1043,13 @@ class AuditorServiceProvider extends ServiceProvider
             ['activity_graph' => $graph, 'cache' => $options] = self::viewerOptions($this->app->make('config')->get('auditor.viewer'));
             $cache = $options['enabled'] ? $this->app->make('cache')->store($options['store']) : null;
 
-            return new ActivityGraphProvider($graph['days'], $graph['layout'], $options['ttl'], $cache instanceof CacheRepository ? $cache : null, $graph['enabled'], new DatabaseIdentifier($this->app->make(EloquentProvider::class)));
+            $databaseIdentifier = new DatabaseIdentifier(
+                $this->app->make(EloquentProvider::class),
+                // read from the current container at each use (Octane), where the application may have switched servers
+                static fn (string $connection): mixed => Container::getInstance()->make('config')->get('database.connections.'.$connection),
+            );
+
+            return new ActivityGraphProvider($graph['days'], $graph['layout'], $options['ttl'], $cache instanceof CacheRepository ? $cache : null, $graph['enabled'], $databaseIdentifier);
         });
         $this->app->singleton(Overview::class, fn (): Overview => new Overview($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
         $this->app->singleton(ObjectHistory::class, fn (): ObjectHistory => new ObjectHistory($this->app->make(Reader::class), $this->app->make(ActivityGraphProvider::class)));
