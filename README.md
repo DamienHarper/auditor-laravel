@@ -81,6 +81,9 @@ Do not forget to provide unit tests when contributing to this project.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and guidelines.
 
 
+## Security
+Please report a vulnerability privately, not in a public issue: see [SECURITY.md](SECURITY.md).
+
 ## Credits
 - Thanks to [all contributors](https://github.com/DamienHarper/auditor-laravel/graphs/contributors)
 
