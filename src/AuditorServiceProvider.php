@@ -473,6 +473,8 @@ class AuditorServiceProvider extends ServiceProvider
 
             // Long-running workers must not carry over stale prepared statements nor pending buffers
             $this->app->make(EloquentProvider::class)->reset();
+            // An agent whose stream the previous job stopped reading does not tell its end
+            $this->app->make(AgentBlame::class)->reset();
             // Laravel has hydrated the Context of the job before (its listener is registered first)
             $this->app->make(QueueBlame::class)->onJobProcessing($event, $this->app->make(ContextRepository::class));
         });

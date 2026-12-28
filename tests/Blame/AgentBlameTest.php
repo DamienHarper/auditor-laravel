@@ -16,13 +16,17 @@ use DH\AuditorLaravel\Tests\Fixtures\Agents\SupportAgent;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Ai;
 use Laravel\Ai\AiServiceProvider;
+use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Events\AgentFailed;
 use Laravel\Ai\Events\InvokingTool;
 use Laravel\Ai\Events\ToolFailed;
 use Laravel\Ai\Events\ToolInvoked;
+use Laravel\Ai\Promptable;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -126,6 +130,39 @@ final class AgentBlameTest extends TestCase
         $this->assertSame('editor', $byAgent[0]->via['label'] ?? null);
         $this->assertNotSame($event->invocationId ?? null, null);
         $this->assertSame($event->invocationId, $byAgent[0]->via['data']['run'] ?? null);
+    }
+
+    /**
+     * Laravel AI only names the agents that can act as tools.
+     */
+    public function testAnotherNameMethodOfAnAgentIsNotCalled(): void
+    {
+        $agent = new class implements Agent {
+            use Promptable;
+
+            public function instructions(): string
+            {
+                return '';
+            }
+
+            public function name(string $locale): string
+            {
+                return $locale;
+            }
+        };
+        $this->app->make('events')->dispatch(new InvokingTool('run_1', 'call_1', $agent, new RenamePost(), []));
+
+        $this->assertStringStartsWith('Agent@anonymous', $this->stack()->current()->label ?? '');
+    }
+
+    public function testAJobOfAWorkerForgetsTheAgentsOfThePreviousOne(): void
+    {
+        $blame = $this->app->make(AgentBlame::class);
+        $runs = new \ReflectionProperty(AgentBlame::class, 'runs');
+        $runs->setValue($blame, ['inner' => 'outer']);
+        $this->app->make('events')->dispatch(new JobProcessing('redis', $this->createStub(Job::class)));
+
+        $this->assertSame([], $runs->getValue($blame));
     }
 
     public function testEachEndOfAToolEndsItsContextOnly(): void

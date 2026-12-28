@@ -89,6 +89,8 @@ listens to the tool events of `laravel/ai`.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
 - A change made later by a job that a tool dispatched is not attributed to the agent: it blames the user, in the `queue`
   context of the worker.
+- A database transaction has one author: the context in force at its first change applies to all of it. Prompt an agent
+  outside of a transaction, otherwise its changes and those of your application are told as made by the same one.
 - A queued agent (`->queue()`) blames the user who queued it, as any [queued job](#-queued-jobs).
 
 **Agents outside of your application** (Claude, ChatGPT, an IDE…) reach it through your own MCP server
@@ -102,7 +104,8 @@ use DH\Auditor\Blame\BlameContextStack;
 public function handle(Request $request, BlameContextStack $stack): Response
 {
     return $stack->run(
-        BlameContext::agent($request->user()->currentAccessToken()->name, tool: 'refund-order'),
+        // the name of the token (Sanctum, Passport), which an OAuth client may leave out
+        BlameContext::agent($request->user()->currentAccessToken()->name ?? 'mcp', tool: 'refund-order'),
         fn (): Response => $this->refund($request),
     );
 }

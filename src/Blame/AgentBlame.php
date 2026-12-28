@@ -6,6 +6,7 @@ namespace DH\AuditorLaravel\Blame;
 
 use DH\Auditor\Blame\BlameContext;
 use DH\Auditor\Blame\BlameContextStack;
+use Laravel\Ai\Contracts\CanActAsTool;
 use Laravel\Ai\Events\AgentFailed;
 use Laravel\Ai\Events\AgentPrompted;
 use Laravel\Ai\Events\InvokingTool;
@@ -41,7 +42,8 @@ final class AgentBlame
 
     public function onAgentStarting(PromptingAgent $event): void
     {
-        $parent = $event->prompt->parentInvocationId;
+        // no such property before Laravel AI 1.0
+        $parent = $event->prompt->parentInvocationId ?? null;
         if (null !== $parent) {
             $this->runs[$event->invocationId] = $this->runs[$parent] ?? $parent;
         }
@@ -56,8 +58,8 @@ final class AgentBlame
         }
 
         $context = BlameContext::agent(
-            self::name($event->agent),
-            self::name($event->tool),
+            self::agentName($event->agent),
+            self::toolName($event->tool),
             $event->toolInvocationId,
             $this->runs[$event->invocationId] ?? $event->invocationId,
             $this->stack->current(),
@@ -104,12 +106,22 @@ final class AgentBlame
     }
 
     /**
-     * Name of an agent or of a tool, as Laravel AI tells it: its name() method, or else its short class name.
+     * Its name as a tool, or else its short class name: another name() method of the agent is not known to Laravel AI.
      */
-    private static function name(object $subject): string
+    private static function agentName(object $agent): string
     {
-        $name = \is_callable([$subject, 'name']) ? $subject->name() : null;
+        $name = $agent instanceof CanActAsTool ? $agent->name() : '';
 
-        return \is_string($name) && '' !== $name ? $name : class_basename(get_debug_type($subject));
+        return '' !== $name ? $name : class_basename(get_debug_type($agent));
+    }
+
+    /**
+     * The name Laravel AI gives to the model: the name() method of the tool, or else its short class name.
+     */
+    private static function toolName(object $tool): string
+    {
+        $name = \is_callable([$tool, 'name']) ? $tool->name() : null;
+
+        return \is_string($name) && '' !== $name ? $name : class_basename(get_debug_type($tool));
     }
 }

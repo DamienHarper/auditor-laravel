@@ -482,6 +482,7 @@ final class ViewerControllerTest extends TestCase
             ->assertDontSee('created Post')
         ;
         $this->viewer('/audit/user/7')->assertOk()->assertSee('<title>alice · auditor</title>', false);
+        $this->viewer('/audit/'.self::POST.'/'.$post->id.'/revisions')->assertOk()->assertSee('via agent · support · RenamePost');
     }
 
     public function testObjectHistory(): void

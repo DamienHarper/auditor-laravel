@@ -96,7 +96,7 @@ flowchart TB
 
 | Version | Status                | Requirements                                              |
 |:--------|:----------------------|:----------------------------------------------------------|
-| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 13, auditor >= 5.2                    |
+| 1.x     | Active development 🚀 | PHP >= 8.4, Laravel 13, auditor >= 5.4                    |
 
 ## 🚀 Quick Links
 
