@@ -7,7 +7,7 @@
     "skills"
   ],
   "rules": [
-    "auditor-laravel needs Laravel 13 and PHP 8.4: auditor 5 requires Symfony 8.1 components, which older Laravel versions cannot install.",
+    "auditor-laravel needs Laravel 13 and PHP 8.4: it requires Symfony 8.1 components, which older Laravel versions cannot install.",
     "The configuration lives in config/auditor.php; the auditing classes come from DH\\Auditor (attributes in DH\\Auditor\\Attribute) and DH\\Auditor\\Provider\\Eloquent, the Laravel wiring from DH\\AuditorLaravel."
   ]
 }

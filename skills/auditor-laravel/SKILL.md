@@ -27,7 +27,7 @@ Run `composer show damienharper/auditor-laravel` (or read `composer.lock`). This
 |---|---|---|---|---|
 | 1.x | >= 5.2 | 1.x (>= 1.2) | >= 8.4, `ext-intl` | 13 |
 
-auditor 5 requires Symfony ^8.1 components, which only Laravel 13 accepts: Laravel 12 and older cannot install it.
+auditor-laravel requires Symfony ^8.1 components, which only Laravel 13 accepts: Laravel 12 and older cannot install it.
 
 ## 2. Install
 
@@ -377,4 +377,4 @@ Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/testing
   `'auto'` or > 0: buffered entries have no id (`Event::listen()` listeners never see one anyway); set it to `0`.
 - Forgetting to republish `public/vendor/auditor` after an update, or to load `vendor/auditor/app.css` on a page that
   renders `<x-auditor::history>`.
-- Installing on Laravel 12 or older: auditor 5 needs Symfony ^8.1, which only Laravel 13 accepts.
+- Installing on Laravel 12 or older: auditor-laravel needs Symfony ^8.1, which only Laravel 13 accepts.
