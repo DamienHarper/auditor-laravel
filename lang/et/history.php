@@ -47,6 +47,8 @@ return [
         'anonymous' => 'Anonüümne kasutaja',
         'deleted' => 'Kustutatud kasutaja',
         'unknown' => 'Kasutaja {id}',
+        'agent' => 'Agent „{agent}“',
+        'agent_for' => 'Agent „{agent}“ (kasutaja {user} jaoks)',
     ],
     'context' => [
         'object' => '{entity} „{label}“ juures',

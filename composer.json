@@ -19,8 +19,8 @@
   "require": {
     "php": ">=8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.3",
-    "damienharper/auditor-eloquent-provider": "^1.3",
+    "damienharper/auditor": "^5.4@dev",
+    "damienharper/auditor-eloquent-provider": "^1.4@dev",
     "dragonmantank/cron-expression": "^3.4",
     "illuminate/auth": "^13.0",
     "illuminate/cache": "^13.0",
@@ -38,6 +38,7 @@
   "require-dev": {
     "ext-pdo": "*",
     "damienharper/auditor-mcp": "^1.1",
+    "laravel/ai": "^1.0",
     "nyholm/psr7": "^1.8",
     "orchestra/testbench": "^11.0",
     "phpunit/phpunit": "^12.5 || ^13.0",

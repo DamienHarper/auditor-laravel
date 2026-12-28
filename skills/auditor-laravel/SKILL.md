@@ -15,7 +15,7 @@ The work is split over three packages; auditor-laravel requires the other two:
 |---|---|
 | `damienharper/auditor` (5.x, >= 5.2) | Core: `Auditor`, `Configuration`, attributes (`DH\Auditor\Attribute\*`), `Entry` model, blame, events |
 | `damienharper/auditor-eloquent-provider` (1.x, >= 1.2) | `EloquentProvider`: change detection, audit tables, `Reader`, retention, snapshot and export services |
-| `damienharper/auditor-laravel` (1.x) | Laravel wiring (`config/auditor.php`), user/security/role providers from Auth and Gate, viewer at `/audit`, export, Artisan commands, console and queue blame, scheduled retention, Blade component, test assertions |
+| `damienharper/auditor-laravel` (1.x) | Laravel wiring (`config/auditor.php`), user/security/role providers from Auth and Gate, viewer at `/audit`, export, Artisan commands, console, queue and AI agent blame, scheduled retention, Blade component, test assertions |
 
 Full documentation: https://damienharper.github.io/auditor-docs/auditor-laravel
 
@@ -278,6 +278,8 @@ Blame context ("how" a change was made, stored in the `via` key of the `blame` J
 
 - Artisan commands are blamed automatically: user = command name, `via` = `console`;
 - queued jobs (not `sync`) run in a `queue` context and blame the user who dispatched them (`blame_job_dispatcher`);
+- Laravel AI: the changes made by the tools of an agent get `via` = `agent` (its name, the tool, the call, the
+  invocation) automatically; the person it acts for stays the blamed user;
 - your code: inject `DH\Auditor\Blame\BlameContextStack` and wrap the work in
   `$stack->run(new BlameContext('import', 'Batch #42'), fn () => $importer->run())`.
 
