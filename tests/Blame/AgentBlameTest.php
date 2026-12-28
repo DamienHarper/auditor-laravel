@@ -21,6 +21,8 @@ use Laravel\Ai\Ai;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Ai\Events\AgentFailed;
 use Laravel\Ai\Events\InvokingTool;
+use Laravel\Ai\Events\ToolFailed;
+use Laravel\Ai\Events\ToolInvoked;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -103,6 +105,23 @@ final class AgentBlameTest extends TestCase
         }
 
         $this->assertSame('SupportAgent', $this->entries()[0]->via['label'] ?? null);
+        $this->assertTrue($this->stack()->isEmpty());
+    }
+
+    public function testEachEndOfAToolEndsItsContextOnly(): void
+    {
+        $agent = new SupportAgent();
+        $tool = new RenamePost();
+        $events = $this->app->make('events');
+        $events->dispatch(new InvokingTool('run_1', 'outer', $agent, $tool, []));
+        $outer = $this->stack()->current();
+        $events->dispatch(new InvokingTool('run_2', 'inner', $agent, $tool, []));
+        $this->assertNotSame($outer, $this->stack()->current());
+
+        $events->dispatch(new ToolFailed('run_2', 'inner', $agent, $tool, [], new \RuntimeException('Failed.'), 1.0));
+        $this->assertSame($outer, $this->stack()->current());
+
+        $events->dispatch(new ToolInvoked('run_1', 'outer', $agent, $tool, [], 'done', 1.0));
         $this->assertTrue($this->stack()->isEmpty());
     }
 

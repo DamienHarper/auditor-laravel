@@ -46,7 +46,7 @@ final class AgentBlame
 
     public function onToolEnded(ToolFailed|ToolInvoked $event): void
     {
-        $this->end(static fn (array $tool): bool => $tool['call'] === $event->toolInvocationId && $tool['run'] === $event->invocationId);
+        $this->end(static fn (array $tool): bool => $tool['call'] === $event->toolInvocationId);
     }
 
     /**
