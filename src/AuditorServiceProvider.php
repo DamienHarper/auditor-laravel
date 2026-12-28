@@ -99,6 +99,8 @@ use Laravel\Ai\Events\AgentFailed;
 use Laravel\Ai\Events\AgentPrompted;
 use Laravel\Ai\Events\AgentStreamed;
 use Laravel\Ai\Events\InvokingTool;
+use Laravel\Ai\Events\PromptingAgent;
+use Laravel\Ai\Events\StreamingAgent;
 use Laravel\Ai\Events\ToolFailed;
 use Laravel\Ai\Events\ToolInvoked;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -478,6 +480,7 @@ class AuditorServiceProvider extends ServiceProvider
 
         // The tool of an AI agent is blamed for its changes, with the user the agent acts for (Laravel AI is optional:
         // these events are only dispatched when it is installed)
+        $events->listen([PromptingAgent::class, StreamingAgent::class], [AgentBlame::class, 'onAgentStarting']);
         $events->listen(InvokingTool::class, [AgentBlame::class, 'onInvokingTool']);
         $events->listen([ToolInvoked::class, ToolFailed::class], [AgentBlame::class, 'onToolEnded']);
         $events->listen([AgentPrompted::class, AgentStreamed::class, AgentFailed::class], [AgentBlame::class, 'onAgentEnded']);

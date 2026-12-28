@@ -82,11 +82,13 @@ listens to the tool events of `laravel/ai`.
 |---|---|
 | `label` | Name of the agent: its `name()` when it can act as a tool, its short class name otherwise |
 | `data.tool`, `data.call` | Name of the tool, and identifier of its call (`toolInvocationId`) |
-| `data.run` | Identifier of the prompt (`$response->invocationId`), the same for all the changes it led to, those of the sub-agents included |
+| `data.run` | Identifier of the prompt (`$response->invocationId`), the same for all the changes its tools make, those of the sub-agents included |
 
 - The viewer tells « Agent “SupportAgent” (for julie@example.com) changed the status… », and the `agent` origin filters
   these actions.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
+- A change made later by a job that a tool dispatched is not attributed to the agent: it blames the user, in the `queue`
+  context of the worker.
 - A queued agent (`->queue()`) blames the user who queued it, as any [queued job](#-queued-jobs).
 
 **Agents outside of your application** (Claude, ChatGPT, an IDE…) reach it through your own MCP server

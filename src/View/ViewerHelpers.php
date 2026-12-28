@@ -150,6 +150,14 @@ final readonly class ViewerHelpers
     }
 
     /**
+     * Name of the user of an action, without the AI agent that acted for them, or null.
+     */
+    public function user(HistoryItem $item): ?string
+    {
+        return $this->phraser->user($item);
+    }
+
+    /**
      * Where an object reference leads, or null.
      */
     public function objectUrl(ObjectReference $reference): ?ObjectUrl

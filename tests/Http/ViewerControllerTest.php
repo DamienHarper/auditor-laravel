@@ -481,6 +481,7 @@ final class ViewerControllerTest extends TestCase
             ->assertSeeText('changed Title: Draft → Published')
             ->assertDontSee('created Post')
         ;
+        $this->viewer('/audit/user/7')->assertOk()->assertSee('<title>alice · auditor</title>', false);
     }
 
     public function testObjectHistory(): void

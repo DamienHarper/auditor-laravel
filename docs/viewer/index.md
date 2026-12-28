@@ -725,7 +725,9 @@ $this->app->extend(ObjectUrlResolverInterface::class, fn (ObjectUrlResolverInter
 ### Authors
 
 The author is the name recorded with the change ("User 42" when only the user id was recorded); without user,
-"Command line" (an Artisan command), "Anonymous user" (a web request) or "System" (anything else, queued jobs included).
+"Command line" (an Artisan command), "Anonymous user" (a web request) or "System" (anything else, queued jobs included). An action of an
+[AI agent](../customization/blame-context.md#-ai-agents) is told as the agent, for its user: "Agent “support” (for
+alice)"; `$auditor->user($item)` gives the name of the user alone.
 
 To show the current name of a user, bind `DH\AuditorLaravel\History\AuthorNameResolverInterface` to your
 implementation: it returns the name, or null for a user that no longer exists ("Deleted user"). It is called once per
@@ -747,6 +749,7 @@ functions of the bundle), which an overridden view can use:
 | `$auditor->phraseText($item)` | the same phrase as plain text |
 | `$auditor->shorten($item, $n)` | the first `$n` fragments of a phrase, followed by "and 4 other changes" |
 | `$auditor->author($item)` | the author of an action |
+| `$auditor->user($item)` | the user of an action, without the AI agent that acted for them, or null |
 | `$auditor->context($item, $rootClass, $rootId)` | what an action was done on ("on Post “Why audit?”") when it changes the fields of one object only, or null |
 | `$auditor->entityName($class, $count = 1)` | the name of a model (`auditor::fields`, key FQCN), or its short class name |
 | `$auditor->objectUrl($reference)` | where an object reference leads (`ObjectUrl`), or null |

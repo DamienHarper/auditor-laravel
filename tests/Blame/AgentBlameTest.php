@@ -108,6 +108,26 @@ final class AgentBlameTest extends TestCase
         $this->assertTrue($this->stack()->isEmpty());
     }
 
+    /**
+     * The stream of a sub-agent gives control back to the application while the tool that calls it runs.
+     */
+    public function testTheChangesOfTheApplicationThatReadsAStreamAreItsOwn(): void
+    {
+        SupportAgent::fake([new ToolCall('call_1', 'editor', ['task' => 'Rename the post.']), 'Done.']);
+        EditorAgent::fake([$this->rename('Hello'), 'Renamed.']);
+
+        foreach (new SupportAgent()->stream('Rename my post.') as $event) {
+            Post::query()->firstOrFail()->update(['body' => $event::class.$event->invocationId.uniqid()]);
+            $this->assertTrue($this->stack()->isEmpty());
+        }
+
+        $byAgent = array_values(array_filter($this->entries(), static fn (Entry $entry): bool => null !== $entry->via));
+        $this->assertCount(1, $byAgent, 'The change of the tool only.');
+        $this->assertSame('editor', $byAgent[0]->via['label'] ?? null);
+        $this->assertNotSame($event->invocationId ?? null, null);
+        $this->assertSame($event->invocationId, $byAgent[0]->via['data']['run'] ?? null);
+    }
+
     public function testEachEndOfAToolEndsItsContextOnly(): void
     {
         $agent = new SupportAgent();

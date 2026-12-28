@@ -69,6 +69,6 @@ final class ConsoleBlame
         }
 
         // the contexts the command left on the stack go with its own
-        ContextUnwinder::unwindTo($this->configuration->getBlameContextStack(), $ended['context']);
+        $this->configuration->getBlameContextStack()->popTo($ended['context']);
     }
 }
