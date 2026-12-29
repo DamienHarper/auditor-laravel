@@ -74,6 +74,9 @@ To turn the tab off, set `'auditor' => false` in the `collectors` of `config/deb
 >
 > - The values: only the names of the changed fields. The queries are shown without their bindings, but a value written in
 >   the SQL itself appears.
+> - Whether an entry was really written: a change is `audited` once its entry is dispatched. When writing it fails, the
+>   exception reaches your code; the change is then shown as rolled back if it was made in a transaction, and stays
+>   `audited`, without entry, otherwise.
 > - What a query changed: it shows that the query ran, even when it matched no row.
 > - The statements that do not begin with `INSERT INTO`, `REPLACE INTO`, `UPDATE` or `DELETE FROM`: a `TRUNCATE`, or a
 >   statement that begins with a `WITH` clause.

@@ -82,6 +82,7 @@ final class WriteRecorder
         }
 
         $writer = null;
+        $relation = null;
         $function = '';
         $touches = false;
         $file = null;
@@ -94,6 +95,10 @@ final class WriteRecorder
                 $function = $frame['function'];
             }
 
+            if ($writer instanceof Pivot && $object instanceof BelongsToMany) {
+                $relation ??= $object;
+            }
+
             // the code of the application: what called it does not write by itself
             if (isset($frame['file']) && !str_contains(str_replace('\\', '/', $frame['file']), '/vendor/')) {
                 $file = $frame['file'];
@@ -104,7 +109,7 @@ final class WriteRecorder
         }
 
         $write = match (true) {
-            $writer instanceof Pivot => $this->pivotWrite($writer, $function, $file, $line),
+            $writer instanceof Pivot => $this->pivotWrite($writer, $function, $relation?->getRelationName(), $event->connection, $file, $line),
             $writer instanceof Model => $this->modelWrite($writer, $function, $event->connection, $file, $line),
             $writer instanceof BelongsToMany => $this->relationWrite($writer, $event->sql, $file, $line),
             default => $this->directWrite($event, $table, $touches, $file, $line),
@@ -155,7 +160,10 @@ final class WriteRecorder
             return;
         }
 
-        $this->add(new RecordedWrite($type, $entity, $this->fields($payload['diffs'] ?? null), Outcome::Audited, id: $id));
+        // beyond the limit, it is the entry of a write already counted
+        if (0 === $this->leftOut) {
+            $this->add(new RecordedWrite($type, $entity, $this->fields($payload['diffs'] ?? null), Outcome::Audited, id: $id));
+        }
     }
 
     private function add(RecordedWrite $write): void
@@ -189,6 +197,11 @@ final class WriteRecorder
         $type = $this->type($function);
         $fields = 'update' === $type ? array_keys($model->getDirty()) : [];
 
+        // Laravel sets the update date once the auditor has read the changes: it is only one of them for touch()
+        if ($model->usesTimestamps() && 1 < \count($fields)) {
+            $fields = array_values(array_diff($fields, [$model->getUpdatedAtColumn()]));
+        }
+
         $outcome = null;
         $explanation = null;
         $reason = $provider->getNotAuditedReason($model);
@@ -206,7 +219,7 @@ final class WriteRecorder
     /**
      * A pivot that has its class: attach() and detach() are audited on the model they are called on.
      */
-    private function pivotWrite(Pivot $pivot, string $function, ?string $file, ?int $line): ?RecordedWrite
+    private function pivotWrite(Pivot $pivot, string $function, ?string $relation, Connection $connection, ?string $file, ?int $line): RecordedWrite
     {
         $type = $this->type($function);
         $parent = $pivot->pivotParent;
@@ -215,14 +228,20 @@ final class WriteRecorder
         }
 
         $reason = $this->provider()->getNotAuditedReason($parent);
+        if ('update' === $type) {
+            return $reason instanceof NotAuditedReason
+                ? new RecordedWrite($type, $pivot::class, array_keys($pivot->getDirty()), Outcome::NotAudited, \sprintf('%s: %s', $parent::class, $reason->describe()), $file, $line)
+                : new RecordedWrite($type, $pivot::class, array_keys($pivot->getDirty()), Outcome::Missing, 'the extra columns of a pivot are never audited', $file, $line);
+        }
 
-        return match (true) {
-            $reason instanceof NotAuditedReason => new RecordedWrite($type, $pivot::class, [], Outcome::NotAudited, \sprintf('%s: %s', $parent::class, $reason->describe()), $file, $line),
-            'update' === $type => new RecordedWrite($type, $pivot::class, array_keys($pivot->getDirty()), Outcome::Missing, 'the extra columns of a pivot are never audited', $file, $line),
-            !$this->provider()->isListeningTo(Model::getEventDispatcher()) => new RecordedWrite($type, $pivot::class, [], Outcome::Missing, 'the events of the models are muted (withoutEvents()…)', $file, $line),
-            // the audit entry tells it
-            default => null,
+        [$outcome, $explanation] = match (true) {
+            $reason instanceof NotAuditedReason => [Outcome::NotAudited, $reason->describe()],
+            null !== $relation && $this->isRelationIgnored($parent, $relation) => [Outcome::NotAudited, 'the relation is ignored'],
+            !$this->provider()->isListeningTo(Model::getEventDispatcher()) => [Outcome::Missing, 'the events of the models are muted (withoutEvents()…)'],
+            default => [null, null],
         };
+
+        return new RecordedWrite('insert' === $type ? 'associate' : 'dissociate', $parent::class, null === $relation ? [] : [$relation], $outcome, $explanation, $file, $line, model: $parent, connection: $connection, level: $connection->transactionLevel());
     }
 
     /**
@@ -237,13 +256,20 @@ final class WriteRecorder
         $subject = $parent::class.'::'.$name.'()';
         $type = mb_strtoupper(strtok(mb_trim($sql), " \n\t") ?: '');
         $reason = $this->provider()->getNotAuditedReason($parent);
-        $isIgnored = \in_array($this->provider()->getNotAuditedReason($parent, $name), [NotAuditedReason::FieldIgnored, NotAuditedReason::FieldIgnoredGlobally], true);
 
         return match (true) {
             $reason instanceof NotAuditedReason => new RecordedWrite($type, $subject, [], Outcome::NotAudited, $reason->describe(), $file, $line, $sql),
-            $isIgnored => new RecordedWrite($type, $subject, [], Outcome::NotAudited, 'the relation is ignored', $file, $line, $sql),
+            $this->isRelationIgnored($parent, $name) => new RecordedWrite($type, $subject, [], Outcome::NotAudited, 'the relation is ignored', $file, $line, $sql),
             default => new RecordedWrite($type, $subject, [], Outcome::Missing, 'the relation has no pivot class: add ->using()', $file, $line, $sql),
         };
+    }
+
+    /**
+     * A relation is ignored as a column is, but "audited_columns" does not apply to it.
+     */
+    private function isRelationIgnored(Model $parent, string $relation): bool
+    {
+        return \in_array($this->provider()->getNotAuditedReason($parent, $relation), [NotAuditedReason::FieldIgnored, NotAuditedReason::FieldIgnoredGlobally], true);
     }
 
     /**

@@ -61,13 +61,15 @@ final class RecordedWrite
      */
     public function settle(): void
     {
-        if ($this->outcome instanceof Outcome) {
+        // the entry is dispatched before it is written: a rollback removes it with the change
+        if ($this->outcome instanceof Outcome && (Outcome::Audited !== $this->outcome || !$this->isRolledBack)) {
             return;
         }
 
         [$this->outcome, $this->reason] = match (true) {
             $this->isRolledBack => [Outcome::NotAudited, 'its transaction was rolled back'],
             0 < $this->level => [Outcome::NotAudited, 'its transaction is not committed yet'],
+            'insert' === $this->type && $this->model instanceof Model && !$this->model->wasRecentlyCreated => [Outcome::NotAudited, 'the row already existed, nothing was inserted'],
             default => [Outcome::Missing, 'no audit entry was written: an observer returned false from created(), updated() or deleted(), or the values are the same once cast. Run "php artisan audit:doctor"'],
         };
     }

@@ -18,8 +18,11 @@ use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -91,11 +94,14 @@ final class WriteRecorderTest extends TestCase
         $this->article->title = 'Quiet';
         $this->article->saveQuietly();
         Article::withoutEvents(fn (): ?bool => $this->article->delete());
+        $this->travel(1)->minutes();
+        Article::withoutEvents(fn (): bool => $this->article->touch());
 
-        [$save, $delete] = $this->recorder->writes();
+        [$save, $delete, $touch] = $this->recorder->writes();
         $this->assertMissing($save, 'update', Article::class, 'the events of the models are muted');
         $this->assertContains('title', $save->fields);
         $this->assertMissing($delete, 'remove', Article::class, 'the events of the models are muted');
+        $this->assertSame(['updated_at'], $touch->fields);
     }
 
     public function testQueriesOfTheTablesOfTheAuditedModelsAreSuspicious(): void
@@ -169,13 +175,16 @@ final class WriteRecorderTest extends TestCase
     public function testChoicesOfTheConfigurationAreExplained(): void
     {
         Tag::create(['name' => 'new']);
-        $this->article->timestamps = false;
+        $this->travel(1)->minutes();
         $this->article->update(['views' => 3]);
+        $this->travel(1)->minutes();
+        $this->article->touch();
 
-        [$tag, $article] = $this->recorder->writes();
+        [$tag, $article, $touched] = $this->recorder->writes();
         $this->assertNotAudited($tag, 'insert', Tag::class, 'the model is not one of the audited models');
         $this->assertNotAudited($article, 'update', Article::class, 'none of the changed fields is audited');
         $this->assertSame(['views'], $article->fields);
+        $this->assertSame(Outcome::Audited, $touched->outcome);
     }
 
     public function testDisabledAuditing(): void
@@ -227,7 +236,7 @@ final class WriteRecorderTest extends TestCase
         new ArticleTag()->forceFill(['article_id' => 1, 'tag_id' => 2])->save();
 
         [$muted, $alone] = $this->recorder->writes();
-        $this->assertMissing($muted, 'insert', ArticleTag::class, 'the events of the models are muted');
+        $this->assertMissing($muted, 'associate', Article::class, 'the events of the models are muted');
         $this->assertNotAudited($alone, 'insert', ArticleTag::class, 'a pivot is only audited through attach()');
     }
 
@@ -238,8 +247,56 @@ final class WriteRecorderTest extends TestCase
         $this->article->plainTags()->attach(1);
 
         [$pivot, $plain] = $this->recorder->writes();
-        $this->assertNotAudited($pivot, 'insert', ArticleTag::class, Article::class.': auditing is disabled for the model');
+        $this->assertNotAudited($pivot, 'associate', Article::class, 'auditing is disabled for the model');
         $this->assertNotAudited($plain, 'INSERT', Article::class.'::plainTags()', 'auditing is disabled for the model');
+    }
+
+    public function testAnIgnoredRelationWithAPivotClass(): void
+    {
+        $this->app->make(EloquentProvider::class)->getConfiguration()->setEntities([Article::class => ['ignored_columns' => ['tags']]]);
+        $this->article->tags()->attach(1);
+
+        [$write] = $this->recorder->writes();
+        $this->assertNotAudited($write, 'associate', Article::class, 'the relation is ignored');
+        $this->assertSame(['tags'], $write->fields);
+    }
+
+    public function testAnObserverOfThePivotThatReturnsFalseHidesTheChange(): void
+    {
+        ArticleTag::created(static fn (): bool => false);
+        $this->article->tags()->attach(1);
+
+        [$write] = $this->recorder->writes();
+        $this->assertMissing($write, 'associate', Article::class, 'no audit entry was written');
+    }
+
+    /**
+     * The entry is dispatched before it is written.
+     */
+    public function testAnEntryThatCannotBeWrittenRollsTheChangeBack(): void
+    {
+        Schema::drop('articles_audit');
+
+        try {
+            DB::transaction(fn (): bool => $this->article->update(['title' => 'Changed']));
+            $this->fail('The entry has no table.');
+        } catch (\PDOException|QueryException) {
+        }
+
+        $update = array_find($this->recorder->writes(), static fn (RecordedWrite $write): bool => 'update' === $write->type);
+        $this->assertInstanceOf(RecordedWrite::class, $update);
+        $this->assertNotAudited($update, 'update', Article::class, 'its transaction was rolled back');
+    }
+
+    public function testAnInsertThatInsertsNothing(): void
+    {
+        Schema::table('articles', static fn (Blueprint $table) => $table->unique('title'));
+        new Article(['title' => 'First'])->saveOrIgnore();
+        new Article(['title' => 'Second'])->saveOrIgnore();
+
+        [$ignored, $inserted] = $this->recorder->writes();
+        $this->assertNotAudited($ignored, 'insert', Article::class, 'the row already existed');
+        $this->assertSame(Outcome::Audited, $inserted->outcome);
     }
 
     public function testTouchedModels(): void
@@ -302,7 +359,7 @@ final class WriteRecorderTest extends TestCase
     public function testTheNumberOfWritesIsLimited(): void
     {
         for ($i = 0; $i < WriteRecorder::LIMIT + 2; ++$i) {
-            DB::table('articles')->update(['views' => $i]);
+            $i % 2 ? DB::table('articles')->update(['views' => $i]) : Article::create(['title' => 'x']);
         }
 
         $this->assertCount(WriteRecorder::LIMIT, $this->recorder->writes());

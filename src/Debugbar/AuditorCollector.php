@@ -62,11 +62,10 @@ final class AuditorCollector extends MessagesCollector
         if (Outcome::Audited === $outcome) {
             $message .= [] === $write->fields ? '' : ': '.implode(', ', $write->fields);
         } else {
-            $message .= ' is not audited: '.$write->reason;
+            $message .= ([] === $write->fields ? '' : ' ('.implode(', ', $write->fields).')').' is not audited: '.$write->reason;
         }
 
         $this->addMessage($message, $outcome->value, array_filter([
-            'fields' => Outcome::Audited === $outcome ? null : implode(', ', $write->fields),
             'sql' => $write->sql,
             'from' => null === $write->file ? null : $write->file.':'.$write->line,
         ]));

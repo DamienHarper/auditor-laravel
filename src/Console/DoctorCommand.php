@@ -65,7 +65,7 @@ class DoctorCommand extends Command
         $failed = false;
         foreach ($checks as $check) {
             // with a model, the findings about the other ones are left out
-            $check = null === $model ? $check : new Check($check->label, array_values(array_filter($check->findings, static fn (Finding $finding): bool => null === $finding->entity || $model === $finding->entity)));
+            $check = null === $model ? $check : new Check($check->label, array_values(array_filter($check->findings, static fn (Finding $finding): bool => $finding->concerns($model))));
             $this->renderCheck($check);
             $failed = $failed || $check->has(Severity::Error);
         }
@@ -108,21 +108,22 @@ class DoctorCommand extends Command
         }
 
         foreach ($discovery->failures($paths) as $class => $error) {
-            $findings[] = new Finding(Severity::Error, \sprintf('"%s" is skipped, its class cannot be loaded: %s', $class, $error), null, $class);
+            $findings[] = new Finding(Severity::Error, \sprintf('"%s" is skipped, its class cannot be loaded: %s', $class, $error), null, [$class]);
         }
 
         $cache = AuditorServiceProvider::discoveredModelsCachePath($this->laravel);
         if (is_file($cache)) {
             $discovered = $discovery->discover($paths);
             $cached = array_filter((array) require $cache, is_string(...));
-            $added = array_values(array_diff($discovered, $cached));
+            // a model listed in "entities" is audited whatever the cache holds
+            $added = array_values(array_diff($discovered, $cached, array_keys((array) config('auditor.entities', []))));
             $removed = array_values(array_diff($cached, $discovered));
             if ([] !== $added) {
-                $findings[] = new Finding(Severity::Error, \sprintf('The cached list of the discovered models is out of date, these ones are not audited: %s.', implode(', ', $added)), 'Run auditor:cache (or "optimize") at each deployment, or auditor:clear in development.', 1 === \count($added) ? $added[0] : null);
+                $findings[] = new Finding(Severity::Error, \sprintf('The cached list of the discovered models is out of date, these ones are not audited: %s.', implode(', ', $added)), 'Run auditor:cache (or "optimize") at each deployment, or auditor:clear in development.', $added);
             }
 
             if ([] !== $removed) {
-                $findings[] = new Finding(Severity::Warning, \sprintf('The cached list of the discovered models names models that have no #[Auditable] any more: %s.', implode(', ', $removed)), 'Run auditor:cache, or auditor:clear.', 1 === \count($removed) ? $removed[0] : null);
+                $findings[] = new Finding(Severity::Warning, \sprintf('The cached list of the discovered models names models that have no #[Auditable] any more: %s.', implode(', ', $removed)), 'Run auditor:cache, or auditor:clear.', $removed);
             }
         }
 

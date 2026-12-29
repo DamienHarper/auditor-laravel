@@ -80,6 +80,10 @@ final class DoctorCommandTest extends TestCase
         $this->assertStringNotContainsString('articles_audit', $output);
         [$code] = $this->doctor('Article');
         $this->assertSame(1, $code);
+
+        Schema::drop('remarks_audit');
+        [, $output] = $this->doctor('Remark');
+        $this->assertStringContainsString('2 audit table(s) are missing', $output);
     }
 
     public function testAModelIsExplainedColumnByColumn(): void
@@ -165,12 +169,19 @@ final class DoctorCommandTest extends TestCase
 
     public function testAStaleCacheOfTheModels(): void
     {
+        $this->app->make('config')->set('auditor.entities', [Article::class => []]);
         $this->cache([Article::class, Post::class]);
         [$code, $output] = $this->doctor();
         $this->assertSame(1, $code);
         $this->assertStringContainsString('out of date, these ones are not audited: '.Remark::class.'.', $output);
         $this->assertStringContainsString('no #[Auditable] any more: '.Post::class.'.', $output);
 
+        $this->app->make('config')->set('auditor.entities', [Article::class => [], Remark::class => []]);
+        $this->cache([Article::class]);
+        [$code, $output] = $this->doctor();
+        $this->assertSame(0, $code, $output);
+
+        $this->app->make('config')->set('auditor.entities', []);
         $this->cache([Remark::class, Article::class]);
         [$code, $output] = $this->doctor();
         $this->assertSame(0, $code, $output);
