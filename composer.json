@@ -19,8 +19,8 @@
   "require": {
     "php": ">=8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.4@dev",
-    "damienharper/auditor-eloquent-provider": "^1.4@dev",
+    "damienharper/auditor": "^5.4",
+    "damienharper/auditor-eloquent-provider": "^1.4",
     "dragonmantank/cron-expression": "^3.4",
     "illuminate/auth": "^13.0",
     "illuminate/cache": "^13.0",
