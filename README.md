@@ -70,7 +70,7 @@ Changelog is available in the [releases](https://github.com/DamienHarper/auditor
 Once installed and configured, any change to an audited Eloquent model is logged automatically, and
 the [viewer](https://damienharper.github.io/auditor-docs/auditor-laravel/viewer), when enabled, shows the history at `/audit`.
 Many-to-many changes are only audited through a custom pivot model, and bulk queries
-(`Model::query()->update([...])`) are not audited: see the [known caveats](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/quick-start#known-caveats).
+(`Model::query()->update([...])`) only with the `direct_queries` option: see the [known caveats](https://damienharper.github.io/auditor-docs/auditor-laravel/getting-started/quick-start#known-caveats).
 
 
 ## Contributing
