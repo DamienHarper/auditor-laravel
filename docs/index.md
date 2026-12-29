@@ -23,6 +23,7 @@ slug: /
 - 🔌 **Automatic wiring** - Services are automatically configured via `AuditorServiceProvider`
 - 🔒 **Auth integration** - Uses `Auth::user()` and `Gate::allows()` for user tracking and access control
 - 🌐 **Built-in viewer** - Blade pages to browse audit logs at `/audit`, actions told as phrases in 9 languages, guarded by the `viewAudit` gate
+- ↩️ **Reverts** - Put back everything an action changed, from the viewer (opt-in `viewer.revert_ability`) or with `php artisan audit:revert`
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`, or `php artisan audit:export`)
 - 🕵️ **Access log** - Tell who read or exported the audit: one log line per viewer or export request, without filter values (opt-in `viewer.access_log`)
 - 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`php artisan audit:mcp`) or HTTP
@@ -59,7 +60,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:integrity:adopt<br>audit:doctor<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:revert<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:integrity:adopt<br>audit:doctor<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -87,7 +88,7 @@ flowchart TB
 | `ClearActivityCacheCommand` | (internal)                                                 | `audit:cache:clear` Artisan command      |
 | `UpdateSchemaCommand` | (internal)                                                       | `audit:schema:update` Artisan command    |
 | `CleanAuditLogsCommand` | (internal)                                                     | `audit:clean` Artisan command            |
-| `ExportAuditLogsCommand`, `SnapshotCommand`, `RebuildRootsCommand` | (internal)             | `audit:export`, `audit:snapshot`, `audit:roots:rebuild` |
+| `ExportAuditLogsCommand`, `SnapshotCommand`, `RebuildRootsCommand`, `RevertCommand` | (internal) | `audit:export`, `audit:snapshot`, `audit:roots:rebuild`, `audit:revert` |
 | `VerifyAuditLogsCommand`, `CreateCheckpointCommand`, `GenerateIntegrityKeyCommand`, `AdoptAuditLogsCommand` | (internal) | `audit:verify`, `audit:checkpoint`, `audit:integrity:keygen`, `audit:integrity:adopt` |
 | `ModelDiscovery`      | `DH\AuditorLaravel\Discovery\ModelDiscovery`                     | Finds the `#[Auditable]` models          |
 | `InstallCommand`      | (internal)                                                       | `auditor:install` Artisan command        |

@@ -42,6 +42,7 @@ use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
 use DH\AuditorLaravel\Console\McpServerCommand;
 use DH\AuditorLaravel\Console\RebuildRootsCommand;
+use DH\AuditorLaravel\Console\RevertCommand;
 use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
@@ -68,6 +69,7 @@ use DH\AuditorLaravel\Tests\AuditorServiceProviderTest;
 use DH\AuditorLaravel\Translation\HistoryTranslator;
 use DH\AuditorLaravel\User\UserProvider;
 use DH\AuditorLaravel\View\ViewerHelpers;
+use DH\AuditorLaravel\Viewer\ActionReverts;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorLaravel\Viewer\DatabaseIdentifier;
@@ -395,6 +397,7 @@ class AuditorServiceProvider extends ServiceProvider
                 CacheModelsCommand::class,
                 ClearModelsCommand::class,
                 RebuildRootsCommand::class,
+                RevertCommand::class,
                 SnapshotCommand::class,
                 ExportAuditLogsCommand::class,
                 ClearActivityCacheCommand::class,
@@ -696,7 +699,7 @@ class AuditorServiceProvider extends ServiceProvider
      * and fill in the defaults here, as auditor-bundle normalizes its configuration before the Doctrine provider
      * reads it.
      *
-     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, domain: ?string, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool}
+     * @return array{enabled: bool, page_size: int, middleware: list<string>, prefix: string, domain: ?string, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}, activity_graph: array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, store: ?string, ttl: int}}, access_log: array{enabled: bool, channel: ?string}, integrity: bool, revert_ability: ?string}
      */
     public static function viewerOptions(mixed $viewer): array
     {
@@ -720,6 +723,7 @@ class AuditorServiceProvider extends ServiceProvider
             'activity_graph' => $graph,
             'access_log' => self::accessLogOptions($viewer['access_log'] ?? null),
             'integrity' => self::viewerIntegrity($viewer['integrity'] ?? null),
+            'revert_ability' => self::revertAbility($viewer['revert_ability'] ?? null),
         ];
     }
 
@@ -908,6 +912,24 @@ class AuditorServiceProvider extends ServiceProvider
 
         if (!\is_string($value)) {
             throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.layout" option must be the name of a view, such as "layouts.audit"; %s given.', get_debug_type($value)));
+        }
+
+        return $value;
+    }
+
+    /**
+     * The Gate ability of the users who may revert an action from its page; null (the default): the viewer writes nothing.
+     *
+     * @throws \InvalidArgumentException when the value is not a name
+     */
+    private static function revertAbility(mixed $value): ?string
+    {
+        if (null === $value || '' === $value) {
+            return null;
+        }
+
+        if (!\is_string($value)) {
+            throw new \InvalidArgumentException(\sprintf('The "auditor.viewer.revert_ability" option must be the name of a Gate ability, such as "revertAudit"; %s given.', get_debug_type($value)));
         }
 
         return $value;
@@ -1124,6 +1146,14 @@ class AuditorServiceProvider extends ServiceProvider
             return new IntegrityStatuses($this->app->make(Reader::class), true, $integrity['verify']['record'] ? $integrity['verify']['schedule'] : null, \is_string($timezone) && '' !== $timezone ? $timezone : null);
         });
 
+        // the gate holds the user of the request: built at each use
+        $this->app->bind(ActionReverts::class, fn (): ActionReverts => new ActionReverts(
+            $this->app->make(EloquentProvider::class),
+            $this->app->make(GateContract::class),
+            $this->app->make(HistoryPhraser::class),
+            // without its route when the routes were cached before the option was set
+            $this->app->make('router')->has('auditor.revert') ? self::viewerOptions($this->app->make('config')->get('auditor.viewer'))['revert_ability'] : null,
+        ));
         $this->app->bind(ViewerController::class, fn (): ViewerController => new ViewerController(
             $this->app->make('view'),
             $this->app->make(Reader::class),
@@ -1131,6 +1161,7 @@ class AuditorServiceProvider extends ServiceProvider
             $this->app->make(ObjectExistence::class),
             $this->app->make(ActivityGraphProvider::class),
             $this->app->make(IntegrityStatuses::class),
+            $this->app->make(ActionReverts::class),
         ));
     }
 

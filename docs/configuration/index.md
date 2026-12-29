@@ -99,6 +99,7 @@ return [
             'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
         'integrity'      => env('AUDITOR_VIEWER_INTEGRITY', true),
+        'revert_ability' => null,
     ],
     'mcp' => [
         'enabled'           => env('AUDITOR_MCP_ENABLED', false),
@@ -913,6 +914,21 @@ recorded verification, the page of a chained model shows it in a panel, and the 
 marked "Sealed". Nothing is verified when a page loads. `false` hides it all (an empty environment value is `true`, a
 value that cannot be read as a boolean throws at boot). See
 [Integrity](../viewer/index.md#-integrity).
+
+### viewer.revert_ability
+
+| Type      | Default | Description                                                            |
+|-----------|---------|------------------------------------------------------------------------|
+| `?string` | `null`  | Gate ability of the users who may revert an action from its page       |
+
+```php
+'viewer' => [
+    'revert_ability' => 'revertAudit',
+],
+```
+
+`null` or an empty string: the viewer writes nothing, and has no route to revert. See
+[Reverting an Action](../viewer/index.md#-reverting-an-action).
 
 ## 💬 change_describers
 

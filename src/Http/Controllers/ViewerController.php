@@ -29,6 +29,7 @@ use DH\AuditorLaravel\History\HistoryPhraser;
 use DH\AuditorLaravel\History\Phrase;
 use DH\AuditorLaravel\Viewer\ActionCursor;
 use DH\AuditorLaravel\Viewer\ActionNavigator;
+use DH\AuditorLaravel\Viewer\ActionReverts;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\HistoryFilters;
 use DH\AuditorLaravel\Viewer\HistoryRows;
@@ -75,6 +76,7 @@ final readonly class ViewerController
         private ObjectExistence $existence,
         private ?ActivityGraphProvider $activityGraphProvider = null,
         private ?IntegrityStatuses $integrity = null,
+        private ?ActionReverts $reverts = null,
     ) {}
 
     /**
@@ -134,7 +136,10 @@ final readonly class ViewerController
     {
         $entries = [];
         $tables = [];
-        foreach ($this->reader->getAuditsByTransactionId($hash) as $entity => $entityEntries) {
+
+        /** @var array<string, list<Entry>> $audits */
+        $audits = $this->reader->getAuditsByTransactionId($hash);
+        foreach ($audits as $entity => $entityEntries) {
             $tables[$entity] = $this->reader->getEntityAuditTableName($entity);
             foreach ($entityEntries as $entry) {
                 $entries[] = ['entity' => $entity, 'entry' => $entry];
@@ -181,6 +186,7 @@ final readonly class ViewerController
             'ulidDate' => $this->ulidDate($hash)?->setTimezone($this->timezone()),
             'root' => $root,
             'neighbours' => $neighbours,
+            'canRevert' => $this->reverts instanceof ActionReverts && $this->reverts->isGranted() && $this->reverts->isRevertible($hash, $audits),
         ]);
     }
 

@@ -9,6 +9,7 @@ use DH\Auditor\History\BlameOrigin;
 use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Export\AuditExporter;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\Auditor\User\UserInterface;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Enum\EntitySort;
@@ -27,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  * It runs before the other middleware of the viewer: a request refused by them (a guest sent to the login page, the
  * "viewAudit" gate) is logged with its status code, as one refused by the view roles. Nothing is logged while auditor
  * is disabled. The user and the client IP come from the user and security providers of the auditor configuration,
- * like those of the audit entries. Of the query string, only the names the viewer and the export read are logged, and
+ * like those of the audit entries. Of the parameters, only the names the viewer and the export read are logged, and
  * only the values that belong to a closed set (formats, enumerations, page numbers, audited models): a filter value
  * never reaches the log.
  */
@@ -42,7 +43,7 @@ final readonly class LogViewerAccess
      * Query parameters read by the viewer and the export: the others are only counted.
      */
     private const array KNOWN_PARAMETERS = [
-        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
+        'after', 'anonymize', 'attached', 'blame_id', 'conflict', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
         'id', 'on', 'origin', 'page', 'root', 'sort', 'to', 'type', 'user', 'what', 'when', 'who',
     ];
 
@@ -75,6 +76,7 @@ final readonly class LogViewerAccess
 
         $this->log->channel(AuditorServiceProvider::viewerOptions($this->config->get('auditor.viewer'))['access_log']['channel'])->info('Audit viewer request: '.($route?->getName() ?? $request->path()), [
             'route' => $route?->getName(),
+            'method' => $request->getMethod(),
             'route_params' => $route?->parameters() ?? [],
             'query' => $query,
             'unknown_params' => $unknown,
@@ -94,7 +96,9 @@ final readonly class LogViewerAccess
     {
         $query = [];
         $unknown = 0;
-        foreach ($request->query->all() as $name => $value) {
+        // the form of a revert sends its strategy in the body, with a token and a fingerprint that are not logged
+        $body = array_intersect_key($request->request->all(), ['conflict' => true]);
+        foreach ([...$request->query->all(), ...$body] as $name => $value) {
             $name = (string) $name;
             if (!\in_array($name, self::KNOWN_PARAMETERS, true)) {
                 ++$unknown;
@@ -112,6 +116,7 @@ final readonly class LogViewerAccess
     {
         return match ($name) {
             'anonymize', 'attached' => \in_array($value, self::BOOLEANS, true),
+            'conflict' => ConflictStrategy::tryFrom($value) instanceof ConflictStrategy,
             'format' => \in_array($value, AuditExporter::FORMATS, true),
             'type', 'what' => TransactionType::tryFrom($value) instanceof TransactionType,
             'origin' => BlameOrigin::tryFrom($value) instanceof BlameOrigin,
