@@ -36,7 +36,7 @@ final readonly class ActionReverts
      * Obstacles whose message says more than their kind: a reason given by the database or the application, the table
      * of the rows that refer to an object.
      */
-    private const array EXPLAINED = [ObstacleKind::Rejected, ObstacleKind::Unsupported, ObstacleKind::Referenced];
+    private const array EXPLAINED = [ObstacleKind::Rejected, ObstacleKind::Unsupported, ObstacleKind::Referenced, ObstacleKind::NotAudited];
 
     public function __construct(
         private EloquentProvider $provider,

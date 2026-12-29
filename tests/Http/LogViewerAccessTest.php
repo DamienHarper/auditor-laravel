@@ -12,6 +12,8 @@ use DH\AuditorLaravel\Tests\Fixtures\User;
 use DH\AuditorLaravel\Tests\TestCase;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +63,7 @@ final class LogViewerAccessTest extends TestCase
         $this->assertSame('Audit viewer request: auditor.entity', $record->message);
         $this->assertSame([
             'route' => 'auditor.entity',
+            'method' => 'GET',
             'route_params' => ['entity' => self::POST, 'id' => (string) $post->id],
             // the filter values are hidden, the closed-set ones kept
             'query' => ['what' => 'update', 'when' => '7', 'who' => '***', 'on' => '***', 'page' => '2'],
@@ -70,6 +73,19 @@ final class LogViewerAccessTest extends TestCase
             'impersonator' => null,
             'ip' => '127.0.0.1',
         ], $record->context);
+    }
+
+    /**
+     * The form sends the strategy in its body: neither its token nor the fingerprint of the plan are logged.
+     */
+    public function testARevertIsToldFromItsPlan(): void
+    {
+        $request = Request::create('/audit/transaction/01/revert?q=1', 'POST', ['conflict' => 'overwrite', '_token' => 'secret', 'plan' => 'fingerprint']);
+
+        $this->app->make(LogViewerAccess::class)->handle($request, static fn (): Response => new Response());
+
+        $context = $this->record()->context;
+        $this->assertSame(['POST', ['conflict' => 'overwrite'], 1], [$context['method'], $context['query'], $context['unknown_params']]);
     }
 
     public function testTheAccessLogRunsBeforeTheOtherMiddleware(): void

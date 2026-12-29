@@ -252,6 +252,10 @@ final class RevertControllerTest extends TestCase
 
         $this->assertSame(['Post #1', 'title', 'Post#1: refused.'], [(string) $rows[0]['object'], $rows[0]['field'], $rows[0]['reason']]);
         $this->assertSame([null, null, null], [$rows[1]['object'], $rows[1]['field'], $rows[1]['reason']]);
+
+        // the kind alone does not tell which object is not audited
+        $notAudited = new Obstacle(ObstacleKind::NotAudited, new Reference(Post::class, '1'), 'Note#1, linked to it, is not audited.');
+        $this->assertSame(['Note#1, linked to it, is not audited.'], array_column($this->app->make(ActionReverts::class)->obstacles([$notAudited], $this->app->make(Reader::class)), 'reason'));
     }
 
     public function testARowThatRefersToAnObjectToDelete(): void
@@ -260,7 +264,7 @@ final class RevertControllerTest extends TestCase
         RootedNote::create(['body' => 'Note', 'post_id' => 1]);
         $this->login('alice');
 
-        $this->get($url.'/revert')->assertOk()->assertSee('it refers to an object that would be deleted')->assertSee('a row of the table &quot;notes&quot; (post_id) refers to it', false);
+        $this->get($url.'/revert')->assertOk()->assertSee('other rows refer to it')->assertSee('a row of the table &quot;notes&quot; (post_id) refers to it', false);
     }
 
     public function testTheRevertIsNotFoundWhileAuditorIsDisabled(): void
