@@ -484,7 +484,8 @@ AUDITOR_DIRECT_QUERIES_LOG_CHANNEL=audit
 options are the same for every model.
 
 **In the viewer**, the actions of such queries carry an `SQL` badge, and their phrase, where it is plain text (the revisions
-list, the MCP server), ends with "(SQL query run without model events)".
+list, the MCP server), ends with "(SQL query run without model events)". The viewer has no filter to list
+these actions only.
 
 **To count these queries**, or to alert on them, listen to the `DirectQueryEvent`, dispatched on Laravel's events once a
 query has run (its `sql` holds the literals of the query: do not log it as is where they may be secrets):
