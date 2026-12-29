@@ -9,6 +9,7 @@ use DH\Auditor\History\BlameOrigin;
 use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Export\AuditExporter;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\Auditor\User\UserInterface;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Enum\EntitySort;
@@ -42,7 +43,7 @@ final readonly class LogViewerAccess
      * Query parameters read by the viewer and the export: the others are only counted.
      */
     private const array KNOWN_PARAMETERS = [
-        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
+        'after', 'anonymize', 'attached', 'blame_id', 'conflict', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
         'id', 'on', 'origin', 'page', 'root', 'sort', 'to', 'type', 'user', 'what', 'when', 'who',
     ];
 
@@ -112,6 +113,7 @@ final readonly class LogViewerAccess
     {
         return match ($name) {
             'anonymize', 'attached' => \in_array($value, self::BOOLEANS, true),
+            'conflict' => ConflictStrategy::tryFrom($value) instanceof ConflictStrategy,
             'format' => \in_array($value, AuditExporter::FORMATS, true),
             'type', 'what' => TransactionType::tryFrom($value) instanceof TransactionType,
             'origin' => BlameOrigin::tryFrom($value) instanceof BlameOrigin,

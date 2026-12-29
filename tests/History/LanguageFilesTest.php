@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\History;
 
+use DH\Auditor\Revert\ConflictStrategy;
+use DH\Auditor\Revert\ObstacleKind;
+use DH\Auditor\Revert\OperationKind;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
@@ -64,6 +67,20 @@ final class LanguageFilesTest extends TestCase
     {
         foreach (['de', 'en', 'es', 'et', 'fr', 'it', 'nl', 'ru', 'uk'] as $locale) {
             yield $locale => [$locale];
+        }
+    }
+
+    /**
+     * The keys built from a value: Laravel shows the key itself when it has no text.
+     */
+    public function testTheCasesOfARevertHaveAText(): void
+    {
+        $messages = $this->messages('en', 'viewer');
+
+        foreach (['obstacle' => ObstacleKind::cases(), 'operation' => OperationKind::cases(), 'strategy' => ConflictStrategy::cases()] as $group => $cases) {
+            foreach ($cases as $case) {
+                $this->assertArrayHasKey('audit.revert.'.$group.'.'.$case->value, $messages);
+            }
         }
     }
 

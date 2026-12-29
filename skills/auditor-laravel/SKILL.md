@@ -104,6 +104,7 @@ return [
         'activity_graph' => ['enabled' => true, 'days' => 30, 'layout' => 'bottom'],
         'access_log' => ['enabled' => false, 'channel' => null], // one log line per viewer / export request
         'integrity' => true,                                  // state of the chained tables, "Sealed" actions
+        'revert_ability' => null,                             // Gate ability that may revert an action from its page (null: off)
     ],
     'change_describers' => [],                                // #[AsChangeDescriber] classes
 ];
@@ -180,6 +181,10 @@ Secure it in two layers:
 `read_scope` restricts which entries are read (e.g. the current tenant) everywhere the reader is used.
 `viewer.access_log` logs who read or exported what (filter values replaced with `***`), with status, user,
 impersonator and IP, in a channel of `config/logging.php`; it is an application log, not an audit of reads.
+
+Reverting an action from the viewer: `viewer.revert_ability` names a Gate ability (to define) and adds a button to the page of
+an action, for the users who pass it and see every entry of the action (`view` roles, `read_scope`). The plan is shown before
+it is confirmed. From a terminal: `audit:revert`, which checks no ability.
 
 Link to the viewer with the `DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator` service (`generateEntityUrl($model)`,
 `generateTransactionUrl($entry->transactionId)`, `generateUserUrl($entry->userId)`; `null` when the viewer cannot show
@@ -295,6 +300,7 @@ role-checker, extra-data, blame-context)
 | `audit:schema:update` | Create or update the audit tables (also upgrades legacy tables in place) |
 | `audit:clean` | Delete old entries (`keep` ISO 8601 duration, default `P12M`; model `max_age` / `max_entries` policies win; `--date`, `--policies`, `--include`, `--exclude`, `--dry-run`, `--dump-sql`, `--force`) |
 | `audit:export` | Export entries (`models` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
+| `audit:revert` | Revert whole actions (transaction ids, or `--agent-run` for everything a run of an AI agent changed): `--dry-run`, `--conflict=refuse\|skip\|overwrite`, `--force` |
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
 | `audit:cache:clear` | Clear the viewer cache (`--entity=FQCN`) |

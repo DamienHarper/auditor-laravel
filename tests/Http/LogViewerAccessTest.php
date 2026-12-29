@@ -103,6 +103,7 @@ final class LogViewerAccessTest extends TestCase
     #[TestWith(['origin', 'cron'])]
     #[TestWith(['when', '8'])]
     #[TestWith(['sort', 'random'])]
+    #[TestWith(['conflict', 'force'])]
     #[TestWith(['page', '1e3'])]
     #[TestWith(['page', '1234567890'])]
     #[TestWith(['entity', 'App-Models-Unknown'])]
@@ -123,6 +124,7 @@ final class LogViewerAccessTest extends TestCase
     #[TestWith(['origin', 'console'])]
     #[TestWith(['when', '90'])]
     #[TestWith(['sort', 'count_desc'])]
+    #[TestWith(['conflict', 'skip'])]
     #[TestWith(['page', '123456789'])]
     public function testAValueOfItsSetIsKept(string $name, string $value): void
     {

@@ -1,0 +1,1 @@
+{{-- An object, or a value as JSON. --}}@if (null === $value)<code class="dh:font-mono dh:text-dh-muted-foreground">null</code>@elseif (is_string($value))<code class="dh:break-words dh:font-mono">{{ $value }}</code>@else @include('auditor::history.object-reference', ['reference' => $value])@endif
