@@ -59,7 +59,7 @@ The viewer registers these routes, under the `viewer.prefix` (`audit` by default
 | `auditor.export`      | `/audit/export`                  | Export of audit entries (streamed) |
 | `auditor.entity`      | `/audit/{entity}/{id?}`          | Stream of a model, or history of an object |
 | `auditor.transaction` | `/audit/transaction/{hash}`      | One action (database transaction)  |
-| `auditor.revert`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`viewer.revert_ability`](#️-reverting-an-action) is set |
+| `auditor.revert`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`viewer.revert_ability`](#-reverting-an-action) is set |
 | `auditor.user`        | `/audit/user/{id}`               | Actions of one user                |
 | `auditor.revisions`   | `/audit/{entity}/{id}/revisions` | Pick two revisions of an object    |
 | `auditor.compare`     | `/audit/{entity}/{id}/compare`   | Compare two revisions of an object |
@@ -158,7 +158,7 @@ With the cache disabled, or with a `read_scope`, they are read on every page loa
 One action: its phrase, the list of what it did, then every entry it wrote (up to 200), with its table and id, raw
 fields and values, the transaction (and the date of its ULID), the blame and the raw diffs, which can be copied as
 JSON. Opened from the history of an object (`?root=App\Models\Post:42`), it links to the previous and next actions of
-that history. The users allowed to [revert actions](#️-reverting-an-action) have a button for it.
+that history. The users allowed to [revert actions](#-reverting-an-action) have a button for it.
 
 ### Actions of a User (`/audit/user/{id}`)
 
@@ -173,7 +173,7 @@ From the history of an object, **Compare two states** lists its revisions: pick 
 object before and after the changes made between them, field by field. The page links to the previous and next
 revisions, so that the comparison can be moved along the history.
 
-## ↩️ Reverting an Action
+## ⏪ Reverting an Action
 
 The page of an action can revert it: the models it created are deleted, the ones it deleted are created again, the
 attributes and the many-to-many links it changed are put back, all of it or nothing. This is off by default, because the

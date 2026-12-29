@@ -18,7 +18,7 @@ of the MCP server filter the `agent` origin with `damienharper/auditor-mcp` 1.2.
   that text, and `$auditor->user($item)` the name of the user alone: use the latter in an overridden
   `audit/user.blade.php`.
 - **Reverts**: `php artisan audit:revert` puts back what an action changed. The viewer does it too once
-  [`viewer.revert_ability`](viewer/index.md#️-reverting-an-action) is set; it stays read-only otherwise. An overridden
+  [`viewer.revert_ability`](viewer/index.md#-reverting-an-action) is set; it stays read-only otherwise. An overridden
   `audit/transaction.blade.php` needs the button (`$canRevert`). Republish the assets
   (`php artisan vendor:publish --tag=auditor-assets --force`): `app.css` changed.
 

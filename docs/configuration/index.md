@@ -928,7 +928,7 @@ value that cannot be read as a boolean throws at boot). See
 ```
 
 `null` or an empty string: the viewer writes nothing, and has no route to revert. See
-[Reverting an Action](../viewer/index.md#️-reverting-an-action).
+[Reverting an Action](../viewer/index.md#-reverting-an-action).
 
 ## 💬 change_describers
 
