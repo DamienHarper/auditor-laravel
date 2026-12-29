@@ -255,6 +255,10 @@ final class RevertControllerTest extends TestCase
         $this->assertSame(['Post #1', 'title', 'Post#1: refused.'], [(string) $rows[0]['object'], $rows[0]['field'], $rows[0]['reason']]);
         $this->assertSame([null, null, null], [$rows[1]['object'], $rows[1]['field'], $rows[1]['reason']]);
 
+        // nor is the reason that names no object
+        $refused = new Obstacle(ObstacleKind::Rejected, null, 'The database refused the changes.');
+        $this->assertSame([['kind' => 'rejected', 'object' => null, 'field' => null, 'reason' => null]], $this->app->make(ActionReverts::class)->obstacles([$refused], $this->app->make(Reader::class)));
+
         // the kind alone does not tell which object is not audited
         $notAudited = new Obstacle(ObstacleKind::NotAudited, new Reference(Post::class, '1'), 'Note#1, linked to it, is not audited.');
         $this->assertSame(['Note#1, linked to it, is not audited.'], array_column($this->app->make(ActionReverts::class)->obstacles([$notAudited], $this->app->make(Reader::class)), 'reason'));
