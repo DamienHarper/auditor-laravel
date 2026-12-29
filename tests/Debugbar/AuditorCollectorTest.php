@@ -60,6 +60,27 @@ final class AuditorCollectorTest extends TestCase
         $this->assertSame(0, $collector->collect()['count']);
     }
 
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testTheTabTellsHowManyRowsADirectQueryChanged(): void
+    {
+        $collector = $this->collector();
+        $this->createTables();
+        $article = Article::create(['title' => 'First']);
+        Article::create(['title' => 'Second']);
+        $collector->reset();
+
+        Article::query()->update(['title' => 'Query']);
+        DB::table('articles')->where('id', 2)->delete();
+        $article->title = 'Quiet';
+        $article->saveQuietly();
+
+        $messages = $collector->collect()['messages'];
+        $this->assertSame(['audited', 'audited', 'audited'], array_column($messages, 'label'));
+        $this->assertSame('UPDATE '.Article::class.': 2 rows audited (direct_queries)', $messages[0]['message']);
+        $this->assertSame('DELETE '.Article::class.': 1 row audited (direct_queries)', $messages[1]['message']);
+        $this->assertStringStartsWith('update '.Article::class.'#1: title', $messages[2]['message']);
+    }
+
     public function testTheWritesBeyondTheLimitAreCounted(): void
     {
         $collector = $this->collector();
@@ -100,6 +121,11 @@ final class AuditorCollectorTest extends TestCase
         $config->set('debugbar.custom_collectors', [AuditorCollectorProvider::class => false]);
         new AuditorServiceProvider($this->app)->register();
         $this->assertSame([AuditorCollectorProvider::class => false], $config->get('debugbar.custom_collectors'));
+    }
+
+    protected function auditDirectQueries(mixed $app): void
+    {
+        $app['config']->set('auditor.direct_queries', 'audit');
     }
 
     protected function turnTheTabOff(mixed $app): void

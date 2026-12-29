@@ -6,6 +6,8 @@ namespace DH\AuditorLaravel\Tests\Debugbar;
 
 use DH\Auditor\Auditor;
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryOutcome;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\AuditorLaravel\Debugbar\Outcome;
 use DH\AuditorLaravel\Debugbar\RecordedWrite;
@@ -23,6 +25,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -51,6 +54,7 @@ final class WriteRecorderTest extends TestCase
         Event::listen(TransactionCommitted::class, $this->recorder->onCommit(...));
         Event::listen(TransactionRolledBack::class, $this->recorder->onRollBack(...));
         Event::listen(LifecycleEvent::class, $this->recorder->onEntry(...));
+        Event::listen(DirectQueryEvent::class, $this->recorder->onDirectQuery(...));
     }
 
     public function testAuditedChangesAreMatchedWithTheirEntry(): void
@@ -368,6 +372,120 @@ final class WriteRecorderTest extends TestCase
         $this->recorder->reset();
         $this->assertSame([], $this->recorder->writes());
         $this->assertSame(0, $this->recorder->leftOut());
+    }
+
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testDirectQueriesThatAreAudited(): void
+    {
+        Article::create(['title' => 'Second']);
+        $this->recorder->reset();
+
+        Article::query()->update(['title' => 'Query']);
+        DB::table('articles')->where('id', 99)->delete();
+        $this->article->title = 'Quiet';
+        $this->article->saveQuietly();
+        Article::query()->insert([['title' => 'a'], ['title' => 'b'], ['title' => 'c']]);
+        $quiet = new Article(['title' => 'Quiet']);
+        $quiet->saveQuietly();
+
+        $writes = $this->recorder->writes();
+        $this->assertCount(5, $writes, 'The entries are told by their query, not one by one.');
+        $this->assertSame(array_fill(0, 5, Outcome::Audited), array_column($writes, 'outcome'));
+        $this->assertSame([2, 0, 1, 3, 1], array_column($writes, 'directChanges'));
+        $this->assertSame(array_fill(0, 5, null), array_column($writes, 'reason'));
+        $this->assertSame(['UPDATE', 'DELETE', 'update', 'INSERT', 'insert'], array_column($writes, 'type'));
+    }
+
+    /**
+     * Which listener of the query runs first depends on the application.
+     */
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testADirectQueryIsMatchedWhicheverComesFirst(): void
+    {
+        $connection = DB::connection();
+        $event = static fn (string $sql, int $changes): DirectQueryEvent => new DirectQueryEvent($connection, $sql, 'articles', [Article::class], DirectQueryOutcome::Audited, null, $changes);
+        $query = static fn (string $sql): QueryExecuted => new QueryExecuted($sql, [], 1.0, $connection);
+
+        $this->recorder->onDirectQuery($event('delete from articles', 3));
+        $this->recorder->onQuery($query('delete from articles'));
+        $this->recorder->onQuery($query('delete from articles where id = 1'));
+        $this->recorder->onDirectQuery($event('delete from articles where id = 1', 4));
+        $this->recorder->onQuery($query('delete from articles'));
+
+        $this->assertSame([3, 4, null], array_column($this->recorder->writes(), 'directChanges'));
+        $this->assertSame([Outcome::Audited, Outcome::Audited, Outcome::Missing], array_column($this->recorder->writes(), 'outcome'));
+    }
+
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testADirectQueryIsNotTakenForASaveWithTheSameSql(): void
+    {
+        $second = Article::create(['title' => 'Second']);
+        $this->recorder->reset();
+
+        DB::transaction(function () use ($second): void {
+            $this->article->update(['title' => 'Saved']);
+            $second->title = 'Quiet';
+            $second->saveQuietly();
+            $this->article->update(['title' => 'Again']);
+        });
+
+        $writes = $this->recorder->writes();
+        $this->assertCount(3, $writes);
+        $this->assertSame([Outcome::Audited, Outcome::Audited, Outcome::Audited], array_column($writes, 'outcome'));
+        $this->assertSame([null, 1, null], array_column($writes, 'directChanges'));
+    }
+
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testDirectQueriesOfATransaction(): void
+    {
+        DB::beginTransaction();
+        Article::query()->update(['title' => 'Rolled back']);
+        DB::rollBack();
+        DB::transaction(static fn (): int => Article::query()->update(['title' => 'Kept']));
+        DB::beginTransaction();
+        Article::query()->update(['title' => 'Open']);
+
+        [$rolledBack, $kept, $open] = $this->recorder->writes();
+        $this->assertNotAudited($rolledBack, 'UPDATE', Article::class, 'its transaction was rolled back');
+        $this->assertSame(Outcome::Audited, $kept->outcome);
+        $this->assertNotAudited($open, 'UPDATE', Article::class, 'its transaction is not committed yet');
+        DB::rollBack();
+    }
+
+    #[DefineEnvironment('auditDirectQueries')]
+    #[DefineEnvironment('logUnauditableQueries')]
+    public function testDirectQueriesThatCouldNotBeAudited(): void
+    {
+        DB::table('articles')->increment('id');
+
+        [$write] = $this->recorder->writes();
+        $this->assertMissing($write, 'UPDATE', Article::class, 'direct_queries could not audit it: ');
+    }
+
+    #[DefineEnvironment('warnDirectQueries')]
+    public function testReportedDirectQueriesStaySuspicious(): void
+    {
+        Article::query()->update(['title' => 'Query']);
+
+        [$write] = $this->recorder->writes();
+        $this->assertMissing($write, 'UPDATE', Article::class, 'a query fires no model event');
+    }
+
+    protected function auditDirectQueries(mixed $app): void
+    {
+        $app['config']->set('auditor.direct_queries', 'audit');
+    }
+
+    protected function warnDirectQueries(mixed $app): void
+    {
+        $app['config']->set('auditor.direct_queries', 'warn');
+        $app['config']->set('logging.default', 'null');
+    }
+
+    protected function logUnauditableQueries(mixed $app): void
+    {
+        $app['config']->set('auditor.direct_queries_unsupported', 'log');
+        $app['config']->set('logging.default', 'null');
     }
 
     private function assertMissing(RecordedWrite $write, string $type, string $subject, string $reason): void

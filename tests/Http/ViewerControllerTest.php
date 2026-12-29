@@ -576,6 +576,28 @@ final class ViewerControllerTest extends TestCase
         $this->viewer('/audit/user/99')->assertOk()->assertSee('no action');
     }
 
+    #[DefineEnvironment('auditDirectQueries')]
+    public function testTheActionsOfADirectQueryCarryABadge(): void
+    {
+        $post = Post::create(['title' => 'First', 'body' => 'Body']);
+        Post::query()->whereKey($post->id)->update(['title' => 'Second']);
+        $post->refresh()->update(['title' => 'Third']);
+
+        $base = '/audit/'.self::POST.'/'.$post->id;
+        $content = (string) $this->viewer($base)->assertOk()->getContent();
+        $this->assertSame(1, mb_substr_count($content, 'data-dh-auditor-direct>SQL</span>'), 'Only the action of the query has the badge.');
+        $this->assertStringContainsString('fires no model event', $content);
+
+        $ids = DB::connection('testing')->table('posts_audit')->orderBy('id')->pluck('id')->all();
+        $this->assertCount(3, $ids);
+        $this->viewer($base.'/revisions')->assertOk()->assertSeeText('(SQL query run without model events)');
+        $content = (string) $this->viewer($base.'/compare?from='.$ids[1].'&to='.$ids[2])->assertOk()->getContent();
+        $this->assertSame(1, mb_substr_count($content, 'data-dh-auditor-direct>SQL</span>'), 'Only the compared revision of the query has it.');
+
+        $transaction = DB::connection('testing')->table('posts_audit')->where('id', $ids[1])->value('transaction_id');
+        $this->assertStringContainsString('data-dh-auditor-direct', (string) $this->viewer('/audit/transaction/'.$transaction)->assertOk()->getContent());
+    }
+
     public function testRevisionsAndComparison(): void
     {
         $post = Post::create(['title' => 'First', 'body' => 'Body']);
@@ -908,10 +930,13 @@ final class ViewerControllerTest extends TestCase
     /**
      * The keys of the actions of a page or fragment, in their order.
      *
-     * @param TestResponse<Response> $response
-     *
      * @return list<string>
      */
+    protected function auditDirectQueries(mixed $app): void
+    {
+        $app['config']->set('auditor.direct_queries', 'audit');
+    }
+
     private function actionKeys(TestResponse $response): array
     {
         preg_match_all('/data-dh-auditor-action="([^"]+)"/', (string) $response->getContent(), $matches);

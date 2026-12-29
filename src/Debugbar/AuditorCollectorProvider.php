@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Debugbar;
 
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
 use DH\AuditorLaravel\Tests\Debugbar\AuditorCollectorTest;
 use Fruitcake\LaravelDebugbar\LaravelDebugbar;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -36,5 +37,6 @@ final readonly class AuditorCollectorProvider
         $events->listen(TransactionCommitted::class, $recorder->onCommit(...));
         $events->listen(TransactionRolledBack::class, $recorder->onRollBack(...));
         $events->listen(LifecycleEvent::class, $recorder->onEntry(...));
+        $events->listen(DirectQueryEvent::class, $recorder->onDirectQuery(...));
     }
 }

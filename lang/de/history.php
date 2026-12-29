@@ -54,4 +54,7 @@ return [
         'object' => 'bei {entity} „{label}“',
     ],
     'more_changes' => '{count, plural, one {# weitere Änderung} other {# weitere Änderungen}}',
+    'note' => [
+        'direct' => '(SQL-Abfrage ohne Model-Events ausgeführt)',
+    ],
 ];

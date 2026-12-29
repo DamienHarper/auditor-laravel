@@ -93,7 +93,9 @@ The history of one object and of the models attached to it (`#[AuditRoot]`, `roo
 [Histories](../histories.md)), newest first, grouped by day:
 
 - one row per action: icon, author (linked to their actions), phrase, time, origin (Web, Command line, AI agent, System),
-  blame context and, when the author was impersonated, who impersonated them; the whole row leads to the action page,
+  blame context, an `SQL` badge for an action made by a query that fires no model event
+  ([`direct_queries`](../configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel):
+  `audit`) and, when the author was impersonated, who impersonated them; the whole row leads to the action page,
   the objects it names to their own history; its details list every change with its raw field and values (long texts
   compared word by word; a text shows between quotes only when it would be misread without them: empty, with spaces at
   its ends, or looking like a number, a boolean or null), the transaction and the blame, and link to the action page;

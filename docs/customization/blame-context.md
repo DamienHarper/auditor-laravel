@@ -116,7 +116,9 @@ public function handle(Request $request, BlameContextStack $stack): Response
 - **Agents outside of your application are not detected.** Without the context above, their changes are those of the user
   or of the API client.
 - **Queries that send no model event are not audited**, in a tool as anywhere else: `Post::where(…)->update(…)`,
-  `DB::table()`, `saveQuietly()`.
+  `DB::table()`, `saveQuietly()`. They are (`upsert()` aside) with
+  [`direct_queries`](../configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
+  set to `audit`, and blame the agent then.
 
 The [limits of the attribution](https://damienharper.github.io/auditor-docs/auditor/configuration/blame-context#limits-of-the-attribution)
 that do not depend on Laravel apply too: approvals, no filter by agent.
