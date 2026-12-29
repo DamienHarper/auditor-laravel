@@ -85,3 +85,34 @@ assertions see them, and they are rolled back with the test. A transaction that 
 `DatabaseMigrations` and `DatabaseTruncation` work as well. With `RefreshDatabase` and `DatabaseMigrations`, the audit
 tables are created after the migrations (see [`update_schema_on_migrate`](configuration/index.md)); with
 `DatabaseTransactions`, create them with `audit:schema:update` like the tables of the test.
+
+## Direct queries
+
+With [`direct_queries`](configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
+set to `audit`, the queries of the code under test are audited too, and `$entry->isDirect()` tells their entries apart.
+`DatabaseTruncation` then has a problem: it empties the audited tables between two tests, with a `TRUNCATE`,
+which is refused (on SQLite, with a `DELETE`, which is audited). Disable auditing around it:
+
+```php
+use DH\Auditor\Auditor;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+
+abstract class TestCase extends BaseTestCase
+{
+    use DatabaseTruncation {
+        truncateTablesForAllConnections as private truncateTables;
+    }
+
+    protected function truncateTablesForAllConnections(): void
+    {
+        $configuration = app(Auditor::class)->getConfiguration();
+        $configuration->disable();
+
+        try {
+            $this->truncateTables();
+        } finally {
+            $configuration->enable();
+        }
+    }
+}
+```

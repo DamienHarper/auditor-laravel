@@ -169,6 +169,8 @@ return [
                 'agent' => 'Ein von einem KI-Agenten aufgerufenes Werkzeug, für den Benutzer der Aktion',
                 'system' => 'Weder Guard noch Befehl noch Job-Kontext: ein Job aus der Warteschlange, ein Skript, eine geplante Aufgabe, eine Anfrage eines Gastes…',
             ],
+            'direct' => 'SQL',
+            'direct_help' => 'Geändert durch eine UPDATE- oder DELETE-Abfrage, die kein Model-Event auslöst (Query Builder, SQL, saveQuietly()…), erfasst durch die Option direct_queries',
         ],
         'action' => [
             'title' => 'Aktion vom :date',

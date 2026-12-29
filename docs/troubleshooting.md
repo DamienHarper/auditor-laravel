@@ -63,9 +63,9 @@ It lists the writes of the request, with the line of your code each one comes fr
 
 | Label | Meaning |
 |---|---|
-| `audited` | An audit entry tells the change, with the names of its fields |
+| `audited` | An audit entry tells the change, with the names of its fields; for a query audited by [`direct_queries`](configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel), the number of rows it changed |
 | `ignored` | The configuration or the application explains that there is none: the model is not audited, none of the changed fields is, the transaction was rolled back or is still open, a [touched](https://laravel.com/docs/eloquent-relationships#touching-parent-timestamps) model… |
-| `warning` | An entry is probably missing by mistake: `saveQuietly()` or `withoutEvents()`, a query on the table of an audited model, a many-to-many relation without `->using()`, the extra columns of a pivot, an observer that returned `false` |
+| `warning` | An entry is probably missing by mistake: `saveQuietly()` or `withoutEvents()`, a query on the table of an audited model, a many-to-many relation without `->using()`, the extra columns of a pivot, an observer that returned `false`, a query that `direct_queries` could not audit |
 
 To turn the tab off, set `'auditor' => false` in the `collectors` of `config/debugbar.php`.
 
@@ -77,7 +77,8 @@ To turn the tab off, set `'auditor' => false` in the `collectors` of `config/deb
 > - Whether an entry was really written: a change is `audited` once its entry is dispatched. When writing it fails, the
 >   exception reaches your code; the change is then shown as rolled back if it was made in a transaction, and stays
 >   `audited`, without entry, otherwise.
-> - What a query changed: it shows that the query ran, even when it matched no row.
+> - What a query changed: it shows that the query ran, even when it matched no row. When `direct_queries` audits it, it
+>   shows how many rows it changed, not which ones.
 > - The statements that do not begin with `INSERT INTO`, `REPLACE INTO`, `UPDATE` or `DELETE FROM`: a `TRUNCATE`, or a
 >   statement that begins with a `WITH` clause.
 > - The queries on the tables of the models that are not audited, nor those that write to a pivot table without going
@@ -101,14 +102,18 @@ To turn the tab off, set `'auditor' => false` in the `collectors` of `config/deb
 | Saving a model fails since it is audited | Its audit table is missing: `php artisan audit:schema:update` |
 | Nothing is audited in the jobs after a deployment | `php artisan queue:restart` (`octane:reload` with Octane) |
 | Nothing is audited in the seeders | The `WithoutModelEvents` trait mutes the events |
+| A query fails with an `UnauditableQueryException` | `direct_queries` is `audit` and the query cannot be audited: its message tells why. Rewrite it, or set `direct_queries_unsupported` to `log` |
 
 ## ⚠️ Limitations
 
-auditor hears the **events of the models**. A change that fires none is never audited, whatever the configuration:
+auditor hears the **events of the models**. A change that fires none is not audited. Only the first two lines, `insert()`
+and `upsert()` aside, the models deleted by `MassPrunable` and the timestamps of the touched parents can be, with
+[`direct_queries`](configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
+set to `audit` (off by default):
 
 | Not audited | Instead |
 |---|---|
-| Query builder statements: `Post::query()->update([…])`, `$post->comments()->delete()`, `insert()`, `upsert()`, raw SQL | Load the models and save (or delete) each one |
+| Query builder statements: `Post::query()->update([…])`, `$post->comments()->delete()`, `insert()`, `upsert()`, raw SQL | Load the models and save (or delete) each one, or `direct_queries` (`UPDATE` and `DELETE` only) |
 | `saveQuietly()`, `updateQuietly()`, `deleteQuietly()`…, `Model::withoutEvents()`, the `WithoutModelEvents` trait | The methods that fire the events |
 | `attach()`, `detach()`, `sync()`, `toggle()` on a relation without `->using()` | A [pivot class](getting-started/quick-start.md#-many-to-many-relations) |
 | The extra columns of a pivot (`updateExistingPivot()`), with or without `->using()` | A model of its own for the pivot table |

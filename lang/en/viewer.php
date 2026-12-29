@@ -169,6 +169,8 @@ return [
                 'agent' => 'A tool called by an AI agent, for the user of the action',
                 'system' => 'No guard, command or job context: a queued job, a script, a scheduled task, a request of a guest…',
             ],
+            'direct' => 'SQL',
+            'direct_help' => 'Changed by an UPDATE or DELETE query that fires no model event (query builder, raw SQL, saveQuietly()…), recorded by the direct_queries option',
         ],
         'action' => [
             'title' => 'Action of :date',

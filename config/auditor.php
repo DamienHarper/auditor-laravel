@@ -139,6 +139,35 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Direct queries
+    |
+    | The UPDATE and DELETE statements that change audited models without their
+    | events: Post::query()->update(), DB::table('posts')->delete(), raw SQL,
+    | saveQuietly()…
+    |
+    | 'ignore' (default): not looked at, their changes are not audited.
+    | 'warn': a warning is logged once such a statement has changed rows.
+    | 'audit': each row changed gets an entry, marked as direct. The rows are
+    | read (and locked) before the statement, and again after an UPDATE.
+    |
+    | With 'audit', direct_queries_max_rows bounds the rows a statement may
+    | change, and direct_queries_unsupported tells what becomes of a statement
+    | that cannot be audited (too many rows, TRUNCATE, several tables…):
+    | 'throw' refuses it, 'log' runs it without audit and logs a warning.
+    | direct_queries_log_channel: a channel of config/logging.php (null: the
+    | default channel).
+    |
+    | A model can have its own 'direct_queries' in 'entities' below, or in
+    | #[Auditable(directQueries: 'audit')], whatever this option says.
+    |--------------------------------------------------------------------------
+    */
+    'direct_queries' => env('AUDITOR_DIRECT_QUERIES', 'ignore'),
+    'direct_queries_max_rows' => env('AUDITOR_DIRECT_QUERIES_MAX_ROWS', 1000),
+    'direct_queries_unsupported' => env('AUDITOR_DIRECT_QUERIES_UNSUPPORTED', 'throw'),
+    'direct_queries_log_channel' => env('AUDITOR_DIRECT_QUERIES_LOG_CHANNEL'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Batch INSERT
     |
     | 'auto' (default): the entries of the transaction being committed are

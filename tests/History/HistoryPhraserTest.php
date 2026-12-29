@@ -84,6 +84,22 @@ final class HistoryPhraserTest extends TestCase
         $this->assertStringEndsWith(', a vidé Deadline (30 nov. 2026) et a modifié Metadata (seo.description et tags)', (string) $phrase);
     }
 
+    public function testAnActionOfADirectQueryHasANote(): void
+    {
+        $changes = ['status' => ['old' => 'draft', 'new' => 'published']];
+        $phraser = $this->phraser('fr');
+        $note = '(requête SQL exécutée sans les événements des modèles)';
+        $phrase = $phraser->phrase($this->item(self::entry('update', Post::class, '1', $changes), self::entry('update', Post::class, '2', $changes, id: 2, direct: true), self::entry('remove', Tag::class, '3', id: 3)));
+
+        $this->assertSame($note, $phrase->note, 'One entry of a direct query is enough.');
+        $this->assertStringEndsWith(' '.$note, (string) $phrase, 'The text of the phrase tells it.');
+        $this->assertStringNotContainsString('SQL', implode('', array_map(strval(...), $phrase->getParts())), 'The parts leave it to the views.');
+        $this->assertSame($note, $phraser->shorten($phrase, 1)->note);
+        $this->assertSame($note, $phraser->focus($phrase, Tag::class, '3')->note);
+
+        $this->assertNull($phraser->phrase($this->item(self::entry('update', Post::class, '1', $changes)))->note);
+    }
+
     public function testLongTextIsEditedWithoutValues(): void
     {
         $long = str_repeat('word ', 20);

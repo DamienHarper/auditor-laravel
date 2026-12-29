@@ -60,7 +60,11 @@ final class AuditorCollector extends MessagesCollector
         $id = $write->id();
         $message = \sprintf('%s %s%s', $write->type, $write->subject, null === $id ? '' : '#'.$id);
         if (Outcome::Audited === $outcome) {
-            $message .= [] === $write->fields ? '' : ': '.implode(', ', $write->fields);
+            $message .= match (true) {
+                [] !== $write->fields => ': '.implode(', ', $write->fields),
+                null !== $write->directChanges => \sprintf(': %d %s audited (direct_queries)', $write->directChanges, 1 === $write->directChanges ? 'row' : 'rows'),
+                default => '',
+            };
         } else {
             $message .= ([] === $write->fields ? '' : ' ('.implode(', ', $write->fields).')').' is not audited: '.$write->reason;
         }

@@ -54,4 +54,7 @@ return [
         'object' => 'в {entity} «{label}»',
     ],
     'more_changes' => '{count, plural, one {ещё # изменение} few {ещё # изменения} many {ещё # изменений} other {ещё # изменения}}',
+    'note' => [
+        'direct' => '(SQL-запрос, выполненный без событий моделей)',
+    ],
 ];

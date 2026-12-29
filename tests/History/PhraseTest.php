@@ -28,6 +28,14 @@ final class PhraseTest extends TestCase
         $this->assertCount(\count($phrase->getParts()), $phrase->getPartsOf(0));
     }
 
+    public function testTheNoteIsSaidAfterTheText(): void
+    {
+        $this->assertSame('a (note)', (string) new Phrase([Fragment::of(['a'])], note: '(note)'));
+        $this->assertSame('a', (string) new Phrase([Fragment::of(['a'])]));
+        $this->assertSame('', (string) new Phrase([], note: '(note)'), 'A note alone tells nothing.');
+        $this->assertSame('a', $this->text(new Phrase([Fragment::of(['a'])], note: '(note)')->getParts()));
+    }
+
     /**
      * @param list<\Stringable> $parts
      */

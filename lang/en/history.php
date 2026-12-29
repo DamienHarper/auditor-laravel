@@ -54,4 +54,8 @@ return [
         'object' => 'on {entity} “{label}”',
     ],
     'more_changes' => '{count, plural, one {# other change} other {# other changes}}',
+    // an action made by an UPDATE or DELETE that fires no model event (direct_queries), after its phrase
+    'note' => [
+        'direct' => '(SQL query run without model events)',
+    ],
 ];

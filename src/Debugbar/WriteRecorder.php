@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Debugbar;
 
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
 use DH\Auditor\Provider\Eloquent\Auditing\NotAuditedReason;
 use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
@@ -44,6 +45,12 @@ final class WriteRecorder
 
     private int $leftOut = 0;
 
+    /** @var null|array{Connection, string, RecordedWrite} last query recorded, while its DirectQueryEvent may come */
+    private ?array $lastQuery = null;
+
+    /** the event of a query not recorded yet: which listener of the query runs first depends on the application */
+    private ?DirectQueryEvent $directQuery = null;
+
     /** @var null|array<string, class-string<Model>> audited models by connection and table */
     private ?array $tables = null;
 
@@ -52,6 +59,8 @@ final class WriteRecorder
         $this->writes = [];
         $this->leftOut = 0;
         $this->tables = null;
+        $this->lastQuery = null;
+        $this->directQuery = null;
     }
 
     /**
@@ -114,9 +123,31 @@ final class WriteRecorder
             $writer instanceof BelongsToMany => $this->relationWrite($writer, $event->sql, $file, $line),
             default => $this->directWrite($event, $table, $touches, $file, $line),
         };
-        if ($write instanceof RecordedWrite) {
-            $this->add($write);
+        if (!$write instanceof RecordedWrite) {
+            return;
         }
+
+        $this->add($write);
+        $this->lastQuery = [$event->connection, $event->sql, $write];
+        if ($this->directQuery instanceof DirectQueryEvent) {
+            $this->onDirectQuery($this->directQuery);
+            $this->directQuery = null;
+        }
+    }
+
+    /**
+     * What "auditor.direct_queries" made of a query that fires no event of a model.
+     */
+    public function onDirectQuery(DirectQueryEvent $event): void
+    {
+        if (null !== $this->lastQuery && [$event->connection, $event->sql] === [$this->lastQuery[0], $this->lastQuery[1]]) {
+            $this->lastQuery[2]->applyDirectQuery($event);
+            $this->lastQuery = null;
+
+            return;
+        }
+
+        $this->directQuery = $event;
     }
 
     /**
@@ -146,6 +177,12 @@ final class WriteRecorder
     public function onEntry(LifecycleEvent $event): void
     {
         $payload = $event->getPayload();
+        $diffs = \is_string($payload['diffs'] ?? null) ? json_decode($payload['diffs'], true) : null;
+        if (\is_array($diffs) && true === ($diffs['direct'] ?? null)) {
+            // told by its query, which may change many rows
+            return;
+        }
+
         $type = \is_string($payload['type'] ?? null) ? $payload['type'] : '';
         $entity = \is_string($payload['entity'] ?? null) ? $payload['entity'] : '';
         $id = \is_scalar($payload['object_id'] ?? null) ? (string) $payload['object_id'] : '';
@@ -155,14 +192,14 @@ final class WriteRecorder
             $write->outcome = Outcome::Audited;
             // the key of a model may change afterwards
             $write->id = $id;
-            $write->fields = $this->fields($payload['diffs'] ?? null);
+            $write->fields = $this->fields($diffs);
 
             return;
         }
 
         // beyond the limit, it is the entry of a write already counted
         if (0 === $this->leftOut) {
-            $this->add(new RecordedWrite($type, $entity, $this->fields($payload['diffs'] ?? null), Outcome::Audited, id: $id));
+            $this->add(new RecordedWrite($type, $entity, $this->fields($diffs), Outcome::Audited, id: $id));
         }
     }
 
@@ -291,6 +328,8 @@ final class WriteRecorder
             $file,
             $line,
             $event->sql,
+            connection: $event->connection,
+            level: $event->connection->transactionLevel(),
         );
     }
 
@@ -339,7 +378,6 @@ final class WriteRecorder
      */
     private function fields(mixed $diffs): array
     {
-        $diffs = \is_string($diffs) ? json_decode($diffs, true) : null;
         if (!\is_array($diffs)) {
             return [];
         }

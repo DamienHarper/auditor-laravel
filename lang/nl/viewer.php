@@ -169,6 +169,8 @@ return [
                 'agent' => 'Een tool die door een AI-agent is aangeroepen, voor de gebruiker van de actie',
                 'system' => 'Geen guard, commando of jobcontext: een job uit de wachtrij, een script, een geplande taak, een verzoek van een gast…',
             ],
+            'direct' => 'SQL',
+            'direct_help' => 'Gewijzigd door een UPDATE- of DELETE-query die geen model-event afvuurt (query builder, SQL, saveQuietly()…), vastgelegd door de optie direct_queries',
         ],
         'action' => [
             'title' => 'Actie van :date',

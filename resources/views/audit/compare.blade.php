@@ -43,6 +43,9 @@
                 </div>
                 <div class="dh:mt-1 dh:text-xs dh:text-dh-muted-foreground">
                     {{ $auditor->timeAgo($side['revision']->createdAt) }} · {{ __('auditor::viewer.audit.entry.by') }} @include('auditor::audit.partials.blame', ['entry' => $side['revision']]) @include('auditor::audit.partials.via', ['entry' => $side['revision']])
+                    @if ($side['revision']->isDirect())
+                        @include('auditor::history.partials.direct')
+                    @endif
                 </div>
                 @if (null !== $side['step'])
                     <a href="{{ route('auditor.compare', ['entity' => $entityParam, 'id' => $id, 'from' => $side['step']['from'], 'to' => $side['step']['to']]) }}"
