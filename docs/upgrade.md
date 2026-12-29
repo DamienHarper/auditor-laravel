@@ -26,8 +26,8 @@ of the MCP server filter the `agent` origin with `damienharper/auditor-mcp` 1.2.
 - **Laravel Debugbar** 4, when it is installed, gets an **Auditor** tab: the writes of the request, and why some are not
   audited. `'auditor' => false` in the `collectors` of `config/debugbar.php` turns it off.
 - **Direct queries**: [`direct_queries`](configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
-  reports (`warn`) or audits (`audit`) the `UPDATE` and `DELETE` queries that fire no model event. Off by default. The
-  entries it writes carry an `SQL` badge in the viewer: a view that overrides `history/partials/origin.blade.php` or
+  reports (`warn`) or audits (`audit`) the `INSERT`, `UPDATE` and `DELETE` queries that fire no model event. Off by default.
+  The entries it writes carry an `SQL` badge in the viewer: a view that overrides `history/partials/origin.blade.php` or
   `audit/compare.blade.php` can include `auditor::history.partials.direct`.
 - The Eloquent provider fixes the entries that were missing, written twice or written for changes never committed in a few
   cases (see its

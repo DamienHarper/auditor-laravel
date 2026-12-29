@@ -116,7 +116,7 @@ public function handle(Request $request, BlameContextStack $stack): Response
 - **Agents outside of your application are not detected.** Without the context above, their changes are those of the user
   or of the API client.
 - **Queries that send no model event are not audited**, in a tool as anywhere else: `Post::where(…)->update(…)`,
-  `DB::table()`, `saveQuietly()`. The `UPDATE` and `DELETE` ones are with
+  `DB::table()`, `saveQuietly()`. They are (`upsert()` aside) with
   [`direct_queries`](../configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
   set to `audit`, and blame the agent then.
 

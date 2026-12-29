@@ -170,7 +170,7 @@ return [
                 'system' => 'Pole guardi, käsku ega töö konteksti: järjekorratöö, skript, ajastatud ülesanne, külalise päring…',
             ],
             'direct' => 'SQL',
-            'direct_help' => 'Muudetud UPDATE- või DELETE-päringuga, mis ei käivita mudeli sündmusi (päringukoostaja, SQL, saveQuietly()…), salvestatud valikuga direct_queries',
+            'direct_help' => 'Muudetud INSERT-, UPDATE- või DELETE-päringuga, mis ei käivita mudeli sündmusi (päringukoostaja, SQL, saveQuietly()…), salvestatud valikuga direct_queries',
         ],
         'action' => [
             'title' => 'Toiming :date',

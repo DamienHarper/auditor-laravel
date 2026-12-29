@@ -76,8 +76,8 @@ or by `audit:clean`), while an invalid option throws when the configuration is l
 
 ### Direct Queries
 
-`directQueries` tells what to do with the `UPDATE` and `DELETE` queries that change the model without its events
-(`Post::query()->update([…])`, raw SQL, `saveQuietly()`): `'ignore'`, `'warn'` or `'audit'`, whatever
+`directQueries` tells what to do with the `INSERT`, `UPDATE` and `DELETE` queries that change the model without
+its events (`Post::query()->update([…])`, raw SQL, `saveQuietly()`): `'ignore'`, `'warn'` or `'audit'`, whatever
 [`direct_queries`](index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
 says:
 

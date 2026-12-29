@@ -139,6 +139,32 @@ final class DirectQueriesTest extends TestCase
     }
 
     #[DefineEnvironment('audit')]
+    public function testADirectInsertIsAudited(): void
+    {
+        $events = $this->directQueryEvents();
+        Post::query()->insert([['title' => 'Third', 'body' => 'b'], ['title' => 'Fourth', 'body' => 'b']]);
+        $id = DB::table('posts')->insertGetId(['title' => 'Fifth', 'body' => 'b']);
+
+        $this->assertSame(5, $id);
+        $this->assertAuditFieldChanged(Post::class, 'title', null, 'Third', id: 3);
+        $this->assertAuditFieldChanged(Post::class, 'title', null, 'Fourth', id: 4);
+        $this->assertAuditFieldChanged(Post::class, 'title', null, 'Fifth', id: 5);
+        $this->assertTrue($this->getAuditEntries(Post::class, 5, 'insert')[0]->isDirect());
+        $this->assertSame([[DirectQueryOutcome::Audited, 2], [DirectQueryOutcome::Audited, 1]], array_map(static fn (DirectQueryEvent $event): array => [$event->outcome, $event->changes], $events->getArrayCopy()));
+    }
+
+    #[DefineEnvironment('audit')]
+    public function testAnUpsertIsRefused(): void
+    {
+        try {
+            Post::query()->upsert([['id' => 1, 'title' => 'Upsert', 'body' => 'b']], ['id'], ['title']);
+            $this->fail('It could update the row.');
+        } catch (UnauditableQueryException) {
+            $this->assertSame('First', Post::query()->find(1)?->title);
+        }
+    }
+
+    #[DefineEnvironment('audit')]
     #[DefineEnvironment('oneRow')]
     public function testAQueryThatCannotBeAuditedIsRefused(): void
     {

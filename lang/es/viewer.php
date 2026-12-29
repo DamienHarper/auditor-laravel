@@ -170,7 +170,7 @@ return [
                 'system' => 'Ni guard, ni comando, ni contexto de job: un job en cola, un script, una tarea programada, una petición de un invitado…',
             ],
             'direct' => 'SQL',
-            'direct_help' => 'Modificado por una consulta UPDATE o DELETE que no lanza ningún evento del modelo (query builder, SQL, saveQuietly()…), registrada por la opción direct_queries',
+            'direct_help' => 'Modificado por una consulta INSERT, UPDATE o DELETE que no lanza ningún evento del modelo (query builder, SQL, saveQuietly()…), registrada por la opción direct_queries',
         ],
         'action' => [
             'title' => 'Acción del :date',

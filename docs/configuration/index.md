@@ -453,22 +453,23 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 
 | Option                       | Type                        | Default    | Description                                                              |
 |------------------------------|-----------------------------|------------|--------------------------------------------------------------------------|
-| `direct_queries`             | `ignore`, `warn` or `audit` | `ignore`   | What to do with the `UPDATE` and `DELETE` queries that fire no model event |
+| `direct_queries`             | `ignore`, `warn` or `audit` | `ignore`   | What to do with the `INSERT`, `UPDATE` and `DELETE` queries that fire no model event |
 | `direct_queries_max_rows`    | `int` (≥ 1)                 | `1000`     | With `audit`: a query that changes more rows cannot be audited           |
 | `direct_queries_unsupported` | `throw` or `log`            | `throw`    | With `audit`: what to do with a query that cannot be audited             |
 | `direct_queries_log_channel` | `?string`                   | `null`     | Channel of `config/logging.php` for the warnings (`null`: the default one) |
 
 auditor hears the events of the models. A query that changes their rows without these events is not audited by default:
-`Post::query()->where(…)->update([…])`, `$post->comments()->delete()`, `DB::table('posts')`, raw SQL, `saveQuietly()`.
+`Post::query()->where(…)->update([…])`, `Post::query()->insert([…])`, `$post->comments()->delete()`, `DB::table('posts')`,
+raw SQL, `saveQuietly()`.
 These options make auditor look at those **direct queries**:
 
 - `warn` logs a warning once such a query has changed rows, naming the table, the models, the number of rows and the SQL
   (its literals replaced with `?`, its bindings left out);
-- `audit` audits the rows it changes: they are read before the query (locked with `FOR UPDATE`), and again after an
-  `UPDATE`, then written as the entries the models would have given, in the same transaction, marked `"direct": true`
-  (`$entry->isDirect()`). A query that cannot be audited is refused with an `UnauditableQueryException` (`throw`), or runs
-  without audit and is logged (`log`): more rows than `direct_queries_max_rows`, several tables, a CTE, `TRUNCATE`,
-  `DB::unprepared()`, a model without a single primary key…
+- `audit` audits the rows it changes: they are read before an `UPDATE` or a `DELETE` (locked with `FOR UPDATE`), after an
+  `UPDATE` or an `INSERT`, then written as the entries the models would have given, in the same transaction, marked
+  `"direct": true` (`$entry->isDirect()`). A query that cannot be audited is refused with an `UnauditableQueryException`
+  (`throw`), or runs without audit and is logged (`log`): more rows than `direct_queries_max_rows`, `upsert()`, several
+  tables, a CTE, `TRUNCATE`, `DB::unprepared()`, a model without a single primary key…
 
 ```dotenv
 AUDITOR_DIRECT_QUERIES=audit
@@ -502,14 +503,20 @@ Event::listen(function (DirectQueryEvent $event): void {   // synchronous: never
 >
 > - **Queries may be refused.** With `throw`, an unusual query on an audited table fails instead of running unaudited: run
 >   with `warn` first to find them, or use `log`.
-> - **`INSERT` queries are not looked at** (`insert()`, `upsert()`, `insertOrIgnore()`), nor the queries on the pivot tables
->   of many-to-many relations, triggers, foreign key cascades, or SQL run on the PDO itself.
+> - **`upsert()` is refused**, as every query that inserts some rows and changes others (`ON CONFLICT … DO UPDATE`,
+>   `ON DUPLICATE KEY UPDATE`, `REPLACE`, `MERGE`): use `updateOrCreate()`. On MySQL, so are `insertOrIgnore()` of several
+>   rows, and `insertUsing()` with `innodb_autoinc_lock_mode = 2` (the default of MySQL 8).
+> - **Not looked at**: the queries on the pivot tables of many-to-many relations, triggers, foreign key cascades, and SQL
+>   run on the PDO itself.
+> - **On PostgreSQL**, `DB::getPdo()->lastInsertId()` without sequence name gives the id of the audit entry after an
+>   `insert()` run outside of a transaction, as after the save of a model: use `insertGetId()`.
 > - **Migrations and seeders** run on the same connection: a data migration on an audited table is audited, or refused
 >   beyond `direct_queries_max_rows`. Disable auditing for the model around it
 >   (`app(EloquentProvider::class)->getConfiguration()->disableAuditFor(Post::class)`, then `enableAuditFor()`).
 > - **`DatabaseTruncation`** truncates the audited tables between two tests: see [Testing](../testing.md#direct-queries).
-> - **The cost**: one read for a `DELETE`, two for an `UPDATE`, and locks held until the end of the transaction. About
->   0.1 ms per row of a bulk query on MySQL and PostgreSQL, 1 to 1.5 ms more for a query that changes one row.
+> - **The cost**: one read for a `DELETE`, two for an `UPDATE`, one or two for an `INSERT` on MySQL (none on PostgreSQL,
+>   SQLite and MariaDB, whose `RETURNING` gives the rows), and locks held until the end of the transaction. About
+>   0.1 ms per row of a bulk query on MySQL and PostgreSQL, 0.4 to 1.5 ms more for a query that changes one row.
 >
 > [Direct queries](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/direct-queries)
 > of the Eloquent provider tells how queries are recognized, everything that is refused, every limit and the measures.

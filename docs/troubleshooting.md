@@ -106,14 +106,14 @@ To turn the tab off, set `'auditor' => false` in the `collectors` of `config/deb
 
 ## ⚠️ Limitations
 
-auditor hears the **events of the models**. A change that fires none is not audited. Only the first two lines, `insert()`
-and `upsert()` aside, the models deleted by `MassPrunable` and the timestamps of the touched parents can be, with
+auditor hears the **events of the models**. A change that fires none is not audited. Only the first two lines, `upsert()`
+aside, the models deleted by `MassPrunable` and the timestamps of the touched parents can be, with
 [`direct_queries`](configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
 set to `audit` (off by default):
 
 | Not audited | Instead |
 |---|---|
-| Query builder statements: `Post::query()->update([…])`, `$post->comments()->delete()`, `insert()`, `upsert()`, raw SQL | Load the models and save (or delete) each one, or `direct_queries` (`UPDATE` and `DELETE` only) |
+| Query builder statements: `Post::query()->update([…])`, `$post->comments()->delete()`, `insert()`, `upsert()`, raw SQL | Load the models and save (or delete) each one, or `direct_queries` (not `upsert()`) |
 | `saveQuietly()`, `updateQuietly()`, `deleteQuietly()`…, `Model::withoutEvents()`, the `WithoutModelEvents` trait | The methods that fire the events |
 | `attach()`, `detach()`, `sync()`, `toggle()` on a relation without `->using()` | A [pivot class](getting-started/quick-start.md#-many-to-many-relations) |
 | The extra columns of a pivot (`updateExistingPivot()`), with or without `->using()` | A model of its own for the pivot table |

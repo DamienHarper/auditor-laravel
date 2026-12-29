@@ -674,7 +674,7 @@ class AuditorServiceProvider extends ServiceProvider
     }
 
     /**
-     * The options of the direct queries, the UPDATE and DELETE statements that change audited models without their
+     * The options of the direct queries, the INSERT, UPDATE and DELETE statements that change audited models without their
      * events: "direct_queries" ("ignore", "warn" or "audit"; false is "ignore"), "direct_queries_max_rows" (a positive
      * integer, digits accepted), "direct_queries_unsupported" ("throw" or "log") and "direct_queries_log_channel" (null:
      * the default channel). Null and an empty string (an environment variable set to nothing) mean the default.

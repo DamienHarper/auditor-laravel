@@ -170,7 +170,7 @@ return [
                 'system' => 'Weder Guard noch Befehl noch Job-Kontext: ein Job aus der Warteschlange, ein Skript, eine geplante Aufgabe, eine Anfrage eines Gastes…',
             ],
             'direct' => 'SQL',
-            'direct_help' => 'Geändert durch eine UPDATE- oder DELETE-Abfrage, die kein Model-Event auslöst (Query Builder, SQL, saveQuietly()…), erfasst durch die Option direct_queries',
+            'direct_help' => 'Geändert durch eine INSERT-, UPDATE- oder DELETE-Abfrage, die kein Model-Event auslöst (Query Builder, SQL, saveQuietly()…), erfasst durch die Option direct_queries',
         ],
         'action' => [
             'title' => 'Aktion vom :date',

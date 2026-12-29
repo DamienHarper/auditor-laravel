@@ -31,7 +31,7 @@ slug: /
 - 🧭 **Blame context** - Artisan commands, and the user who dispatched a queued job, are blamed for their changes
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via a callable provider or `Event::listen()`
 - 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
-- 🧱 **Bulk queries** - The `UPDATE` and `DELETE` queries that fire no model event (`Post::query()->update()`, raw SQL, `saveQuietly()`) can be reported or audited (opt-in `direct_queries`)
+- 🧱 **Bulk queries** - The `INSERT`, `UPDATE` and `DELETE` queries that fire no model event (`Post::query()->update()`, `insert()`, raw SQL, `saveQuietly()`) can be reported or audited (opt-in `direct_queries`)
 - 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last, `<x-auditor::history>` shows it in your own pages
 - 🧪 **Test assertions** - `assertAuditCount()` and `assertAuditFieldChanged()` in the tests of your application
 - 🩺 **Diagnosis** - `php artisan audit:doctor` and a tab of Laravel Debugbar tell [why a change is not audited](troubleshooting.md)

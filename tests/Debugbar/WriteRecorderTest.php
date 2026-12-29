@@ -384,13 +384,16 @@ final class WriteRecorderTest extends TestCase
         DB::table('articles')->where('id', 99)->delete();
         $this->article->title = 'Quiet';
         $this->article->saveQuietly();
+        Article::query()->insert([['title' => 'a'], ['title' => 'b'], ['title' => 'c']]);
+        $quiet = new Article(['title' => 'Quiet']);
+        $quiet->saveQuietly();
 
         $writes = $this->recorder->writes();
-        $this->assertCount(3, $writes, 'The entries are told by their query, not one by one.');
-        $this->assertSame([Outcome::Audited, Outcome::Audited, Outcome::Audited], array_column($writes, 'outcome'));
-        $this->assertSame([2, 0, 1], array_column($writes, 'directChanges'));
-        $this->assertSame([null, null, null], array_column($writes, 'reason'));
-        $this->assertSame(['UPDATE', 'DELETE', 'update'], array_column($writes, 'type'));
+        $this->assertCount(5, $writes, 'The entries are told by their query, not one by one.');
+        $this->assertSame(array_fill(0, 5, Outcome::Audited), array_column($writes, 'outcome'));
+        $this->assertSame([2, 0, 1, 3, 1], array_column($writes, 'directChanges'));
+        $this->assertSame(array_fill(0, 5, null), array_column($writes, 'reason'));
+        $this->assertSame(['UPDATE', 'DELETE', 'update', 'INSERT', 'insert'], array_column($writes, 'type'));
     }
 
     /**

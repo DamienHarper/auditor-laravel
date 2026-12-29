@@ -170,7 +170,7 @@ return [
                 'system' => 'Ні guard, ні команди, ні контексту завдання: завдання з черги, скрипт, заплановане завдання, запит гостя…',
             ],
             'direct' => 'SQL',
-            'direct_help' => 'Змінено запитом UPDATE або DELETE, який не викликає подій моделі (query builder, SQL, saveQuietly()…), записано опцією direct_queries',
+            'direct_help' => 'Змінено запитом INSERT, UPDATE або DELETE, який не викликає подій моделі (query builder, SQL, saveQuietly()…), записано опцією direct_queries',
         ],
         'action' => [
             'title' => 'Дія від :date',

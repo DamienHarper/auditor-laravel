@@ -141,18 +141,19 @@ return [
     |--------------------------------------------------------------------------
     | Direct queries
     |
-    | The UPDATE and DELETE statements that change audited models without their
-    | events: Post::query()->update(), DB::table('posts')->delete(), raw SQL,
-    | saveQuietly()…
+    | The INSERT, UPDATE and DELETE statements that change audited models
+    | without their events: Post::query()->update(), Post::query()->insert(),
+    | DB::table('posts')->delete(), raw SQL, saveQuietly()…
     |
     | 'ignore' (default): not looked at, their changes are not audited.
     | 'warn': a warning is logged once such a statement has changed rows.
     | 'audit': each row changed gets an entry, marked as direct. The rows are
-    | read (and locked) before the statement, and again after an UPDATE.
+    | read (and locked) before an UPDATE or a DELETE, and after an UPDATE or
+    | an INSERT.
     |
     | With 'audit', direct_queries_max_rows bounds the rows a statement may
     | change, and direct_queries_unsupported tells what becomes of a statement
-    | that cannot be audited (too many rows, TRUNCATE, several tables…):
+    | that cannot be audited (too many rows, upsert(), TRUNCATE…):
     | 'throw' refuses it, 'log' runs it without audit and logs a warning.
     | direct_queries_log_channel: a channel of config/logging.php (null: the
     | default channel).

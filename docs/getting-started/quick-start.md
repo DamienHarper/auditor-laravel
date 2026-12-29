@@ -112,7 +112,7 @@ php artisan audit:export --format=csv --output=audit.csv          # export the e
 
 ## ⚠️ Known Caveats
 
-- **Bulk queries are not audited by default**: `Model::query()->update([...])` and `Model::query()->delete()` bypass the
+- **Bulk queries are not audited by default**: `Model::query()->update([...])`, `insert([...])` and `delete()` bypass the
   Eloquent model events. The [`direct_queries`](../configuration/index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
   option reports or audits them.
 - **Soft deletes**: a soft delete is recorded as a `remove` entry with `"soft_delete": true` in its `extra_data`;
