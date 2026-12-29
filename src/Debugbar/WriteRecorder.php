@@ -128,7 +128,8 @@ final class WriteRecorder
         }
 
         $this->add($write);
-        $this->lastQuery = [$event->connection, $event->sql, $write];
+        // the write of a model that an entry will tell is no direct query, though its SQL may be the one of the next one
+        $this->lastQuery = $write->outcome instanceof Outcome ? [$event->connection, $event->sql, $write] : null;
         if ($this->directQuery instanceof DirectQueryEvent) {
             $this->onDirectQuery($this->directQuery);
             $this->directQuery = null;

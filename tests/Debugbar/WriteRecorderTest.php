@@ -414,6 +414,25 @@ final class WriteRecorderTest extends TestCase
     }
 
     #[DefineEnvironment('auditDirectQueries')]
+    public function testADirectQueryIsNotTakenForASaveWithTheSameSql(): void
+    {
+        $second = Article::create(['title' => 'Second']);
+        $this->recorder->reset();
+
+        DB::transaction(function () use ($second): void {
+            $this->article->update(['title' => 'Saved']);
+            $second->title = 'Quiet';
+            $second->saveQuietly();
+            $this->article->update(['title' => 'Again']);
+        });
+
+        $writes = $this->recorder->writes();
+        $this->assertCount(3, $writes);
+        $this->assertSame([Outcome::Audited, Outcome::Audited, Outcome::Audited], array_column($writes, 'outcome'));
+        $this->assertSame([null, 1, null], array_column($writes, 'directChanges'));
+    }
+
+    #[DefineEnvironment('auditDirectQueries')]
     public function testDirectQueriesOfATransaction(): void
     {
         DB::beginTransaction();
