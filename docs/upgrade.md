@@ -6,6 +6,18 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 > **What changes between minor versions of auditor-laravel**
 
+## ⬆️ Upgrading to 1.4
+
+1.4 needs `damienharper/auditor-eloquent-provider` 1.4, and no schema change.
+
+- **`audit:doctor`** explains why changes are not audited, and exits with `1` when some cannot be (see
+  [Troubleshooting](troubleshooting.md)).
+- **Laravel Debugbar** 4, when it is installed, gets an **Auditor** tab: the writes of the request, and why some are not
+  audited. `'auditor' => false` in the `collectors` of `config/debugbar.php` turns it off.
+- The Eloquent provider fixes the entries that were missing, written twice or written for changes never committed in a few
+  cases (see its
+  [upgrade notes](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/upgrade)).
+
 ## ⬆️ Upgrading to 1.3
 
 No schema change. Republish the assets of the viewer (`php artisan vendor:publish --tag=auditor-assets

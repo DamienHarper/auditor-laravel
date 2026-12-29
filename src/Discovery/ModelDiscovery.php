@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Discovery;
 
 use DH\Auditor\Attribute\Auditable;
+use DH\AuditorLaravel\Tests\Discovery\ModelDiscoveryTest;
 use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\Finder\Finder;
 
 /**
  * Finds the Eloquent models that declare #[Auditable] in the given directories, as Doctrine finds the auditable
  * entities in its mapping: the provider only audits the models it is given.
+ *
+ * @see ModelDiscoveryTest
  */
 final class ModelDiscovery
 {
@@ -21,6 +24,44 @@ final class ModelDiscovery
      */
     public function discover(iterable $paths): array
     {
+        // Only the files that name the attribute are parsed, and their classes autoloaded
+        return $this->scan($paths, 'Auditable', $this->isAuditableModel(...))[0];
+    }
+
+    /**
+     * Every model of the given directories, audited or not: for the diagnostic, as every class that extends another
+     * one is autoloaded.
+     *
+     * @param iterable<mixed> $paths
+     *
+     * @return list<class-string<Model>> sorted class names
+     */
+    public function models(iterable $paths): array
+    {
+        return $this->scan($paths, 'extends', $this->isModel(...))[0];
+    }
+
+    /**
+     * The files that name the attribute and whose class cannot be loaded: discover() skips them.
+     *
+     * @param iterable<mixed> $paths
+     *
+     * @return array<string, string> error by class name
+     */
+    public function failures(iterable $paths): array
+    {
+        return $this->scan($paths, 'Auditable', $this->isAuditableModel(...))[1];
+    }
+
+    /**
+     * @param iterable<mixed>        $paths
+     * @param string                 $needle  what the code of a file must contain to be parsed
+     * @param \Closure(string): bool $accepts
+     *
+     * @return array{list<class-string<Model>>, array<string, string>} the models, and the errors by class name
+     */
+    private function scan(iterable $paths, string $needle, \Closure $accepts): array
+    {
         $directories = [];
         foreach ($paths as $path) {
             if (\is_string($path) && is_dir($path)) {
@@ -29,29 +70,38 @@ final class ModelDiscovery
         }
 
         if ([] === $directories) {
-            return [];
+            return [[], []];
         }
 
         $models = [];
+        $failures = [];
         foreach (new Finder()->files()->in($directories)->name('*.php') as $file) {
             $code = file_get_contents($file->getRealPath());
-
-            // Only the files that name the attribute are parsed, and their classes autoloaded
-            if (false === $code || !str_contains($code, 'Auditable')) {
+            if (false === $code || !str_contains($code, $needle)) {
                 continue;
             }
 
             foreach ($this->classesOf($code) as $class) {
-                if ($this->isAuditableModel($class)) {
-                    $models[] = $class;
+                // The class is autoloaded (its path must follow the autoload mapping): a file that fails to load, such
+                // as a model whose parent class is a dev dependency, is skipped rather than breaking every request
+                try {
+                    if (!class_exists($class)) {
+                        $failures[$class] = 'the class is not found by the autoloader (does its path follow its namespace?)';
+                    } elseif ($accepts($class)) {
+                        /** @var class-string<Model> $class */
+                        $models[] = $class;
+                    }
+                } catch (\Throwable $throwable) {
+                    $failures[$class] = $throwable->getMessage();
                 }
             }
         }
 
         $models = array_values(array_unique($models));
         sort($models);
+        ksort($failures);
 
-        return $models;
+        return [$models, $failures];
     }
 
     /**
@@ -100,24 +150,18 @@ final class ModelDiscovery
     }
 
     /**
-     * @phpstan-assert-if-true class-string<Model> $class
+     * @param class-string $class
+     */
+    private function isModel(string $class): bool
+    {
+        return is_subclass_of($class, Model::class) && !new \ReflectionClass($class)->isAbstract();
+    }
+
+    /**
+     * @param class-string $class
      */
     private function isAuditableModel(string $class): bool
     {
-        // The class is autoloaded (its path must follow the autoload mapping): a file that fails to load, such as a
-        // model whose parent class is a dev dependency, is skipped rather than breaking every request
-        try {
-            if (!class_exists($class)) {
-                return false;
-            }
-
-            $reflection = new \ReflectionClass($class);
-        } catch (\Throwable) {
-            return false;
-        }
-
-        return !$reflection->isAbstract()
-            && $reflection->isSubclassOf(Model::class)
-            && [] !== $reflection->getAttributes(Auditable::class, \ReflectionAttribute::IS_INSTANCEOF);
+        return $this->isModel($class) && [] !== new \ReflectionClass($class)->getAttributes(Auditable::class, \ReflectionAttribute::IS_INSTANCEOF);
     }
 }
