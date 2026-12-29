@@ -235,6 +235,9 @@ final class RevertControllerTest extends TestCase
         $this->assertSame([null, null], [$rows[0]['object'], $rows[0]['field']]);
         $this->assertSame(['RootedNote #1', 'title'], [(string) $rows[1]['object'], $rows[1]['field']]);
 
+        $refused = static fn (string $class): Obstacle => new Obstacle(ObstacleKind::Referenced, new Reference($class, '1'), $class.'#1: it would be deleted too.');
+        $this->assertSame([null, RootedNote::class.'#1: it would be deleted too.'], array_column($reverts->obstacles([$refused(Post::class), $refused(RootedNote::class)], $reader), 'reason'));
+
         $this->get($url.'/revert')->assertOk()->assertSee('RootedNote #1');
     }
 

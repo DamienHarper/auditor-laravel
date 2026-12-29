@@ -71,21 +71,19 @@ final readonly class RevertController
         }
 
         try {
-            $plan = $this->reverts->plan($hash, $strategy);
             if (!$isConfirmed) {
-                return $this->page($request, $hash, $strategy, $plan);
+                return $this->page($request, $hash, $strategy, $this->reverts->plan($hash, $strategy));
             }
 
-            if ($plan->isExecutable() && hash_equals($this->reverts->fingerprint($plan), $parameters->getString('plan'))) {
-                $this->reverts->revert($hash, $strategy);
-
+            $plan = $this->reverts->revert($hash, $strategy, $parameters->getString('plan'));
+            if (!$plan->isEmpty()) {
                 return new RedirectResponse(route('auditor.transaction', ['hash' => $hash]), Response::HTTP_SEE_OTHER)
                     ->setSession($request->session())
                     ->with(self::FLASH, __('auditor::viewer.audit.revert.done'))
                 ;
             }
         } catch (RevertException $revertException) {
-            // refused by the database, or changed between the two readings
+            // an obstacle, or another plan than the one that was shown
             $plan = $revertException->plan;
         } catch (InvalidArgumentException $invalidArgumentException) {
             return $this->page($request, $hash, $strategy, null, $invalidArgumentException->getMessage());
@@ -114,7 +112,7 @@ final readonly class RevertController
             'obstacles' => $plan instanceof RevertPlan ? $this->reverts->obstacles($plan->obstacles, $this->reader) : [],
             'overwritten' => $this->reverts->obstacles($overwritten, $this->reader),
             'notices' => $this->reverts->obstacles($notices, $this->reader),
-            'fingerprint' => $plan instanceof RevertPlan && $plan->isExecutable() ? $this->reverts->fingerprint($plan) : null,
+            'fingerprint' => $plan instanceof RevertPlan && $plan->isExecutable() ? $plan->fingerprint() : null,
             'token' => $request->hasSession() ? $request->session()->token() : '',
             'error' => $error,
             'isChanged' => $isChanged,

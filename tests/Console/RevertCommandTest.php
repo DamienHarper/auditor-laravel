@@ -10,7 +10,10 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\Console\RevertCommand;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\TestCase;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -95,6 +98,24 @@ final class RevertCommandTest extends TestCase
             ->assertExitCode(0)
         ;
         $this->assertTitle('First');
+    }
+
+    public function testWhatIsWrittenIsThePlanThatWasShown(): void
+    {
+        // another request, between the confirmation and the locks
+        $isDone = false;
+        Event::listen(static function (TransactionBeginning $event) use (&$isDone): void {
+            if (!$isDone) {
+                $isDone = true;
+                DB::table('posts')->update(['title' => 'Meanwhile']);
+            }
+        });
+
+        $this->artisan('audit:revert', ['transactions' => [$this->hash], '--conflict' => 'overwrite', '--force' => true])
+            ->expectsOutput('What the revert would do has changed since: nothing was written. Run the command again.')
+            ->assertExitCode(1)
+        ;
+        $this->assertNotSame('First', Post::findOrFail(1)->getAttribute('title'));
     }
 
     public function testItRevertsTheRunOfAnAgent(): void
