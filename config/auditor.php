@@ -429,6 +429,9 @@ return [
     | table on the home page and on the page of its models, as the last
     | recorded verification left it, and the actions covered by the last
     | seal marked "sealed" (nothing is verified when a page loads).
+    |
+    | revert_ability: the Gate ability of the users who may revert an action
+    | from its page, such as "revertAudit" (null: the viewer writes nothing).
     |--------------------------------------------------------------------------
     */
     'viewer' => [
@@ -453,6 +456,7 @@ return [
             'channel' => env('AUDITOR_VIEWER_ACCESS_LOG_CHANNEL'),
         ],
         'integrity'      => env('AUDITOR_VIEWER_INTEGRITY', true),
+        'revert_ability' => null,
     ],
 
     /*

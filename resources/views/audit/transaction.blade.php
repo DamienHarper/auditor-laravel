@@ -23,6 +23,10 @@
         <span>{{ $actionTitle }}</span>
     </nav>
 
+    @if ($canRevert && session()->has('dh_auditor_revert'))
+        <p role="status" class="dh:mb-4 dh:rounded-lg dh:border dh:border-dh-border dh:bg-dh-create dh:px-4 dh:py-3 dh:text-sm dh:text-dh-create-foreground">{{ session('dh_auditor_revert') }}</p>
+    @endif
+
     <div class="dh:flex dh:flex-wrap dh:items-start dh:justify-between dh:gap-4">
         <div class="dh:min-w-0">
             <h1 class="dh:text-xl dh:font-semibold dh:leading-snug">
@@ -36,8 +40,11 @@
                 <span>· {{ trans_choice('auditor::viewer.audit.action.objects', $objects) }}</span>
             </p>
         </div>
-        @if ($root)
+        @if ($root || $canRevert)
             <div class="dh:flex dh:gap-2 dh:text-sm">
+                @if ($canRevert)
+                    <a href="{{ route('auditor.revert', ['hash' => $hash]) }}" class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium">{{ __('auditor::viewer.audit.revert.open') }}</a>
+                @endif
                 @if ($neighbours['older'])
                     <a href="{{ route('auditor.transaction', ['hash' => $neighbours['older'], 'root' => $root['param']]) }}" class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium" rel="prev">{{ __('auditor::viewer.audit.action.previous') }}</a>
                 @endif
@@ -147,7 +154,7 @@
             @if (null !== $first->impersonator)<dt class="dh:text-dh-muted-foreground">impersonator</dt><dd class="dh:break-all">@include('auditor::history.partials.raw', ['value' => $first->impersonator])</dd>@endif
             <dt class="dh:text-dh-muted-foreground">{{ __('auditor::viewer.audit.history.firewall') }}</dt><dd class="dh:font-mono">{{ $first->userFirewall ?? '—' }}</dd>
             <dt class="dh:text-dh-muted-foreground">IP</dt><dd class="dh:font-mono">{{ $first->ip ?? '—' }}</dd>
-            <dt class="dh:text-dh-muted-foreground">via</dt><dd class="dh:font-mono">{{ null !== $first->via ? ($first->via['type'] ?? '').(isset($first->via['label']) ? ' · '.$first->via['label'] : '') : __('auditor::viewer.audit.action.no_via') }}</dd>
+            <dt class="dh:text-dh-muted-foreground">via</dt><dd class="dh:font-mono">@if ('revert' === ($first->via['type'] ?? null) && !empty($first->via['label'])) revert · <a href="{{ route('auditor.transaction', ['hash' => $first->via['label']]) }}" class="dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ $first->via['label'] }}</a> @else {{ null !== $first->via ? ($first->via['type'] ?? '').(isset($first->via['label']) ? ' · '.$first->via['label'] : '') : __('auditor::viewer.audit.action.no_via') }} @endif</dd>
             <dt class="dh:text-dh-muted-foreground">schema_version</dt><dd class="dh:font-mono">{{ $first->schemaVersion }}</dd>
             @if (!empty($first->extraData))<dt class="dh:text-dh-muted-foreground">extra_data</dt><dd>@include('auditor::history.partials.raw', ['value' => $first->extraData])</dd>@endif
             <dt class="dh:text-dh-muted-foreground">{{ __('auditor::viewer.audit.history.entries') }}</dt><dd>{{ trans_choice('auditor::viewer.audit.history.entries_count', $entryCount) }} · {{ trans_choice('auditor::viewer.audit.action.tables', count($tables)) }}</dd>

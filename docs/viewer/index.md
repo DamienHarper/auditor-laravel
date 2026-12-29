@@ -33,6 +33,7 @@ Or in `config/auditor.php`, with all options:
     ],
     'access_log'     => ['enabled' => false, 'channel' => null],
     'integrity'      => true,
+    'revert_ability' => null,
 ],
 ```
 
@@ -58,6 +59,7 @@ The viewer registers these routes, under the `viewer.prefix` (`audit` by default
 | `auditor.export`      | `/audit/export`                  | Export of audit entries (streamed) |
 | `auditor.entity`      | `/audit/{entity}/{id?}`          | Stream of a model, or history of an object |
 | `auditor.transaction` | `/audit/transaction/{hash}`      | One action (database transaction)  |
+| `auditor.revert`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`viewer.revert_ability`](#-reverting-an-action) is set |
 | `auditor.user`        | `/audit/user/{id}`               | Actions of one user                |
 | `auditor.revisions`   | `/audit/{entity}/{id}/revisions` | Pick two revisions of an object    |
 | `auditor.compare`     | `/audit/{entity}/{id}/compare`   | Compare two revisions of an object |
@@ -158,7 +160,7 @@ With the cache disabled, or with a `read_scope`, they are read on every page loa
 One action: its phrase, the list of what it did, then every entry it wrote (up to 200), with its table and id, raw
 fields and values, the transaction (and the date of its ULID), the blame and the raw diffs, which can be copied as
 JSON. Opened from the history of an object (`?root=App\Models\Post:42`), it links to the previous and next actions of
-that history.
+that history. The users allowed to [revert actions](#-reverting-an-action) have a button for it.
 
 ### Actions of a User (`/audit/user/{id}`)
 
@@ -172,6 +174,71 @@ page.
 From the history of an object, **Compare two states** lists its revisions: pick two of them to see the state of the
 object before and after the changes made between them, field by field. The page links to the previous and next
 revisions, so that the comparison can be moved along the history.
+
+## ⏪ Reverting an Action
+
+The page of an action can revert it: the models it created are deleted, the ones it deleted are created again, the
+attributes and the many-to-many links it changed are put back, all of it or nothing. This is off by default, because the
+viewer is otherwise read-only. Name a Gate ability, and define who has it:
+
+```php
+// config/auditor.php
+'viewer' => [
+    'revert_ability' => 'revertAudit',
+],
+
+// a service provider
+Gate::define('revertAudit', fn (User $user): bool => $user->is_admin);
+```
+
+The **Revert…** button shows what would be written, and what prevents the revert (an attribute changed since, for
+instance); nothing is written until it is confirmed. When something was changed since the action, the user chooses to
+revert nothing, to leave that change as it is, or to overwrite it. If the data changes between the page and its confirmation,
+nothing is written and the new plan is shown.
+
+- The ability is checked in addition to the access to the viewer, and the user must see **every** entry of the action:
+  with a part of it hidden by the `view` roles or by the [read scope](#restricting-the-entries-read-scope), there is no
+  button, and the page answers `403`. An ability that is not defined is denied.
+- The policies of the models are not checked: the ability gives all the reverts of the actions the user sees.
+- The revert is audited like any other change, under the user who confirmed it, in a `revert` [blame
+  context](../customization/blame-context.md) that names the action. It can be reverted as well.
+- The confirmation needs the session and its CSRF token, whatever the [middleware](#middleware) of the viewer: keep the
+  `web` group.
+- With cached routes, run `php artisan route:cache` again after setting the option.
+
+### Limits of the page
+
+- **One action at a time.** Everything a run of an AI agent changed can only be reverted with the command.
+- **All of the action, or nothing**: the user cannot choose the objects or the attributes to put back.
+- **The ability** gives all the reverts of the actions the user sees: there is no right per model, and no second person to
+  approve.
+- **Some reasons are in English**, whatever the language of the viewer: the ones given by the database or by a listener.
+- **An object that the user may not see is not named** in what prevents the revert, nor with a `read_scope` when it lets
+  them read none of its entries: they are only told that there is one.
+- **With a `read_scope` that hides a part of the history of an object**, its values are shown as `***`, and the reason
+  given by the database is left out: they may come from the entries that the user may not see. The revert writes them all
+  the same.
+- **What happened outside of the database is not undone**, and the page does not tell it (an e-mail, a payment).
+
+What can be reverted, and the limits, are described in the documentation of the
+[Eloquent provider](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/revert).
+
+### From a terminal
+
+```bash
+php artisan audit:revert 01JGM3Q4T8Z7V5N2K6X9B1C0DE --dry-run   # show the plan
+php artisan audit:revert 01JGM3Q4T8Z7V5N2K6X9B1C0DE             # show it, then ask for confirmation
+php artisan audit:revert --agent-run=conversation-42            # everything a run of an AI agent changed
+```
+
+| Option        | Description                                                                                      |
+|---------------|--------------------------------------------------------------------------------------------------|
+| `--agent-run` | Revert everything that a run of an [AI agent](../customization/blame-context.md#-ai-agents) changed, instead of the transactions given |
+| `--conflict`  | A value changed since: `refuse` the revert (default), `skip` the value, or `overwrite` it          |
+| `--dry-run`   | Show what the revert would do without writing anything                                            |
+| `--force`     | Do not ask for confirmation (needed without interaction)                                          |
+
+The command checks no ability. It exits with `1` when the action cannot be reverted, `2` when an option is wrong.
 
 ## 📤 Export
 
@@ -442,7 +509,7 @@ graph, the counts and the authors of a history are not cached.
 
 ### Access Log
 
-The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+The access log tells who read or exported the audit: one line per request of the viewer (its reverts included) and of the export, at the
 `info` level, in a log channel of `config/logging.php`. It is off by default:
 
 ```dotenv
@@ -451,15 +518,16 @@ AUDITOR_VIEWER_ACCESS_LOG_CHANNEL=audit_access   # the default channel when empt
 ```
 
 ```
-Audit viewer request: auditor.export {"route":"auditor.export","route_params":[],"query":{"format":"csv","entity":"App-Models-Post","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
+Audit viewer request: auditor.export {"route":"auditor.export","method":"GET","route_params":[],"query":{"format":"csv","entity":"App-Models-Post","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
 ```
 
 The context holds:
 
 - `route` and `route_params`: the page (the model, the object id, the transaction or the user it shows);
+- `method`: `POST` for a revert, `GET` for its plan and for the other pages;
 - `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
-  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
-  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited model. A
+  replaced with `***`, and the `conflict` strategy that the form of a revert sends. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  `origin`, `when`, `sort`, `conflict` and `page` when the value is one they accept, `entity` when it names an audited model. A
   searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
 - `unknown_params`: the number of the other parameters, whose names are not logged either;
 - `status`: the status code of the response. A request refused by the middleware (a guest sent to the login page),
