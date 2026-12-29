@@ -17,6 +17,13 @@ of the MCP server filter the `agent` origin with `damienharper/auditor-mcp` 1.2.
 - **Viewer**: the author of such an action is told as "Agent “support” (for alice)". `$auditor->author($item)` returns
   that text, and `$auditor->user($item)` the name of the user alone: use the latter in an overridden
   `audit/user.blade.php`.
+- **`audit:doctor`** explains why changes are not audited, and exits with `1` when some cannot be (see
+  [Troubleshooting](troubleshooting.md)).
+- **Laravel Debugbar** 4, when it is installed, gets an **Auditor** tab: the writes of the request, and why some are not
+  audited. `'auditor' => false` in the `collectors` of `config/debugbar.php` turns it off.
+- The Eloquent provider fixes the entries that were missing, written twice or written for changes never committed in a few
+  cases (see its
+  [upgrade notes](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/upgrade)).
 
 ## ⬆️ Upgrading to 1.3
 

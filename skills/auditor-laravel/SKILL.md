@@ -297,6 +297,7 @@ role-checker, extra-data, blame-context)
 | `audit:export` | Export entries (`models` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:snapshot` | Record an `insert` entry for existing rows when auditing is added to a populated database (`models` or `--all`, `--batch-size`, `--force`, `--dry-run`) |
 | `audit:roots:rebuild` | Index existing entries under their roots after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`) |
+| `audit:doctor` | Explain why changes are not audited (`model` argument: column by column); exit 1 on an error, or when the given model is not audited. Writes nothing |
 | `audit:cache:clear` | Clear the viewer cache (`--entity=FQCN`) |
 | `audit:verify` | Verify the chained audit tables (`models` argument, `--from-last-seal`, `--anchor=FILE`, `--dispatch-events`, `--no-record`, `--format=text\|json`); stores a signed verification record per table unless `--no-record`; exit 1 on a finding, or when a record cannot be stored |
 | `audit:checkpoint` | Seal each chained audit table with a signed checkpoint of its last entry (`models` argument), then timestamp the checkpoints (`integrity.timestamp.authorities`); needs `integrity.signing_key`; a table that fails is reported and the others are still sealed (exit code 1) |
@@ -364,6 +365,17 @@ final class RenameUserTest extends TestCase
   no old/new: read it with `getAuditEntries()`.
 
 Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/testing
+
+## Why is a change not audited?
+
+1. `php artisan audit:doctor` (or `audit:doctor Post`), in the environment that has the problem.
+2. With `fruitcake/laravel-debugbar` 4, the "Auditor" tab of the request: the writes, the line they come from, and why
+   some have no entry (`warning`: probably a mistake).
+3. Never audited, whatever the configuration: query builder and raw SQL writes, `saveQuietly()` / `withoutEvents()` /
+   `WithoutModelEvents`, `attach()`/`detach()`/`sync()` without `->using()`, extra columns of a pivot, `MassPrunable`,
+   `$touches`, database cascades and triggers, a change after an observer returned `false`.
+
+Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/troubleshooting
 
 ## Common mistakes
 
