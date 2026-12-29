@@ -89,7 +89,7 @@ final class WriteRecorder
         foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
             $object = $frame['object'] ?? null;
             $touches = $touches || ($object instanceof Relation && 'touch' === $frame['function']);
-            if (null === $writer && !$touches && $this->isWriter($object, $frame['function'], $event->connection, $table)) {
+            if (null === $writer && $this->isWriter($object, $frame['function'], $event->connection, $table)) {
                 $writer = $object;
                 $function = $frame['function'];
             }

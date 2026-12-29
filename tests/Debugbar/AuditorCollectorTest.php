@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\Debugbar;
 
-use DebugBar\DataCollector\MessagesCollector;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Debugbar\AuditorCollector;
 use DH\AuditorLaravel\Debugbar\AuditorCollectorProvider;
@@ -90,21 +89,22 @@ final class AuditorCollectorTest extends TestCase
         $this->assertFalse($this->debugbar()->hasCollector('auditor'));
     }
 
-    #[DefineEnvironment('refuseTheCollector')]
     public function testTheConfigurationOfTheApplicationWins(): void
     {
-        $this->assertFalse($this->debugbar()->hasCollector('auditor'));
-        $this->assertTrue($this->debugbar()->hasCollector('other'));
+        // Testbench sets the environment once the packages are registered, an application before
+        $config = $this->app->make('config');
+        $config->set('debugbar.custom_collectors', ['App\OtherCollector' => true]);
+        new AuditorServiceProvider($this->app)->register();
+        $this->assertSame(['App\OtherCollector' => true, AuditorCollectorProvider::class => true], $config->get('debugbar.custom_collectors'));
+
+        $config->set('debugbar.custom_collectors', [AuditorCollectorProvider::class => false]);
+        new AuditorServiceProvider($this->app)->register();
+        $this->assertSame([AuditorCollectorProvider::class => false], $config->get('debugbar.custom_collectors'));
     }
 
     protected function turnTheTabOff(mixed $app): void
     {
         $app['config']->set('debugbar.collectors.auditor', false);
-    }
-
-    protected function refuseTheCollector(mixed $app): void
-    {
-        $app['config']->set('debugbar.custom_collectors', [AuditorCollectorProvider::class => false, OtherCollector::class => true]);
     }
 
     #[\Override]
@@ -128,16 +128,5 @@ final class AuditorCollectorTest extends TestCase
         $debugbar->boot();
 
         return $debugbar;
-    }
-}
-
-/**
- * @internal
- */
-final class OtherCollector extends MessagesCollector
-{
-    public function __construct()
-    {
-        parent::__construct('other');
     }
 }

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Console;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Console\DoctorCommand;
 use DH\AuditorLaravel\Tests\Debugbar\DiagnosticSchemaTrait;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Article;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Remark;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Tag;
+use DH\AuditorLaravel\Tests\Fixtures\Discovery\AbstractArticle;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\Broken;
 use DH\AuditorLaravel\Tests\Fixtures\History\Tag as HistoryTag;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
@@ -140,6 +142,27 @@ final class DoctorCommandTest extends TestCase
         $this->assertStringContainsString('"'.Broken::class.'" is skipped, its class cannot be loaded', $output);
     }
 
+    public function testAMarkedModelOutsideOfTheDiscoveredDirectories(): void
+    {
+        $file = app_path('Post.php');
+        $this->files[] = $file;
+        // the class is the one of the fixtures: only its name is read from the file
+        file_put_contents($file, '<?php namespace DH\AuditorLaravel\Tests\Fixtures; use Auditable; class Post extends Model {}');
+
+        [$code, $output] = $this->doctor();
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('"'.Post::class.'" has an #[Auditable] attribute but is not one of the audited models', $output);
+    }
+
+    public function testModelsThatCannotBeLoaded(): void
+    {
+        $this->app->make(EloquentProvider::class)->getConfiguration()->setEntities([AbstractArticle::class => []]);
+
+        [$code, $output] = $this->doctor('Article');
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('The audited models cannot be loaded', $output);
+    }
+
     public function testAStaleCacheOfTheModels(): void
     {
         $this->cache([Article::class, Post::class]);
@@ -156,12 +179,15 @@ final class DoctorCommandTest extends TestCase
 
     public function testAStaleConfigurationCache(): void
     {
-        $this->app->instance('config_loaded_from_cache', true);
         $cache = $this->app->getCachedConfigPath();
         $this->files[] = $cache;
         $this->files[] = config_path('auditor.php');
-        file_put_contents($cache, '<?php return [];');
         file_put_contents(config_path('auditor.php'), '<?php return [];');
+        [$code, $output] = $this->doctor();
+        $this->assertSame(0, $code, $output);
+
+        $this->app->instance('config_loaded_from_cache', true);
+        file_put_contents($cache, '<?php return [];');
         touch($cache, time() - 60);
 
         [$code, $output] = $this->doctor();

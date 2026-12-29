@@ -78,6 +78,14 @@ final class WriteRecorderTest extends TestCase
         $this->assertNotContains('views', $writes[1]->fields);
     }
 
+    public function testTheKeyOfAnAuditedChangeIsTheOneOfItsEntry(): void
+    {
+        $this->article->update(['title' => 'Changed']);
+        $this->article->id = 99;
+
+        $this->assertSame('1', $this->recorder->writes()[0]->id());
+    }
+
     public function testMutedEventsAreSuspicious(): void
     {
         $this->article->title = 'Quiet';
@@ -122,6 +130,40 @@ final class WriteRecorderTest extends TestCase
         $this->assertCount(2, $writes);
         $this->assertMissing($writes[0], 'UPDATE', Article::class, 'a query fires no model event');
         $this->assertSame(Outcome::Audited, $writes[1]->outcome);
+    }
+
+    public function testAnIncrementWithoutModelIsAQuery(): void
+    {
+        new Article()->increment('views');
+
+        [$write] = $this->recorder->writes();
+        $this->assertMissing($write, 'UPDATE', Article::class, 'a query fires no model event');
+    }
+
+    /**
+     * A listener that is not in the code of the application: the call stack goes on to the model.
+     */
+    public function testAQueryOnAnotherTableIsNotTheWriteOfTheModel(): void
+    {
+        Article::updating(DB::table('remarks')->truncate(...));
+        $this->article->update(['title' => 'Changed']);
+
+        $writes = $this->recorder->writes();
+        $this->assertCount(2, $writes);
+        $this->assertMissing($writes[0], 'DELETE', Remark::class, 'a query fires no model event');
+        $this->assertSame(Outcome::Audited, $writes[1]->outcome);
+    }
+
+    public function testAQueryOnTheRelatedModelsIsNotAWriteOfTheRelation(): void
+    {
+        $this->article->plainTags()->update(['name' => 'x']);
+        $this->assertSame([], $this->recorder->writes());
+
+        // The audited models are read again for each request
+        $this->recorder->reset();
+        $this->app->make(EloquentProvider::class)->getConfiguration()->setEntities([Tag::class => ['enabled' => true]]);
+        $this->article->plainTags()->update(['name' => 'y']);
+        $this->assertMissing($this->recorder->writes()[0], 'UPDATE', Tag::class, 'a query fires no model event');
     }
 
     public function testChoicesOfTheConfigurationAreExplained(): void
@@ -217,11 +259,15 @@ final class WriteRecorderTest extends TestCase
         DB::transaction(fn (): bool => $this->article->update(['title' => 'Kept']));
         DB::beginTransaction();
         Article::create(['title' => 'Rolled back']);
+        $this->article->update(['title' => 'Rolled back']);
         DB::rollBack();
+        $this->article->update(['title' => 'Last']);
         DB::commit();
 
-        [$kept, $rolledBack] = $this->recorder->writes();
+        [$kept, $rolledBack, $sameArticle, $last] = $this->recorder->writes();
         $this->assertSame(Outcome::Audited, $kept->outcome);
+        $this->assertSame(Outcome::Audited, $last->outcome);
+        $this->assertNotAudited($sameArticle, 'update', Article::class, 'its transaction was rolled back');
         $this->assertNotAudited($rolledBack, 'insert', Article::class, 'its transaction was rolled back');
     }
 
@@ -237,15 +283,20 @@ final class WriteRecorderTest extends TestCase
 
     public function testAnObserverThatReturnsFalseHidesTheChange(): void
     {
-        Event::forget('eloquent.updated: '.Article::class);
-        Article::updated(static fn (): bool => false);
+        Article::updated(static fn (Article $article): ?bool => 1 === $article->id ? false : null);
+        $other = Article::create(['title' => 'Other']);
+        $this->recorder->reset();
         $this->article->update(['title' => 'Hidden']);
         DB::transaction(fn (): bool => $this->article->update(['title' => 'Hidden too']));
 
+        $other->update(['title' => 'Seen']);
+        $this->article->delete();
+
         $writes = $this->recorder->writes();
-        $this->assertCount(2, $writes);
+        $this->assertCount(4, $writes);
         $this->assertMissing($writes[0], 'update', Article::class, 'no audit entry was written');
         $this->assertMissing($writes[1], 'update', Article::class, 'no audit entry was written');
+        $this->assertSame([Outcome::Audited, Outcome::Audited], [$writes[2]->outcome, $writes[3]->outcome]);
     }
 
     public function testTheNumberOfWritesIsLimited(): void
