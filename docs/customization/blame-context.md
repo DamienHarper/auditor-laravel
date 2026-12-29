@@ -87,10 +87,6 @@ listens to the tool events of `laravel/ai`.
 - The viewer tells « Agent “SupportAgent” (for julie@example.com) changed the status… », and the `agent` origin filters
   these actions.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
-- A change made later by a job that a tool dispatched is not attributed to the agent: it blames the user, in the `queue`
-  context of the worker.
-- A database transaction has one author: the context in force at its first change applies to all of it. Prompt an agent
-  outside of a transaction, otherwise its changes and those of your application are told as made by the same one.
 - A queued agent (`->queue()`) blames the user who queued it, as any [queued job](#-queued-jobs).
 
 **Agents outside of your application** (Claude, ChatGPT, an IDE…) reach it through your own MCP server
@@ -110,6 +106,20 @@ public function handle(Request $request, BlameContextStack $stack): Response
     );
 }
 ```
+
+### Limits
+
+- **A database transaction has one author.** The context in force at its first change applies to all of it. Prompt an
+  agent outside of a transaction, otherwise its changes and those of your application are told as made by the same one.
+- **What a job changes later is not attributed to the agent.** A job dispatched by a tool blames the user, in the `queue`
+  context of the worker.
+- **Agents outside of your application are not detected.** Without the context above, their changes are those of the user
+  or of the API client.
+- **Queries that send no model event are not audited**, in a tool as anywhere else: `Post::where(…)->update(…)`,
+  `DB::table()`, `saveQuietly()`.
+
+The [limits of the attribution](https://damienharper.github.io/auditor-docs/auditor/configuration/blame-context#limits-of-the-attribution)
+that do not depend on Laravel apply too: approvals, no filter by agent.
 
 ## 📖 Reading it back
 
