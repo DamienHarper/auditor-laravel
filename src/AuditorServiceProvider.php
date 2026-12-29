@@ -36,6 +36,7 @@ use DH\AuditorLaravel\Console\CleanAuditLogsCommand;
 use DH\AuditorLaravel\Console\ClearActivityCacheCommand;
 use DH\AuditorLaravel\Console\ClearModelsCommand;
 use DH\AuditorLaravel\Console\CreateCheckpointCommand;
+use DH\AuditorLaravel\Console\DoctorCommand;
 use DH\AuditorLaravel\Console\ExportAuditLogsCommand;
 use DH\AuditorLaravel\Console\GenerateIntegrityKeyCommand;
 use DH\AuditorLaravel\Console\InstallCommand;
@@ -45,6 +46,7 @@ use DH\AuditorLaravel\Console\RevertCommand;
 use DH\AuditorLaravel\Console\SnapshotCommand;
 use DH\AuditorLaravel\Console\UpdateSchemaCommand;
 use DH\AuditorLaravel\Console\VerifyAuditLogsCommand;
+use DH\AuditorLaravel\Debugbar\AuditorCollectorProvider;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\History\AuthorNameResolverInterface;
 use DH\AuditorLaravel\History\ChangeDescriberLocator;
@@ -76,6 +78,7 @@ use DH\AuditorLaravel\Viewer\ObjectExistence;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
 use DH\AuditorLaravel\Viewer\Overview;
 use DH\AuditorLaravel\Viewer\ViewableEntity;
+use Fruitcake\LaravelDebugbar\LaravelDebugbar;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory as GuzzleHttpFactory;
 use Illuminate\Cache\Repository as CacheRepository;
@@ -330,6 +333,13 @@ class AuditorServiceProvider extends ServiceProvider
 
         $this->registerViewerServices();
         $this->registerMcpServices();
+
+        // The "auditor" tab of Laravel Debugbar, when it is installed. It reads this option when it boots, after every
+        // package has registered; "debugbar.collectors.auditor" turns the tab off
+        if (class_exists(LaravelDebugbar::class)) {
+            $config = $this->app->make('config');
+            $config->set('debugbar.custom_collectors', (array) $config->get('debugbar.custom_collectors', []) + [AuditorCollectorProvider::class => true]);
+        }
     }
 
     public function boot(): void
@@ -395,6 +405,7 @@ class AuditorServiceProvider extends ServiceProvider
                 CreateCheckpointCommand::class,
                 GenerateIntegrityKeyCommand::class,
                 AdoptAuditLogsCommand::class,
+                DoctorCommand::class,
             ]);
 
             if ($mcp['enabled']) {

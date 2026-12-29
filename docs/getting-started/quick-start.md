@@ -70,6 +70,7 @@ $entries = Auditor::createQuery(Post::class)->execute();
 
 To read the history of a model, with the models attached to it, and who changed a field last, see
 [Histories](../histories.md); to assert in your tests what was recorded, see [Testing](../testing.md).
+When an entry is missing, `php artisan audit:doctor` tells why: see [Troubleshooting](../troubleshooting.md).
 What an entry records (operations, diffs, blame, transactions) is described in
 [Audit entries](https://damienharper.github.io/auditor-docs/auditor/concepts/entries).
 

@@ -33,6 +33,7 @@ slug: /
 - 🏷️ **Readable diffs** - `#[DiffLabel]` resolvers built by the container store labels next to the values
 - 📜 **Histories** - `$post->auditHistory()` reads a model with the models attached to it, `lastAuditChange()` who changed a field last, `<x-auditor::history>` shows it in your own pages
 - 🧪 **Test assertions** - `assertAuditCount()` and `assertAuditFieldChanged()` in the tests of your application
+- 🩺 **Diagnosis** - `php artisan audit:doctor` and a tab of Laravel Debugbar tell [why a change is not audited](troubleshooting.md)
 - 🔗 **Verifiable integrity** - Hash chain of the audit entries and signed checkpoints: `php artisan audit:verify` finds a modified, deleted or inserted entry (opt-in `integrity`)
 
 ## 🏗️ Architecture Overview
@@ -59,7 +60,7 @@ flowchart TB
         end
 
         subgraph COMMANDS["Artisan Commands"]
-            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:revert<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:integrity:adopt<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
+            CMD["audit:schema:update<br>audit:clean<br>audit:export<br>audit:snapshot<br>audit:roots:rebuild<br>audit:revert<br>audit:verify<br>audit:checkpoint<br>audit:integrity:keygen<br>audit:integrity:adopt<br>audit:doctor<br>audit:cache:clear<br>audit:mcp<br>auditor:install<br>auditor:cache / auditor:clear"]
         end
     end
 
@@ -107,6 +108,7 @@ flowchart TB
 - 🔧 [Customization](customization/index.md)
 - 📜 [Histories](histories.md)
 - 🧪 [Testing](testing.md)
+- 🩺 [Troubleshooting](troubleshooting.md)
 - 🧹 [Retention](maintenance/retention.md)
 - 📸 [Snapshots](maintenance/snapshots.md)
 - 📤 [Export](maintenance/export.md)

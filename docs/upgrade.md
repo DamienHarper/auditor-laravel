@@ -21,6 +21,13 @@ of the MCP server filter the `agent` origin with `damienharper/auditor-mcp` 1.2.
   [`viewer.revert_ability`](viewer/index.md#-reverting-an-action) is set; it stays read-only otherwise. An overridden
   `audit/transaction.blade.php` needs the button (`$canRevert`). Republish the assets
   (`php artisan vendor:publish --tag=auditor-assets --force`): `app.css` changed.
+- **`audit:doctor`** explains why changes are not audited, and exits with `1` when some cannot be (see
+  [Troubleshooting](troubleshooting.md)).
+- **Laravel Debugbar** 4, when it is installed, gets an **Auditor** tab: the writes of the request, and why some are not
+  audited. `'auditor' => false` in the `collectors` of `config/debugbar.php` turns it off.
+- The Eloquent provider fixes the entries that were missing, written twice or written for changes never committed in a few
+  cases (see its
+  [upgrade notes](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/upgrade)).
 
 ## ⬆️ Upgrading to 1.3
 
