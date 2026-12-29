@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Debugbar;
 
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryOutcome;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,6 +18,9 @@ final class RecordedWrite
 {
     /** Whether the transaction it was made in was rolled back, up to its level. */
     public bool $isRolledBack = false;
+
+    /** Number of rows whose changes are audited, when the write is a direct query audited by "auditor.direct_queries". */
+    public ?int $directChanges = null;
 
     /**
      * @param string       $type    operation, as in the audit entries, or the first word of a query
@@ -57,12 +62,26 @@ final class RecordedWrite
     }
 
     /**
+     * What "auditor.direct_queries" made of a write that fires no event. A reported one stays suspicious: its changes
+     * are not audited.
+     */
+    public function applyDirectQuery(DirectQueryEvent $event): void
+    {
+        if (DirectQueryOutcome::Audited === $event->outcome) {
+            [$this->outcome, $this->reason, $this->directChanges] = [Outcome::Audited, null, $event->changes];
+        } elseif (DirectQueryOutcome::NotAudited === $event->outcome) {
+            [$this->outcome, $this->reason] = [Outcome::Missing, 'direct_queries could not audit it: '.$event->reason];
+        }
+    }
+
+    /**
      * Settles what is still expected: no audit entry was dispatched.
      */
     public function settle(): void
     {
         // the entry is dispatched before it is written: a rollback removes it with the change
-        if ($this->outcome instanceof Outcome && (Outcome::Audited !== $this->outcome || !$this->isRolledBack)) {
+        $isPending = null !== $this->directChanges && 0 < $this->level;
+        if ($this->outcome instanceof Outcome && (Outcome::Audited !== $this->outcome || (!$this->isRolledBack && !$isPending))) {
             return;
         }
 

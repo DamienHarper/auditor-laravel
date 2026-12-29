@@ -64,6 +64,10 @@ return [
     'full_snapshot_on_remove' => false,                       // remove entries keep every audited column as "old"
     'skip_disabled_entities' => false,                        // no audit table for models disabled by configuration
     'batch_size' => 'auto',                                   // multi-row INSERTs by 500 unless something can read the "id"; 0: one INSERT each
+    'direct_queries' => 'ignore',                             // INSERT/UPDATE/DELETE without model event (query builder, SQL, saveQuietly()): 'warn' logs, 'audit' audits ("direct": true, SQL badge)
+    'direct_queries_max_rows' => 1000,                        // with 'audit': more rows changed = cannot be audited
+    'direct_queries_unsupported' => 'throw',                  // with 'audit': 'throw' (UnauditableQueryException) or 'log' (runs unaudited)
+    'direct_queries_log_channel' => null,                     // channel of config/logging.php for the warnings
     'compression' => false,                                   // MariaDB only: JSON COMPRESSED diffs/extra_data
     'entities' => [
         App\Models\User::class => [
@@ -75,6 +79,7 @@ return [
             'roots' => ['company'],                           // also in the history of its company
             'max_age' => 'P2Y', 'max_entries' => null,        // retention policy (audit:clean)
             'integrity' => null,                              // true/false: chain this model whatever integrity.enabled
+            'direct_queries' => null,                         // 'ignore', 'warn', 'audit' for this model; also #[Auditable(directQueries:)]
         ],
     ],
     'retention' => ['schedule' => null, 'default_max_age' => null], // cron: schedules audit:clean --policies
@@ -377,15 +382,18 @@ Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/testing
 1. `php artisan audit:doctor` (or `audit:doctor Post`), in the environment that has the problem.
 2. With `fruitcake/laravel-debugbar` 4, the "Auditor" tab of the request: the writes, the line they come from, and why
    some have no entry (`warning`: probably a mistake).
-3. Never audited, whatever the configuration: query builder and raw SQL writes, `saveQuietly()` / `withoutEvents()` /
-   `WithoutModelEvents`, `attach()`/`detach()`/`sync()` without `->using()`, extra columns of a pivot, `MassPrunable`,
-   `$touches`, database cascades and triggers, a change after an observer returned `false`.
+3. Only audited with `direct_queries` `'audit'` (never `upsert()`, refused): query builder and
+   raw SQL writes, `saveQuietly()` / `withoutEvents()` / `WithoutModelEvents`, `MassPrunable`, `$touches`.
+4. Never audited, whatever the configuration: `attach()`/`detach()`/`sync()` without `->using()`, extra columns of a pivot,
+   database cascades and triggers, a change after an observer returned `false`.
 
 Docs: https://damienharper.github.io/auditor-docs/auditor-laravel/troubleshooting
 
 ## Common mistakes
 
-- Expecting bulk queries (`Post::query()->update([...])`, `->delete()`) to be audited: they bypass model events.
+- Expecting bulk queries (`Post::query()->update([...])`, `->insert([...])`, `->delete()`) to be audited: they bypass model events (set
+  `direct_queries` to `'audit'`, for the model that needs it with `#[Auditable(directQueries: 'audit')]`).
+- Using `DatabaseTruncation` in tests, or data migrations, with `direct_queries` `'audit'`: disable auditing around them.
 - Many-to-many relations without a custom pivot model (`->using(PostTag::class)`): pivot changes are not audited.
 - Leaving the viewer without a `viewAudit` gate: per-model roles only apply to models that declare them.
 - Adding `#[Auditable]` in production without `php artisan optimize` (or `auditor:cache`) when the list is cached, or

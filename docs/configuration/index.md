@@ -37,6 +37,10 @@ return [
     'read_scope' => null,
     'full_snapshot_on_remove' => env('AUDITOR_FULL_SNAPSHOT_ON_REMOVE', false),
     'skip_disabled_entities' => env('AUDITOR_SKIP_DISABLED_ENTITIES', false),
+    'direct_queries' => env('AUDITOR_DIRECT_QUERIES', 'ignore'),
+    'direct_queries_max_rows' => env('AUDITOR_DIRECT_QUERIES_MAX_ROWS', 1000),
+    'direct_queries_unsupported' => env('AUDITOR_DIRECT_QUERIES_UNSUPPORTED', 'throw'),
+    'direct_queries_log_channel' => env('AUDITOR_DIRECT_QUERIES_LOG_CHANNEL'),
     'batch_size' => env('AUDITOR_BATCH_SIZE', 'auto'),
     'compression' => env('AUDITOR_COMPRESSION', false),
     'entities' => [],
@@ -445,6 +449,84 @@ so that auditing can be turned on at runtime. With this option (`AUDITOR_SKIP_DI
 > An audit table created before the option was turned on is left as it is: it is no longer cleaned by `audit:clean`
 > nor shown in the viewer. Clean or drop it yourself, or keep the model enabled while its history matters.
 
+### direct_queries / direct_queries_max_rows / direct_queries_unsupported / direct_queries_log_channel
+
+| Option                       | Type                        | Default    | Description                                                              |
+|------------------------------|-----------------------------|------------|--------------------------------------------------------------------------|
+| `direct_queries`             | `ignore`, `warn` or `audit` | `ignore`   | What to do with the `INSERT`, `UPDATE` and `DELETE` queries that fire no model event |
+| `direct_queries_max_rows`    | `int` (≥ 1)                 | `1000`     | With `audit`: a query that changes more rows cannot be audited           |
+| `direct_queries_unsupported` | `throw` or `log`            | `throw`    | With `audit`: what to do with a query that cannot be audited             |
+| `direct_queries_log_channel` | `?string`                   | `null`     | Channel of `config/logging.php` for the warnings (`null`: the default one) |
+
+auditor hears the events of the models. A query that changes their rows without these events is not audited by default:
+`Post::query()->where(…)->update([…])`, `Post::query()->insert([…])`, `$post->comments()->delete()`, `DB::table('posts')`,
+raw SQL, `saveQuietly()`.
+These options make auditor look at those **direct queries**:
+
+- `warn` logs a warning once such a query has changed rows, naming the table, the models, the number of rows and the SQL
+  (its literals replaced with `?`, its bindings left out);
+- `audit` audits the rows it changes: they are read before an `UPDATE` or a `DELETE` (locked with `FOR UPDATE`), after an
+  `UPDATE` or an `INSERT`, then written as the entries the models would have given, in the same transaction, marked
+  `"direct": true` (`$entry->isDirect()`). A query that cannot be audited is refused with an `UnauditableQueryException`
+  (`throw`), or runs without audit and is logged (`log`): more rows than `direct_queries_max_rows`, `upsert()`, several
+  tables, a CTE, `TRUNCATE`, `DB::unprepared()`, a model without a single primary key…
+
+```dotenv
+AUDITOR_DIRECT_QUERIES=audit
+AUDITOR_DIRECT_QUERIES_MAX_ROWS=5000
+AUDITOR_DIRECT_QUERIES_UNSUPPORTED=log
+AUDITOR_DIRECT_QUERIES_LOG_CHANNEL=audit
+```
+
+**Model by model.** A model can have its own mode, whatever the option says: its `direct_queries` option in
+[`entities`](#entities), or `#[Auditable(directQueries: 'audit')]`, the configuration winning. Leave `direct_queries` to
+`ignore` and set `audit` on the one model a bulk query changes: only the queries on its table are audited. The three other
+options are the same for every model.
+
+**In the viewer**, the actions of such queries carry an `SQL` badge, and their phrase, where it is plain text (the revisions
+list, the MCP server), ends with "(SQL query run without model events)". The viewer has no filter to list
+these actions only.
+
+**To count these queries**, or to alert on them, listen to the `DirectQueryEvent`, dispatched on Laravel's events once a
+query has run (its `sql` holds the literals of the query: do not log it as is where they may be secrets):
+
+```php
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
+use Illuminate\Support\Facades\Event;
+
+Event::listen(function (DirectQueryEvent $event): void {   // synchronous: never ShouldQueue
+    // $event->table, $event->entities, $event->outcome (Reported, Audited or NotAudited), $event->reason, $event->changes
+});
+```
+
+> [!WARNING]
+> Before turning on `audit`, know what it changes:
+>
+> - **Queries may be refused.** With `throw`, an unusual query on an audited table fails instead of running unaudited: run
+>   with `warn` first to find them, or use `log`.
+> - **`upsert()` is refused**, as every query that inserts some rows and changes others (`ON CONFLICT … DO UPDATE`,
+>   `ON DUPLICATE KEY UPDATE`, `REPLACE`, `MERGE`): use `updateOrCreate()`. On MySQL, so are `insertOrIgnore()` of several
+>   rows, and `insertUsing()` with `innodb_autoinc_lock_mode = 2` (the default of MySQL 8).
+> - **Not looked at**: the queries on the pivot tables of many-to-many relations, triggers, foreign key cascades, and SQL
+>   run on the PDO itself.
+> - **On PostgreSQL**, `DB::getPdo()->lastInsertId()` without sequence name gives the id of the audit entry after an
+>   `insert()` run outside of a transaction, as after the save of a model: use `insertGetId()`.
+> - **Migrations and seeders** run on the same connection: a data migration on an audited table is audited, or refused
+>   beyond `direct_queries_max_rows`. Disable auditing for the model around it
+>   (`app(EloquentProvider::class)->getConfiguration()->disableAuditFor(Post::class)`, then `enableAuditFor()`).
+> - **`DatabaseTruncation`** truncates the audited tables between two tests: see [Testing](../testing.md#direct-queries).
+> - **The cost**: one read for a `DELETE`, two for an `UPDATE`, one or two for an `INSERT` on MySQL (none on PostgreSQL,
+>   SQLite and MariaDB, whose `RETURNING` gives the rows), and locks held until the end of the transaction. About
+>   0.1 ms per row of a bulk query on MySQL and PostgreSQL, 0.4 to 1.5 ms more for a query that changes one row.
+>
+> [Direct queries](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/direct-queries)
+> of the Eloquent provider tells how queries are recognized, everything that is refused, every limit and the measures.
+
+- The values are read in any case; an empty string means the default, and `false` is `ignore`. Anything else throws when
+  the application boots.
+- The option is read when the application boots: the queries of a model are only watched if the option, or the one of a
+  model, was not `ignore` then.
+
 ### batch_size
 
 | Type                    | Default  | Description                                                       |
@@ -542,6 +624,7 @@ converts the columns back, without losing data.
 | `max_age`         | `?string` | `null` | Retention: entries older than this ISO 8601 duration are deleted by `audit:clean` (see [Retention](../maintenance/retention.md)) |
 | `max_entries`     | `?int`   | `null`  | Retention: only the N most recent entries are kept by `audit:clean` (digits accepted) |
 | `integrity`       | `?bool`  | `null`  | Chains the entries of the model whatever `integrity.enabled` (`null`: `#[Auditable(integrity:)]`, then `integrity.enabled`; see [Integrity](../maintenance/integrity.md)) |
+| `direct_queries`  | `?string` | `null` | `ignore`, `warn` or `audit` for the direct queries on its table (`null`: `#[Auditable(directQueries:)]`, then the [`direct_queries`](#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel) option) |
 
 **Audited columns.** A column is audited when it is not in the global `ignored_columns`, not in the model
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the

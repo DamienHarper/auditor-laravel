@@ -74,6 +74,20 @@ The `max_age` and `max_entries` options of the model in `entities` override them
 disables the attribute value). An invalid value throws when the attribute is read (at the first change of the model,
 or by `audit:clean`), while an invalid option throws when the configuration is loaded.
 
+### Direct Queries
+
+`directQueries` tells what to do with the `INSERT`, `UPDATE` and `DELETE` queries that change the model without
+its events (`Post::query()->update([…])`, raw SQL, `saveQuietly()`): `'ignore'`, `'warn'` or `'audit'`, whatever
+[`direct_queries`](index.md#direct_queries--direct_queries_max_rows--direct_queries_unsupported--direct_queries_log_channel)
+says:
+
+```php
+#[Auditable(directQueries: 'audit')]
+class Price extends Model {}
+```
+
+The `direct_queries` option of the model in `entities` overrides it.
+
 ## 🚫 #[Ignore]
 
 Excludes a field from the audit: its changes are not recorded. Eloquent attributes are not PHP properties: put the

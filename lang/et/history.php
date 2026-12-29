@@ -54,4 +54,7 @@ return [
         'object' => '{entity} „{label}“ juures',
     ],
     'more_changes' => '{count, plural, one {# muu muudatus} other {# muud muudatust}}',
+    'note' => [
+        'direct' => '(SQL-päring, käivitatud ilma mudeli sündmusteta)',
+    ],
 ];

@@ -1,0 +1,2 @@
+{{-- Badge of an action, or of an entry, made by an INSERT, UPDATE or DELETE that fires no model event (direct_queries). --}}<span class="dh:inline-flex dh:h-5 dh:items-center dh:rounded-full dh:border dh:border-dashed dh:border-dh-border dh:px-2 dh:font-mono dh:text-[11px] dh:text-dh-muted-foreground"
+      title="{{ __('auditor::viewer.audit.history.direct_help') }}" data-dh-auditor-direct>{{ __('auditor::viewer.audit.history.direct') }}</span>

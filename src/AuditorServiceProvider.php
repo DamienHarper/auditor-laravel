@@ -21,6 +21,7 @@ use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
 use DH\Auditor\Mcp\Options as McpOptions;
 use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Model\RetentionPolicy;
+use DH\Auditor\Provider\Eloquent\Auditing\DirectQuery\DirectQueryEvent;
 use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
@@ -60,6 +61,7 @@ use DH\AuditorLaravel\Http\Controllers\ViewerController;
 use DH\AuditorLaravel\Integrity\CheckpointPublishers;
 use DH\AuditorLaravel\Integrity\LazyTimestampAuthority;
 use DH\AuditorLaravel\Label\DiffLabelResolverLocator;
+use DH\AuditorLaravel\Logging\ChannelLogger;
 use DH\AuditorLaravel\Mcp\PhraserHistoryDescriber;
 use DH\AuditorLaravel\Schema\UpdateSchemaAfterMigrations;
 use DH\AuditorLaravel\Security\IpAnonymizingSecurityProvider;
@@ -168,6 +170,11 @@ class AuditorServiceProvider extends ServiceProvider
                 $event->setPayload($copy->getPayload());
             });
 
+            // what became of a direct query (auditor.direct_queries), for Event::listen(DirectQueryEvent::class, …)
+            $dispatcher->addListener(DirectQueryEvent::class, static function (DirectQueryEvent $event): void {
+                Container::getInstance()->make('events')->dispatch($event);
+            });
+
             // A checkpoint is committed when it is dispatched: "auditor.integrity.anchor" copies it outside of the
             // database, then Event::listen(CheckpointCreatedEvent::class, …) publishes it. The copy is made first, so
             // that a listener of the application that fails does not skip it, and its failure is thrown after them, so
@@ -259,6 +266,7 @@ class AuditorServiceProvider extends ServiceProvider
             $config = $this->app->make('config')->get('auditor');
             $viewer = self::viewerOptions($config['viewer'] ?? false);
             $integrity = self::integrityOptions($config['integrity'] ?? null);
+            $directQueries = self::directQueriesOptions($config);
 
             return new EloquentProviderConfiguration([
                 'table_prefix' => (string) ($config['table_prefix'] ?? ''),
@@ -272,6 +280,9 @@ class AuditorServiceProvider extends ServiceProvider
                 'skip_disabled_entities' => true === filter_var($config['skip_disabled_entities'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
                 'batch_size' => $this->batchSize($config['batch_size'] ?? null),
                 'compression' => true === filter_var($config['compression'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE),
+                'direct_queries' => $directQueries['mode'],
+                'direct_queries_max_rows' => $directQueries['max_rows'],
+                'direct_queries_unsupported' => $directQueries['unsupported'],
                 'entities' => $this->auditedEntities($config),
                 'viewer' => ['enabled' => $viewer['enabled'], 'page_size' => $viewer['page_size']],
                 'storage_mapper' => $config['storage_mapper'] ?? null,
@@ -295,6 +306,7 @@ class AuditorServiceProvider extends ServiceProvider
             $provider->setDiffLabelResolverLocator(new DiffLabelResolverLocator());
 
             $config = $this->app->make('config')->get('auditor');
+            $provider->setLogger(new ChannelLogger(self::directQueriesOptions($config)['log_channel']));
 
             // Register storage service
             $storageConnectionName = $config['storage_connection'] ?? $config['connection'] ?? null;
@@ -659,6 +671,51 @@ class AuditorServiceProvider extends ServiceProvider
         $normalized['verify'] = ['schedule' => $verifySchedule, 'from_last_seal' => $fromLastSeal, 'record' => $record];
 
         return $normalized;
+    }
+
+    /**
+     * The options of the direct queries, the INSERT, UPDATE and DELETE statements that change audited models without their
+     * events: "direct_queries" ("ignore", "warn" or "audit"; false is "ignore"), "direct_queries_max_rows" (a positive
+     * integer, digits accepted), "direct_queries_unsupported" ("throw" or "log") and "direct_queries_log_channel" (null:
+     * the default channel). Null and an empty string (an environment variable set to nothing) mean the default.
+     *
+     * @param array<mixed> $config the "auditor" configuration
+     *
+     * @return array{mode: string, max_rows: int<1, max>, unsupported: string, log_channel: null|string}
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function directQueriesOptions(array $config): array
+    {
+        $maxRows = $config['direct_queries_max_rows'] ?? '';
+        $maxRows = '' === $maxRows ? 1_000 : $maxRows;
+        // leading zeros are accepted, a number over PHP_INT_MAX is not
+        if (\is_string($maxRows) && ctype_digit($maxRows) && (string) (int) $maxRows === mb_ltrim($maxRows, '0')) {
+            $maxRows = (int) $maxRows;
+        }
+
+        if (!\is_int($maxRows) || $maxRows < 1) {
+            throw new \InvalidArgumentException('The "auditor.direct_queries_max_rows" option must be an integer greater than or equal to 1.');
+        }
+
+        $unsupported = $config['direct_queries_unsupported'] ?? '';
+        $unsupported = '' === $unsupported ? EloquentProviderConfiguration::DIRECT_QUERIES_UNSUPPORTED_THROW : $unsupported;
+        $unsupported = \is_string($unsupported) ? mb_strtolower(mb_trim($unsupported)) : null;
+        if (!\in_array($unsupported, [EloquentProviderConfiguration::DIRECT_QUERIES_UNSUPPORTED_THROW, EloquentProviderConfiguration::DIRECT_QUERIES_UNSUPPORTED_LOG], true)) {
+            throw new \InvalidArgumentException('The "auditor.direct_queries_unsupported" option must be "throw" or "log".');
+        }
+
+        $channel = $config['direct_queries_log_channel'] ?? '';
+        if (!\is_string($channel)) {
+            throw new \InvalidArgumentException('The "auditor.direct_queries_log_channel" option must be the name of a channel of config/logging.php, or null.');
+        }
+
+        return [
+            'mode' => self::directQueriesMode($config['direct_queries'] ?? null, '"auditor.direct_queries" option') ?? EloquentProviderConfiguration::DIRECT_QUERIES_IGNORE,
+            'max_rows' => $maxRows,
+            'unsupported' => $unsupported,
+            'log_channel' => '' === $channel ? null : $channel,
+        ];
     }
 
     /**
@@ -1354,6 +1411,11 @@ class AuditorServiceProvider extends ServiceProvider
             throw new \InvalidArgumentException(\sprintf('The "integrity" option of model "%s" must be a boolean or null.', $entity));
         }
 
+        // its direct queries, whatever "auditor.direct_queries" (null: #[Auditable(directQueries:)])
+        if (\array_key_exists('direct_queries', $options)) {
+            $options['direct_queries'] = self::directQueriesMode($options['direct_queries'], \sprintf('"direct_queries" option of model "%s"', $entity));
+        }
+
         if (\array_key_exists('max_entries', $options)) {
             $options['max_entries'] = $maxEntries;
         }
@@ -1482,6 +1544,23 @@ class AuditorServiceProvider extends ServiceProvider
         }
 
         throw new \InvalidArgumentException('The "auditor.batch_size" option must be "auto" or an integer greater than or equal to 0.');
+    }
+
+    /**
+     * What to do with the direct queries, for the provider or for a model: null when it is not set.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function directQueriesMode(mixed $value, string $option): ?string
+    {
+        $mode = \is_string($value) ? mb_strtolower(mb_trim($value)) : $value;
+
+        return match (true) {
+            null === $mode, '' === $mode => null,
+            false === $mode => EloquentProviderConfiguration::DIRECT_QUERIES_IGNORE,
+            \in_array($mode, [EloquentProviderConfiguration::DIRECT_QUERIES_IGNORE, EloquentProviderConfiguration::DIRECT_QUERIES_WARN, EloquentProviderConfiguration::DIRECT_QUERIES_AUDIT], true) => $mode,
+            default => throw new \InvalidArgumentException(\sprintf('The %s must be "ignore", "warn", "audit" or null.', $option)),
+        };
     }
 
     /**

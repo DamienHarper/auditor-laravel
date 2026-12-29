@@ -113,7 +113,9 @@ final readonly class HistoryPhraser
             $fragments[] = $this->unreadable($item);
         }
 
-        return new Phrase($fragments, $icon ?? $fragments[0]->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        $isDirect = array_any($item->entries, static fn (Entry $entry): bool => $entry->isDirect());
+
+        return new Phrase($fragments, $icon ?? $fragments[0]->icon, $this->trans('list.separator'), $this->trans('list.and'), $isDirect ? $this->trans('note.direct') : null);
     }
 
     /**
@@ -160,7 +162,7 @@ final readonly class HistoryPhraser
 
         $others = array_values(array_filter($phrase->fragments, static fn (Fragment $fragment): bool => !$concerns($fragment)));
 
-        return new Phrase([...$first, ...$others], $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        return new Phrase([...$first, ...$others], $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'), $phrase->note);
     }
 
     /**
@@ -189,7 +191,7 @@ final readonly class HistoryPhraser
         // the changes left out (a fragment may tell several: a summary, merged elements), or the fragments without any
         $kept[] = new Fragment([new TextPart($this->trans('more_changes', ['%count%' => \count($others) > 0 ? \count($others) : $count - $fragments]))], $others);
 
-        return new Phrase($kept, $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        return new Phrase($kept, $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'), $phrase->note);
     }
 
     /**

@@ -169,6 +169,8 @@ return [
                 'agent' => 'Tehisintellekti agendi kutsutud tööriist, toimingu kasutaja jaoks',
                 'system' => 'Pole guardi, käsku ega töö konteksti: järjekorratöö, skript, ajastatud ülesanne, külalise päring…',
             ],
+            'direct' => 'SQL',
+            'direct_help' => 'Muudetud INSERT-, UPDATE- või DELETE-päringuga, mis ei käivita mudeli sündmusi (päringukoostaja, SQL, saveQuietly()…), salvestatud valikuga direct_queries',
         ],
         'action' => [
             'title' => 'Toiming :date',
