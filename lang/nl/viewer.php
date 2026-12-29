@@ -216,6 +216,7 @@ return [
             ],
             'obstacle' => [
                 'conflict' => 'gewijzigd sinds deze actie.',
+                'replaced' => 'het is sindsdien verwijderd, een ander object heeft nu zijn identificatie.',
                 'object_missing' => 'het object bestaat niet meer.',
                 'masked_value' => 'de vroegere waarde is gemaskeerd in de audit.',
                 'unreadable_value' => 'de vroegere waarde kan niet uit de audit worden gelezen.',

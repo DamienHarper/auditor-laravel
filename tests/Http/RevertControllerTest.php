@@ -6,9 +6,11 @@ namespace DH\AuditorLaravel\Tests\Http;
 
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
+use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\RangeFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Query;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\Auditor\Revert\Obstacle;
 use DH\Auditor\Revert\ObstacleKind;
 use DH\Auditor\Revert\Reference;
@@ -256,6 +258,32 @@ final class RevertControllerTest extends TestCase
         // the kind alone does not tell which object is not audited
         $notAudited = new Obstacle(ObstacleKind::NotAudited, new Reference(Post::class, '1'), 'Note#1, linked to it, is not audited.');
         $this->assertSame(['Note#1, linked to it, is not audited.'], array_column($this->app->make(ActionReverts::class)->obstacles([$notAudited], $this->app->make(Reader::class)), 'reason'));
+    }
+
+    /**
+     * The values of an object created again come from its whole history.
+     */
+    public function testTheValuesThatTheReadScopeHidesAreNotShown(): void
+    {
+        $this->editPost('Hidden');
+        $hash = $this->editPost('Edited');
+        $last = $this->latestEntry(Post::class)->id;
+        $reverts = $this->app->make(ActionReverts::class);
+        $reader = $this->app->make(Reader::class);
+        $refused = new Obstacle(ObstacleKind::Rejected, new Reference(Post::class, '1'), 'Post#1: "Hidden" is refused.');
+        $read = static fn (): array => [
+            array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $reader)[0]['changes']),
+            $reverts->obstacles([$refused], $reader)[0]['reason'],
+        ];
+        $shown = [[['"Edited"', '"Hidden"']], $refused->message];
+        $this->assertSame($shown, $read());
+
+        foreach ([[0, $shown], [$last, [[['***', '***']], null]]] as [$from, $expected]) {
+            $this->app->make(EloquentProvider::class)->getConfiguration()->setReadScope(static function (Query $query) use ($from): void {
+                $query->addFilter(new RangeFilter(Query::ID, $from));
+            });
+            $this->assertSame($expected, $read());
+        }
     }
 
     public function testARowThatRefersToAnObjectToDelete(): void

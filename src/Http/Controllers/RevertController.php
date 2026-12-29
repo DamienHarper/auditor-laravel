@@ -108,7 +108,7 @@ final readonly class RevertController
             'hash' => $hash,
             'strategy' => $strategy->value,
             'strategies' => array_column(ConflictStrategy::cases(), 'value'),
-            'operations' => $plan instanceof RevertPlan ? $this->reverts->operations($plan) : [],
+            'operations' => $plan instanceof RevertPlan ? $this->reverts->operations($plan, $this->reader) : [],
             'obstacles' => $plan instanceof RevertPlan ? $this->reverts->obstacles($plan->obstacles, $this->reader) : [],
             'overwritten' => $this->reverts->obstacles($overwritten, $this->reader),
             'notices' => $this->reverts->obstacles($notices, $this->reader),

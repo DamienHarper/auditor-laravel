@@ -216,6 +216,7 @@ return [
             ],
             'obstacle' => [
                 'conflict' => 'muudetud pärast seda tegevust.',
+                'replaced' => 'see on vahepeal kustutatud, selle identifikaator on nüüd teisel objektil.',
                 'object_missing' => 'objekti enam ei ole.',
                 'masked_value' => 'selle endine väärtus on auditis varjatud.',
                 'unreadable_value' => 'selle endist väärtust ei saa auditist lugeda.',
