@@ -128,7 +128,7 @@ final class QueueBlame
         }
 
         // contexts pushed by the job and left on the stack go with its own, so that they do not leak into the next job
-        ContextUnwinder::unwindTo($this->configuration->getBlameContextStack(), $ended['context']);
+        $this->configuration->getBlameContextStack()->popTo($ended['context']);
     }
 
     /**

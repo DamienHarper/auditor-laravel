@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DH\AuditorLaravel\Tests\Http;
 
+use DH\Auditor\Blame\BlameContext;
+use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\History\HistoryItem;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Filter\SimpleFilter;
@@ -463,6 +465,24 @@ final class ViewerControllerTest extends TestCase
         $action = $this->firstAction((string) $this->viewer('/audit/'.self::POST)->assertOk()->getContent());
         $this->assertStringNotContainsString('data-dh-auditor-details-src', $action, 'No action to load the details from.');
         $this->assertStringContainsString('<table', $action, 'The details are in the list.');
+    }
+
+    public function testTheChangesOfAnAgent(): void
+    {
+        $post = $this->as(7, 'alice', static fn (): Post => Post::create(['title' => 'Draft']));
+        $context = BlameContext::agent('support', 'RenamePost', 'call_1', 'run_1');
+        $this->as(7, 'alice', fn () => $this->app->make(BlameContextStack::class)->run($context, static fn (): bool => $post->update(['title' => 'Published'])));
+
+        $this->viewer('/audit/'.self::POST.'/'.$post->id.'?origin=agent')
+            ->assertOk()
+            ->assertSee('<option value="agent" selected', false)
+            ->assertSee('Agent “support” (for alice)')
+            ->assertSee('via agent · support · RenamePost')
+            ->assertSeeText('changed Title: Draft → Published')
+            ->assertDontSee('created Post')
+        ;
+        $this->viewer('/audit/user/7')->assertOk()->assertSee('<title>alice · auditor</title>', false);
+        $this->viewer('/audit/'.self::POST.'/'.$post->id.'/revisions')->assertOk()->assertSee('via agent · support · RenamePost');
     }
 
     public function testObjectHistory(): void

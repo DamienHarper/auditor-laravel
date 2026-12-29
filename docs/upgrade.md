@@ -8,8 +8,15 @@ description: "Upgrade notes of auditor-laravel between minor versions: dependenc
 
 ## ⬆️ Upgrading to 1.4
 
-1.4 needs `damienharper/auditor-eloquent-provider` 1.4, and no schema change.
+1.4 needs `damienharper/auditor-eloquent-provider` 1.4 and `damienharper/auditor` 5.4, and no schema change. The tools
+of the MCP server filter the `agent` origin with `damienharper/auditor-mcp` 1.2.
 
+- **AI agents**: with `laravel/ai`, the changes made by the tools of an agent are written in an `agent` blame context
+  (see [AI agents](customization/blame-context.md#-ai-agents)); the blamed user does not change. Their origin is
+  `BlameOrigin::Agent`, no longer the web request: a `match` on the origin needs that case, or a `default` arm.
+- **Viewer**: the author of such an action is told as "Agent “support” (for alice)". `$auditor->author($item)` returns
+  that text, and `$auditor->user($item)` the name of the user alone: use the latter in an overridden
+  `audit/user.blade.php`.
 - **`audit:doctor`** explains why changes are not audited, and exits with `1` when some cannot be (see
   [Troubleshooting](troubleshooting.md)).
 - **Laravel Debugbar** 4, when it is installed, gets an **Auditor** tab: the writes of the request, and why some are not

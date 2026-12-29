@@ -90,13 +90,13 @@ written by your own code: see [Phrases](#-phrases). The objects they name link t
 The history of one object and of the models attached to it (`#[AuditRoot]`, `roots` model option, see
 [Histories](../histories.md)), newest first, grouped by day:
 
-- one row per action: icon, author (linked to their actions), phrase, time, origin (Web, Command line, System),
+- one row per action: icon, author (linked to their actions), phrase, time, origin (Web, Command line, AI agent, System),
   blame context and, when the author was impersonated, who impersonated them; the whole row leads to the action page,
   the objects it names to their own history; its details list every change with its raw field and values (long texts
   compared word by word; a text shows between quotes only when it would be misread without them: empty, with spaces at
   its ends, or looking like a number, a boolean or null), the transaction and the blame, and link to the action page;
 - **filters**: who, what (`insert`, `update`, `remove`, `associate`, `dissociate`), field (needs native JSON search),
-  origin (`http`, `console`, `system`), when (last 7, 30 or 90 days), and, when models can be attached, with or without
+  origin (`http`, `console`, `agent`, `system`), when (last 7, 30 or 90 days), and, when models can be attached, with or without
   them;
 - **Show older actions** reads the next `page_size` actions through a cursor (`?after=`): a link, which `viewer.js`
   loads in place; the header counts the actions of the history;
@@ -108,8 +108,9 @@ The history of one object and of the models attached to it (`#[AuditRoot]`, `roo
 /audit/App-Models-Post/42?origin=console&when=30&attached=0
 ```
 
-The origin of an action comes from its blame context: `console` for an Artisan command, `system` for a queued job
-(the `queue` context) and for anything else without HTTP request.
+The origin of an action comes from its blame context: `console` for an Artisan command, `agent` for a tool of an
+AI agent (see [AI agents](../customization/blame-context.md#-ai-agents)), `system` for a queued job (the `queue` context)
+and for anything else without HTTP request.
 
 Only the `view` role of the object's class is checked: its history shows the entries of the attached models even to a
 reader who cannot view their class (their links to their own history are hidden).
@@ -724,7 +725,9 @@ $this->app->extend(ObjectUrlResolverInterface::class, fn (ObjectUrlResolverInter
 ### Authors
 
 The author is the name recorded with the change ("User 42" when only the user id was recorded); without user,
-"Command line" (an Artisan command), "Anonymous user" (a web request) or "System" (anything else, queued jobs included).
+"Command line" (an Artisan command), "Anonymous user" (a web request) or "System" (anything else, queued jobs included). An action of an
+[AI agent](../customization/blame-context.md#-ai-agents) is told as the agent, for its user: "Agent “support” (for
+alice)"; `$auditor->user($item)` gives the name of the user alone.
 
 To show the current name of a user, bind `DH\AuditorLaravel\History\AuthorNameResolverInterface` to your
 implementation: it returns the name, or null for a user that no longer exists ("Deleted user"). It is called once per
@@ -746,6 +749,7 @@ functions of the bundle), which an overridden view can use:
 | `$auditor->phraseText($item)` | the same phrase as plain text |
 | `$auditor->shorten($item, $n)` | the first `$n` fragments of a phrase, followed by "and 4 other changes" |
 | `$auditor->author($item)` | the author of an action |
+| `$auditor->user($item)` | the user of an action, without the AI agent that acted for them, or null |
 | `$auditor->context($item, $rootClass, $rootId)` | what an action was done on ("on Post “Why audit?”") when it changes the fields of one object only, or null |
 | `$auditor->entityName($class, $count = 1)` | the name of a model (`auditor::fields`, key FQCN), or its short class name |
 | `$auditor->objectUrl($reference)` | where an object reference leads (`ObjectUrl`), or null |

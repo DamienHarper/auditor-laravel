@@ -47,6 +47,8 @@ return [
         'anonymous' => 'Анонимный пользователь',
         'deleted' => 'Удалённый пользователь',
         'unknown' => 'Пользователь {id}',
+        'agent' => 'Агент «{agent}»',
+        'agent_for' => 'Агент «{agent}» (для {user})',
     ],
     'context' => [
         'object' => 'в {entity} «{label}»',

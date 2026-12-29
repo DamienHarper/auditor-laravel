@@ -12,11 +12,15 @@ use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\AuditorLaravel\AuditorServiceProvider;
+use DH\AuditorLaravel\Blame\AgentBlame;
+use DH\AuditorLaravel\Tests\Fixtures\Agents\RenamePost;
+use DH\AuditorLaravel\Tests\Fixtures\Agents\SupportAgent;
 use DH\AuditorLaravel\Tests\Fixtures\Post;
 use DH\AuditorLaravel\Tests\Fixtures\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Laravel\Ai\Events\InvokingTool;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -132,6 +136,8 @@ final class AuditingTest extends TestCase
     {
         $stack = $this->app->make(BlameContextStack::class);
         $stack->push(new BlameContext('import'));
+        $agentBlame = $this->app->make(AgentBlame::class);
+        $agentBlame->onInvokingTool(new InvokingTool('run', 'call', new SupportAgent(), new RenamePost(), []));
         Post::create(['title' => 'Previous operation']);
         $preparedStatements = new \ReflectionProperty(EloquentProvider::class, 'preparedStatements');
         $provider = $this->app->make(EloquentProvider::class);
@@ -141,6 +147,7 @@ final class AuditingTest extends TestCase
 
         $this->assertTrue($stack->isEmpty());
         $this->assertSame([], $preparedStatements->getValue($provider));
+        $this->assertSame([], new \ReflectionProperty(AgentBlame::class, 'tools')->getValue($agentBlame));
     }
 
     /**

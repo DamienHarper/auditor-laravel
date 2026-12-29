@@ -1,6 +1,6 @@
 ---
 name: auditor-laravel
-description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x (>= 5.2) and auditor-eloquent-provider 1.x (>= 1.2). Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages, the read-only MCP server for AI assistants and asserting audit entries in application tests.
+description: Use when adding audit logs or a model change history to a Laravel application with damienharper/auditor-laravel 1.x, on top of auditor 5.x (>= 5.4) and auditor-eloquent-provider 1.x (>= 1.4). Covers install, config/auditor.php, model attributes, the audit viewer and its access control (viewAudit gate, roles), custom user, security and role providers, extra data, blame contexts, Artisan commands, histories in your pages, the read-only MCP server for AI assistants and asserting audit entries in application tests.
 ---
 
 # auditor-laravel (Laravel audit logs, 1.x)
@@ -13,9 +13,9 @@ The work is split over three packages; auditor-laravel requires the other two:
 
 | Package | Role |
 |---|---|
-| `damienharper/auditor` (5.x, >= 5.2) | Core: `Auditor`, `Configuration`, attributes (`DH\Auditor\Attribute\*`), `Entry` model, blame, events |
-| `damienharper/auditor-eloquent-provider` (1.x, >= 1.2) | `EloquentProvider`: change detection, audit tables, `Reader`, retention, snapshot and export services |
-| `damienharper/auditor-laravel` (1.x) | Laravel wiring (`config/auditor.php`), user/security/role providers from Auth and Gate, viewer at `/audit`, export, Artisan commands, console and queue blame, scheduled retention, Blade component, test assertions |
+| `damienharper/auditor` (5.x, >= 5.4) | Core: `Auditor`, `Configuration`, attributes (`DH\Auditor\Attribute\*`), `Entry` model, blame, events |
+| `damienharper/auditor-eloquent-provider` (1.x, >= 1.4) | `EloquentProvider`: change detection, audit tables, `Reader`, retention, snapshot and export services |
+| `damienharper/auditor-laravel` (1.x) | Laravel wiring (`config/auditor.php`), user/security/role providers from Auth and Gate, viewer at `/audit`, export, Artisan commands, console, queue and AI agent blame, scheduled retention, Blade component, test assertions |
 
 Full documentation: https://damienharper.github.io/auditor-docs/auditor-laravel
 
@@ -25,7 +25,7 @@ Run `composer show damienharper/auditor-laravel` (or read `composer.lock`). This
 
 | auditor-laravel | auditor | auditor-eloquent-provider | PHP | Laravel |
 |---|---|---|---|---|
-| 1.x | >= 5.2 | 1.x (>= 1.2) | >= 8.4, `ext-intl` | 13 |
+| 1.x | >= 5.4 | 1.x (>= 1.4) | >= 8.4, `ext-intl` | 13 |
 
 auditor-laravel requires Symfony ^8.1 components, which only Laravel 13 accepts: Laravel 12 and older cannot install it.
 
@@ -278,6 +278,8 @@ Blame context ("how" a change was made, stored in the `via` key of the `blame` J
 
 - Artisan commands are blamed automatically: user = command name, `via` = `console`;
 - queued jobs (not `sync`) run in a `queue` context and blame the user who dispatched them (`blame_job_dispatcher`);
+- Laravel AI: the changes made by the tools of an agent get `via` = `agent` (its name, the tool, the call, the
+  invocation) automatically; the person it acts for stays the blamed user;
 - your code: inject `DH\Auditor\Blame\BlameContextStack` and wrap the work in
   `$stack->run(new BlameContext('import', 'Batch #42'), fn () => $importer->run())`.
 

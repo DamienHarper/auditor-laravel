@@ -1,7 +1,7 @@
 @extends($auditor->layout())
 
 @php
-    $name = $latest ? $auditor->author($auditor->historyItem($latest)) : $id;
+    $name = ($latest ? $auditor->user($auditor->historyItem($latest)) : null) ?? $id;
     $userClass = $latest ? $auditor->userClass($latest->userFqdn) : null;
     $option = static fn (string $filter, string $value): string => __('auditor::viewer.audit.history.filter.option', ['filter' => __('auditor::viewer.'.$filter), 'value' => __('auditor::viewer.'.$value)]);
 @endphp

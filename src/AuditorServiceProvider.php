@@ -27,6 +27,7 @@ use DH\Auditor\Provider\Eloquent\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Eloquent\Persistence\Schema\SchemaManager;
 use DH\Auditor\Provider\Eloquent\Service\AuditingService;
 use DH\Auditor\Provider\Eloquent\Service\StorageService;
+use DH\AuditorLaravel\Blame\AgentBlame;
 use DH\AuditorLaravel\Blame\ConsoleBlame;
 use DH\AuditorLaravel\Blame\QueueBlame;
 use DH\AuditorLaravel\Console\AdoptAuditLogsCommand;
@@ -97,6 +98,14 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Ai\Events\AgentFailed;
+use Laravel\Ai\Events\AgentPrompted;
+use Laravel\Ai\Events\AgentStreamed;
+use Laravel\Ai\Events\InvokingTool;
+use Laravel\Ai\Events\PromptingAgent;
+use Laravel\Ai\Events\StreamingAgent;
+use Laravel\Ai\Events\ToolFailed;
+use Laravel\Ai\Events\ToolInvoked;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -226,6 +235,7 @@ class AuditorServiceProvider extends ServiceProvider
 
         // Blame contexts: the stack of the core configuration, the console and the queue
         $this->app->singleton(BlameContextStack::class, fn (): BlameContextStack => $this->app->make(AuditorConfiguration::class)->getBlameContextStack());
+        $this->app->singleton(AgentBlame::class, fn (): AgentBlame => new AgentBlame($this->app->make(BlameContextStack::class)));
         $this->app->singleton(ConsoleBlame::class, fn (): ConsoleBlame => new ConsoleBlame(
             $this->app->make(AuditorConfiguration::class),
             $this->app->make(QueueBlame::class),
@@ -474,15 +484,25 @@ class AuditorServiceProvider extends ServiceProvider
 
             // Long-running workers must not carry over stale prepared statements nor pending buffers
             $this->app->make(EloquentProvider::class)->reset();
+            // An agent whose stream the previous job stopped reading does not tell its end
+            $this->app->make(AgentBlame::class)->reset();
             // Laravel has hydrated the Context of the job before (its listener is registered first)
             $this->app->make(QueueBlame::class)->onJobProcessing($event, $this->app->make(ContextRepository::class));
         });
         $events->listen([JobProcessed::class, JobExceptionOccurred::class, JobFailed::class], [QueueBlame::class, 'onJobEnded']);
 
+        // The tool of an AI agent is blamed for its changes, with the user the agent acts for (Laravel AI is optional:
+        // these events are only dispatched when it is installed)
+        $events->listen([PromptingAgent::class, StreamingAgent::class], [AgentBlame::class, 'onAgentStarting']);
+        $events->listen(InvokingTool::class, [AgentBlame::class, 'onInvokingTool']);
+        $events->listen([ToolInvoked::class, ToolFailed::class], [AgentBlame::class, 'onToolEnded']);
+        $events->listen([AgentPrompted::class, AgentStreamed::class, AgentFailed::class], [AgentBlame::class, 'onAgentEnded']);
+
         // Octane: nothing of an operation leaks into the next one (the class names are strings: Octane is optional)
         $events->listen(self::OCTANE_OPERATIONS, function (): void {
             $this->app->make(EloquentProvider::class)->reset();
             $this->app->make(BlameContextStack::class)->reset();
+            $this->app->make(AgentBlame::class)->reset();
         });
     }
 

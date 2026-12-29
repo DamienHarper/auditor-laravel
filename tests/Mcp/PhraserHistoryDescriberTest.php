@@ -46,7 +46,17 @@ final class PhraserHistoryDescriberTest extends TestCase
         $this->assertStringStartsWith('2026-12-01 10:00:00 UTC · System · ', $line);
     }
 
-    private function item(?string $userId = '7'): HistoryItem
+    public function testTheAgentIsToldWithoutTheNameOfItsUser(): void
+    {
+        $line = new PhraserHistoryDescriber($this->app->make(HistoryPhraser::class), new Options(exposeUsername: false))->describe($this->item(blame: ['username' => 'alice', 'via' => ['type' => 'agent', 'label' => 'support']]));
+
+        $this->assertStringStartsWith('2026-12-01 10:00:00 UTC · Agent “support” (for user #7) · ', $line);
+    }
+
+    /**
+     * @param array<string, mixed> $blame
+     */
+    private function item(?string $userId = '7', array $blame = ['username' => 'alice']): HistoryItem
     {
         $entry = Entry::fromArray([
             'id' => 1,
@@ -56,7 +66,7 @@ final class PhraserHistoryDescriberTest extends TestCase
             'transaction_id' => 'T1',
             'diffs' => json_encode(['source' => ['id' => '1', 'class' => Post::class, 'label' => 'Post #1', 'table' => 'posts'], 'changes' => ['title' => ['old' => 'Hello', 'new' => 'Hello world']]], JSON_THROW_ON_ERROR),
             'blame_id' => $userId,
-            'blame' => null === $userId ? null : json_encode(['username' => 'alice'], JSON_THROW_ON_ERROR),
+            'blame' => null === $userId ? null : json_encode($blame, JSON_THROW_ON_ERROR),
             'created_at' => new \DateTimeImmutable('2026-12-01 10:00:00', new \DateTimeZone('UTC')),
             'entity' => Post::class,
         ]);
