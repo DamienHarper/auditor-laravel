@@ -204,6 +204,15 @@ nothing is written and the new plan is shown.
   `web` group.
 - With cached routes, run `php artisan route:cache` again after setting the option.
 
+### Limits of the page
+
+- **One action at a time.** Everything a run of an AI agent changed can only be reverted with the command.
+- **All of the action, or nothing**: the user cannot choose the objects or the attributes to put back.
+- **The ability** gives all the reverts of the actions the user sees: there is no right per model, and no second person to
+  approve.
+- **Some reasons are in English**, whatever the language of the viewer: the ones given by the database or by a listener.
+- **What happened outside of the database is not undone**, and the page does not tell it (an e-mail, a payment).
+
 What can be reverted, and the limits, are described in the documentation of the
 [Eloquent provider](https://damienharper.github.io/auditor-docs/auditor-eloquent-provider/providers/eloquent/revert).
 
