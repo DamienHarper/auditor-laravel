@@ -6,15 +6,18 @@ namespace DH\AuditorLaravel\Console;
 
 use DH\Auditor\Auditor;
 use DH\Auditor\Provider\Eloquent\Auditing\NotAuditedReason;
+use DH\Auditor\Provider\Eloquent\Configuration;
 use DH\Auditor\Provider\Eloquent\Diagnostic\Check;
 use DH\Auditor\Provider\Eloquent\Diagnostic\Doctor;
 use DH\Auditor\Provider\Eloquent\Diagnostic\Finding;
 use DH\Auditor\Provider\Eloquent\Diagnostic\ModelReport;
 use DH\Auditor\Provider\Eloquent\Diagnostic\Severity;
+use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Discovery\ModelDiscovery;
 use DH\AuditorLaravel\Tests\Console\DoctorCommandTest;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
@@ -85,14 +88,54 @@ class DoctorCommand extends Command
         $this->components->info('No error found.');
         $this->line([
             '  An entry is still missing? The auditor never sees:',
-            '    - the statements of the query builder (Post::query()->update()) nor raw SQL: only the events of the models,',
-            '    - saveQuietly(), withoutEvents() and the other methods that mute these events,',
+            ...$this->directQueryLimits($auditor, $model),
+            '    - what the database changes by itself (triggers, foreign key cascades), nor SQL run on the PDO connection itself,',
             '    - a change after an observer returned false from created(), updated() or deleted(),',
             '    - the changes of a transaction that is not committed,',
             '    - what a process started before the last deployment does: restart the queue workers and Octane.',
         ]);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * What is not audited of the queries that fire no model event, as the "direct_queries" options tell.
+     *
+     * @return list<string>
+     */
+    private function directQueryLimits(Auditor $auditor, ?string $model): array
+    {
+        /** @var EloquentProvider $provider */
+        $provider = $auditor->getProvider(EloquentProvider::class);
+
+        /** @var Configuration $configuration */
+        $configuration = $provider->getConfiguration();
+
+        $models = array_filter(array_keys($configuration->getEntities()), $provider->isAudited(...));
+        // the direct queries on a pivot table are never looked at
+        $audited = array_filter($models, static fn (string $name): bool => !is_subclass_of($name, Pivot::class) && Configuration::DIRECT_QUERIES_AUDIT === $configuration->getDirectQueries($name));
+
+        $limits = [];
+        if ([] !== array_diff(null === $model ? $models : [$model], $audited)) {
+            $limits = [
+                '    - the statements of the query builder (Post::query()->update()) nor raw SQL: only the events of the models,',
+                '    - saveQuietly(), withoutEvents() and the other methods that mute these events,',
+                [] === $audited
+                    ? '      unless the "direct_queries" option is "audit",'
+                    : '      except on the tables "direct_queries" audits,',
+            ];
+        }
+
+        if ([] !== $audited) {
+            $limits[] = '    - the pivot tables changed without the methods of their relation, nor bulk loads (COPY, LOAD DATA),';
+        }
+
+        if ([] !== $audited && Configuration::DIRECT_QUERIES_UNSUPPORTED_LOG === $configuration->getDirectQueriesUnsupported()) {
+            $limits[] = '    - the queries "direct_queries" cannot audit: with "direct_queries_unsupported" set to "log", they run, and';
+            $limits[] = '      only a warning is logged,';
+        }
+
+        return $limits;
     }
 
     /**
