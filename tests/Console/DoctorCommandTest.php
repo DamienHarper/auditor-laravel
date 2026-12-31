@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace DH\AuditorLaravel\Tests\Console;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Provider\Eloquent\Configuration as EloquentProviderConfiguration;
 use DH\Auditor\Provider\Eloquent\EloquentProvider;
 use DH\AuditorLaravel\AuditorServiceProvider;
 use DH\AuditorLaravel\Console\DoctorCommand;
 use DH\AuditorLaravel\Tests\Debugbar\DiagnosticSchemaTrait;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Article;
+use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\ArticleTag;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Remark;
 use DH\AuditorLaravel\Tests\Fixtures\Diagnostic\Tag;
 use DH\AuditorLaravel\Tests\Fixtures\Discovery\AbstractArticle;
@@ -61,6 +63,54 @@ final class DoctorCommandTest extends TestCase
         $this->assertStringContainsString(Tag::class, $output);
         $this->assertStringContainsString('No error found.', $output);
         $this->assertStringContainsString('restart the queue workers and Octane', $output);
+        $this->assertStringContainsString('the statements of the query builder', $output);
+        $this->assertStringContainsString('unless the "direct_queries" option is "audit"', $output);
+        $this->assertStringNotContainsString('the pivot tables', $output);
+        $this->assertStringNotContainsString('direct_queries_unsupported', $output);
+    }
+
+    public function testDirectQueriesAuditedForEveryModel(): void
+    {
+        $this->directQueries('audit', [Article::class => [], Remark::class => ['enabled' => false, 'direct_queries' => 'ignore']]);
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringNotContainsString('the statements of the query builder', $output);
+        $this->assertStringNotContainsString('saveQuietly()', $output);
+        $this->assertStringNotContainsString('direct_queries', $output);
+        $this->assertStringContainsString('the pivot tables changed without the methods of their relation', $output);
+        $this->assertStringContainsString('what the database changes by itself', $output);
+    }
+
+    public function testDirectQueriesAuditedForSomeModels(): void
+    {
+        $this->directQueries('ignore', [Article::class => ['direct_queries' => 'audit'], Remark::class => ['direct_queries' => 'warn']]);
+
+        $exception = 'except on the tables "direct_queries" audits';
+        $this->assertStringContainsString($exception, $this->doctor()[1]);
+        $this->assertStringContainsString($exception, $this->doctor(Remark::class)[1]);
+        $this->assertStringNotContainsString('the statements of the query builder', $this->doctor(Article::class)[1]);
+    }
+
+    public function testDirectQueriesOnAPivotTableAreNeverAudited(): void
+    {
+        $this->directQueries('audit', [Article::class => [], ArticleTag::class => []]);
+        $this->assertStringContainsString('except on the tables "direct_queries" audits', $this->doctor()[1]);
+        $this->assertStringNotContainsString('the statements of the query builder', $this->doctor(Article::class)[1]);
+
+        $this->assertStringContainsString('the statements of the query builder', $this->doctor(ArticleTag::class)[1]);
+    }
+
+    public function testDirectQueriesThatCannotBeAuditedAreOnlyLogged(): void
+    {
+        $this->app->make('config')->set('auditor.direct_queries_unsupported', 'log');
+
+        $this->directQueries('audit', [Article::class => []]);
+        $this->assertStringContainsString('with "direct_queries_unsupported" set to "log"', $this->doctor()[1]);
+
+        $this->directQueries('warn', [Article::class => []]);
+        $this->assertStringNotContainsString('direct_queries_unsupported', $this->doctor()[1]);
     }
 
     public function testAnErrorFails(): void
@@ -208,6 +258,22 @@ final class DoctorCommandTest extends TestCase
         touch($cache, time() + 60);
         [, $output] = $this->doctor();
         $this->assertStringNotContainsString('config/auditor.php changed', $output);
+    }
+
+    /**
+     * @param array<class-string, array<string, mixed>> $entities
+     */
+    private function directQueries(string $mode, array $entities): void
+    {
+        $config = $this->app->make('config');
+        $config->set('auditor.direct_queries', $mode);
+        $config->set('auditor.entities', $entities);
+        foreach ([EloquentProviderConfiguration::class, EloquentProvider::class, Auditor::class] as $service) {
+            $this->app->forgetInstance($service);
+        }
+
+        // registers itself on the auditor
+        $this->app->make(EloquentProvider::class);
     }
 
     /**
