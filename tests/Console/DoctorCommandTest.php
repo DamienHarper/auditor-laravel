@@ -290,7 +290,7 @@ final class DoctorCommandTest extends TestCase
 
     private function discover(string ...$directories): void
     {
-        $this->app->make('config')->set('auditor.discover', array_map(static fn (string $directory): string => __DIR__.'/../Fixtures/'.$directory, $directories));
+        $this->app->make('config')->set('auditor.discover', \array_map(static fn (string $directory): string => __DIR__.'/../Fixtures/'.$directory, $directories));
     }
 
     /**

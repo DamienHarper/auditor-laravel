@@ -135,7 +135,7 @@ final class DirectQueriesTest extends TestCase
         $this->assertTrue($this->getAuditEntries(Post::class, 1, 'update')[0]->isDirect());
         $this->assertFalse($this->getAuditEntries(Post::class, 1, 'insert')[0]->isDirect());
         $this->assertSame([], $this->logged);
-        $this->assertSame([[DirectQueryOutcome::Audited, 2], [DirectQueryOutcome::Audited, 1]], array_map(static fn (DirectQueryEvent $event): array => [$event->outcome, $event->changes], $events->getArrayCopy()));
+        $this->assertSame([[DirectQueryOutcome::Audited, 2], [DirectQueryOutcome::Audited, 1]], \array_map(static fn (DirectQueryEvent $event): array => [$event->outcome, $event->changes], $events->getArrayCopy()));
     }
 
     #[DefineEnvironment('audit')]
@@ -150,7 +150,7 @@ final class DirectQueriesTest extends TestCase
         $this->assertAuditFieldChanged(Post::class, 'title', null, 'Fourth', id: 4);
         $this->assertAuditFieldChanged(Post::class, 'title', null, 'Fifth', id: 5);
         $this->assertTrue($this->getAuditEntries(Post::class, 5, 'insert')[0]->isDirect());
-        $this->assertSame([[DirectQueryOutcome::Audited, 2], [DirectQueryOutcome::Audited, 1]], array_map(static fn (DirectQueryEvent $event): array => [$event->outcome, $event->changes], $events->getArrayCopy()));
+        $this->assertSame([[DirectQueryOutcome::Audited, 2], [DirectQueryOutcome::Audited, 1]], \array_map(static fn (DirectQueryEvent $event): array => [$event->outcome, $event->changes], $events->getArrayCopy()));
     }
 
     #[DefineEnvironment('audit')]

@@ -69,7 +69,7 @@ final class AdoptAuditLogsCommand extends Command implements Isolatable
         }
 
         /** @var list<string> $models */
-        $models = array_values(array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
+        $models = array_values(\array_map(static fn (string $model): string => mb_ltrim($model, '\\'), array_filter((array) $this->argument('models'), \is_string(...))));
 
         try {
             $tables = $manager->getChainedTables($models);

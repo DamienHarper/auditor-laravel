@@ -47,7 +47,7 @@ final class RebuildRootsCommand extends Command implements Isolatable
     public function handle(EloquentProvider $provider): int
     {
         /** @var list<string> $entities */
-        $entities = array_values(array_map(static fn (string $entity): string => mb_ltrim($entity, '\\'), array_filter((array) $this->option('entity'), \is_string(...))));
+        $entities = array_values(\array_map(static fn (string $entity): string => mb_ltrim($entity, '\\'), array_filter((array) $this->option('entity'), \is_string(...))));
         $dryRun = true === $this->option('dry-run');
 
         try {

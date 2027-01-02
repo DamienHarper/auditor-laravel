@@ -231,7 +231,7 @@ final class ExportControllerTest extends TestCase
         $this->as(8, 'bob', static fn (): Post => Post::create(['title' => 'Second']));
 
         $rows = $this->ndjson($this->get('/audit/export'));
-        $this->assertSame(['7'], array_map(static fn (array $row): string => (string) $row['blame_id'], $rows));
+        $this->assertSame(['7'], \array_map(static fn (array $row): string => (string) $row['blame_id'], $rows));
     }
 
     #[DefineEnvironment('refuseThePostsInTheReadScope')]
@@ -354,7 +354,7 @@ final class ExportControllerTest extends TestCase
      */
     private function entitiesAndTypes(array $rows): array
     {
-        return array_map(static function (array $row): array {
+        return \array_map(static function (array $row): array {
             $diffs = \is_array($row['diffs'] ?? null) ? $row['diffs'] : [];
 
             return [match (true) {

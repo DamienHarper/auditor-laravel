@@ -69,7 +69,7 @@ final class SnapshotCommandTest extends TestCase
         $this->assertCount(4, $entries);
         $snapshots = $entries->filter(static fn (object $entry): bool => str_contains((string) $entry->diffs, '"snapshot":true'));
         $this->assertCount(3, $snapshots);
-        $this->assertNotContains((string) $audited->id, $snapshots->pluck('object_id')->map(strval(...))->all());
+        $this->assertNotContains((string) $audited->id, $snapshots->pluck('object_id')->map(\strval(...))->all());
         // two batches, a transaction id each
         $this->assertCount(2, $snapshots->pluck('transaction_id')->unique());
         // blamed on the command

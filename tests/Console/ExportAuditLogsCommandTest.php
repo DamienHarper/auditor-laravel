@@ -64,7 +64,7 @@ final class ExportAuditLogsCommandTest extends TestCase
 
         $entries = $this->ndjson(['--anonymize' => false]);
 
-        $this->assertSame([['update', (string) $post->id], ['insert', (string) $post->id], ['insert', (string) $user->id]], array_map(
+        $this->assertSame([['update', (string) $post->id], ['insert', (string) $post->id], ['insert', (string) $user->id]], \array_map(
             static fn (array $entry): array => [$entry['type'], (string) $entry['object_id']],
             $entries,
         ));
@@ -240,7 +240,7 @@ final class ExportAuditLogsCommandTest extends TestCase
         // without models, the models the user may not view are left out, and listed on the error output
         $output = new BufferedConsoleOutput();
         $this->assertSame(0, Artisan::call('audit:export', [], $output));
-        $this->assertSame([(string) $user->id], array_column(array_map(static fn (string $line): array => (array) json_decode($line, true), array_values(array_filter(explode("\n", $output->fetch())))), 'object_id'));
+        $this->assertSame([(string) $user->id], array_column(\array_map(static fn (string $line): array => (array) json_decode($line, true), array_values(array_filter(explode("\n", $output->fetch())))), 'object_id'));
         $this->assertSame(\sprintf('Left out, you may not view their entries: %s.', Post::class), mb_trim($output->getErrorOutput()->fetch()));
         // nothing to say when every model can be read
         $this->assertSame(0, Artisan::call('audit:export', ['models' => [User::class]], $output));
@@ -273,7 +273,7 @@ final class ExportAuditLogsCommandTest extends TestCase
     {
         $this->assertSame(0, Artisan::call('audit:export', $arguments));
 
-        return array_values(array_map(
+        return array_values(\array_map(
             static fn (string $line): array => (array) json_decode($line, true, 512, JSON_THROW_ON_ERROR),
             array_filter(explode("\n", Artisan::output())),
         ));

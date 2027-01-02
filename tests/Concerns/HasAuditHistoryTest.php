@@ -61,7 +61,7 @@ final class HasAuditHistoryTest extends TestCase
 
         $this->assertSame(
             [[Post::class, 'update'], [RootedNote::class, 'insert'], [Post::class, 'insert']],
-            array_map(static fn (Entry $entry): array => [$entry->entity, $entry->type], $page->entries),
+            \array_map(static fn (Entry $entry): array => [$entry->entity, $entry->type], $page->entries),
         );
         $this->assertFalse($page->hasMore);
         // options of the root query
@@ -94,7 +94,7 @@ final class HasAuditHistoryTest extends TestCase
         $this->assertSame([Post::class, RootedNote::class], Auditor::getReadableEntities());
 
         $page = Auditor::find(new EntryCriteria(entities: [RootedNote::class]), 10);
-        $this->assertSame([RootedNote::class], array_map(static fn (Entry $entry): ?string => $entry->entity, $page->entries));
+        $this->assertSame([RootedNote::class], \array_map(static fn (Entry $entry): ?string => $entry->entity, $page->entries));
         $this->assertFalse($page->hasMore());
     }
 

@@ -527,7 +527,7 @@ final class IntegrityCommandsTest extends TestCase
                 ->expectsOutputToContain('anchor_unavailable')
                 ->assertExitCode(1)
             ;
-            $this->assertSame([\sprintf('The anchored copy "%s.missing" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', self::anchorPath())], array_map(static fn (Violation $violation): string => $violation->message, $reports[1]->getViolations()), 'The report of the event says it.');
+            $this->assertSame([\sprintf('The anchored copy "%s.missing" does not exist, although the table has checkpoints: they were never published, or the copy was deleted.', self::anchorPath())], \array_map(static fn (Violation $violation): string => $violation->message, $reports[1]->getViolations()), 'The report of the event says it.');
             $this->assertSame(1, Artisan::call('audit:verify', ['--anchor' => self::anchorPath().'.missing', '--format' => 'json']));
             $json = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
             $this->assertIsArray($json);
@@ -542,7 +542,7 @@ final class IntegrityCommandsTest extends TestCase
                 ->expectsOutputToContain('anchor_unavailable')
                 ->assertExitCode(1)
             ;
-            $this->assertSame([\sprintf('The anchored copy "%s.broken" cannot be read: the table was verified without it.', self::anchorPath())], array_map(static fn (Violation $violation): string => $violation->message, $reports[2]->getViolations()));
+            $this->assertSame([\sprintf('The anchored copy "%s.broken" cannot be read: the table was verified without it.', self::anchorPath())], \array_map(static fn (Violation $violation): string => $violation->message, $reports[2]->getViolations()));
 
             // a copy that holds the checkpoints
             file_put_contents(self::anchorPath().'.broken', '');
@@ -588,7 +588,7 @@ final class IntegrityCommandsTest extends TestCase
                 ->expectsOutputToContain('1 checkpoint(s) of "posts_audit"')
                 ->assertExitCode(0)
             ;
-            $this->assertSame([1], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
+            $this->assertSame([1], \array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
             $this->artisan('audit:checkpoint')
                 ->doesntExpectOutputToContain('checkpoint(s) of')
                 ->assertExitCode(0)
@@ -649,7 +649,7 @@ final class IntegrityCommandsTest extends TestCase
             $checkpoints = $manager->getCheckpoints('posts_audit');
             $this->assertCount(1, $checkpoints);
             $this->assertTrue($checkpoints[0]->isTimestampedBy('fake'));
-            $this->assertSame([$checkpoints[0]->id], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
+            $this->assertSame([$checkpoints[0]->id], \array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, new NdjsonCheckpointLog(self::anchorPath())->read()));
         } finally {
             @unlink(self::anchorPath());
         }

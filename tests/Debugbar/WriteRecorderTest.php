@@ -70,7 +70,7 @@ final class WriteRecorderTest extends TestCase
         $writes = $this->recorder->writes();
         $this->assertSame(
             ['insert', 'update', 'update', 'remove', 'update', 'remove'],
-            array_map(static fn (RecordedWrite $write): string => $write->type, $writes),
+            \array_map(static fn (RecordedWrite $write): string => $write->type, $writes),
         );
         foreach ($writes as $write) {
             $this->assertSame(Outcome::Audited, $write->outcome);
@@ -211,7 +211,7 @@ final class WriteRecorderTest extends TestCase
         $writes = $this->recorder->writes();
         $this->assertSame(
             ['associate', 'associate', 'update', 'dissociate'],
-            array_map(static fn (RecordedWrite $write): string => $write->type, $writes),
+            \array_map(static fn (RecordedWrite $write): string => $write->type, $writes),
         );
         $this->assertSame(Outcome::Audited, $writes[0]->outcome);
         $this->assertSame(['tags'], $writes[0]->fields);

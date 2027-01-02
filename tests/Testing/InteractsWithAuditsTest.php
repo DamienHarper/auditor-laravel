@@ -51,13 +51,13 @@ final class InteractsWithAuditsTest extends TestCase
         $entries = $this->getAuditEntries(Post::class);
         $this->assertSame(
             [['remove', (string) $post->id], ['update', (string) $post->id], ['insert', (string) $other->id], ['insert', (string) $post->id]],
-            array_map(static fn (Entry $entry): array => [$entry->type, $entry->objectId], $entries),
+            \array_map(static fn (Entry $entry): array => [$entry->type, $entry->objectId], $entries),
         );
         $this->assertSame(Post::class, $entries[0]->entity);
 
-        $this->assertSame(['remove', 'update', 'insert'], array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries($post)));
-        $this->assertSame(['remove', 'update', 'insert'], array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries(Post::class, $post->id)));
-        $this->assertSame(['remove', 'update', 'insert'], array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries('\\'.Post::class, (string) $post->id)));
+        $this->assertSame(['remove', 'update', 'insert'], \array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries($post)));
+        $this->assertSame(['remove', 'update', 'insert'], \array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries(Post::class, $post->id)));
+        $this->assertSame(['remove', 'update', 'insert'], \array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries('\\'.Post::class, (string) $post->id)));
         $this->assertCount(2, $this->getAuditEntries(Post::class, type: 'insert'));
         $this->assertCount(1, $this->getAuditEntries($post, type: 'update'));
     }
@@ -74,7 +74,7 @@ final class InteractsWithAuditsTest extends TestCase
             ['type' => 'associate', 'created_at' => '2000-01-01 00:00:00.000000'] + $entry,
         ]);
 
-        $this->assertSame(['remove', 'update', 'insert', 'associate'], array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries($post)));
+        $this->assertSame(['remove', 'update', 'insert', 'associate'], \array_map(static fn (Entry $entry): string => $entry->type, $this->getAuditEntries($post)));
     }
 
     public function testTheEntriesAreCounted(): void

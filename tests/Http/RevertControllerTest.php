@@ -74,7 +74,7 @@ final class RevertControllerTest extends TestCase
         $url = '/audit/transaction/'.$hash;
         $this->get($url)->assertOk()->assertSee('href="http://localhost'.$url.'/revert"', false);
         $page = $this->get($url.'/revert')->assertOk();
-        $cells = array_map(static fn (Node $cell): string => mb_trim((string) $cell->textContent), \array_slice(iterator_to_array($this->document($page)->querySelectorAll('tbody td')), 0, 5));
+        $cells = \array_map(static fn (Node $cell): string => mb_trim((string) $cell->textContent), \array_slice(iterator_to_array($this->document($page)->querySelectorAll('tbody td')), 0, 5));
         $this->assertSame(['Change', 'Post #1', 'Title', '"Edited"', '"First"'], $cells);
         $this->assertSame('Edited', $this->titleOfThePost(), 'Nothing is written before the confirmation');
 
@@ -276,7 +276,7 @@ final class RevertControllerTest extends TestCase
         $reader = $this->app->make(Reader::class);
         $refused = new Obstacle(ObstacleKind::Rejected, new Reference(Post::class, '1'), 'Post#1: "Hidden" is refused.');
         $read = static fn (): array => [
-            array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $reader)[0]['changes']),
+            \array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $reader)[0]['changes']),
             $reverts->obstacles([$refused], $reader)[0]['reason'],
         ];
         $shown = [[['"Edited"', '"Hidden"']], $refused->message];

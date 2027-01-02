@@ -41,7 +41,7 @@ final readonly class DatabaseIdentifier
             $connections[spl_object_id($connection)] = $connection;
         }
 
-        return hash('xxh128', serialize(array_map($this->describe(...), array_values($connections))));
+        return hash('xxh128', serialize(\array_map($this->describe(...), array_values($connections))));
     }
 
     /**
@@ -74,11 +74,11 @@ final readonly class DatabaseIdentifier
             $write = \is_array($configuration['write'] ?? null) ? $configuration['write'] : [];
             foreach (isset($write[0]) ? $write : [$write] as $server) {
                 $server = \is_array($server) ? [...$configuration, ...$server] : $configuration;
-                $servers[] = array_map(static fn (string $option): mixed => $server[$option] ?? null, self::OPTIONS);
+                $servers[] = \array_map(static fn (string $option): mixed => $server[$option] ?? null, self::OPTIONS);
             }
         }
 
-        $own = array_map($connection->getConfig(...), self::OPTIONS);
+        $own = \array_map($connection->getConfig(...), self::OPTIONS);
 
         return \in_array($own, $servers, true) ? $servers : [...$servers, $own];
     }

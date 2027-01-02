@@ -120,7 +120,7 @@ final readonly class LogViewerAccess
             'format' => \in_array($value, AuditExporter::FORMATS, true),
             'type', 'what' => TransactionType::tryFrom($value) instanceof TransactionType,
             'origin' => BlameOrigin::tryFrom($value) instanceof BlameOrigin,
-            'when' => \in_array($value, array_map(strval(...), HistoryFilters::PERIODS), true),
+            'when' => \in_array($value, \array_map(\strval(...), HistoryFilters::PERIODS), true),
             'sort' => EntitySort::tryFrom($value) instanceof EntitySort,
             'page' => 1 === preg_match('/^\d{1,9}$/D', $value),
             'entity' => \array_key_exists(UrlHelper::paramToNamespace($value), $this->provider->getConfiguration()->getEntities()),
