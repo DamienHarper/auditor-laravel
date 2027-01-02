@@ -55,7 +55,7 @@ final class ExportAuditLogsCommand extends Command
             return self::FAILURE;
         }
 
-        $models = array_values(array_unique(array_map(
+        $models = array_values(array_unique(\array_map(
             static fn (string $model): string => mb_ltrim($model, '\\'),
             array_filter((array) $this->argument('models'), \is_string(...)),
         )));

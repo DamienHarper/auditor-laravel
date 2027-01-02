@@ -71,7 +71,7 @@ final class ViewerIntegrityTest extends TestCase
     public function testTheHomePageListsTheChainedTables(): void
     {
         $tables = $this->page('/audit')->querySelectorAll('[data-dh-auditor-integrity-table]');
-        $this->assertSame(['posts_audit'], array_map(static fn (Element $node): ?string => $node->getAttribute('data-dh-auditor-integrity-table'), iterator_to_array($tables)), 'the users are not chained');
+        $this->assertSame(['posts_audit'], \array_map(static fn (Element $node): ?string => $node->getAttribute('data-dh-auditor-integrity-table'), iterator_to_array($tables)), 'the users are not chained');
         $table = $tables->item(0);
         $this->assertInstanceOf(Element::class, $table);
         $this->assertSame('not_verified', $table->querySelector('[data-dh-auditor-integrity]')?->getAttribute('data-dh-auditor-integrity'));
@@ -109,7 +109,7 @@ final class ViewerIntegrityTest extends TestCase
 
         $page = $this->page(self::POST_URL);
 
-        $sealed = array_map(static fn (Element $row): bool => $row->querySelector('[data-dh-auditor-sealed]') instanceof Element, iterator_to_array($page->querySelectorAll('[data-dh-auditor-action]')));
+        $sealed = \array_map(static fn (Element $row): bool => $row->querySelector('[data-dh-auditor-sealed]') instanceof Element, iterator_to_array($page->querySelectorAll('[data-dh-auditor-action]')));
         $this->assertSame([false, true, true, true], $sealed, 'the most recent action was written after the seal');
         $panel = $page->querySelector('[data-dh-auditor-integrity-panel]');
         $this->assertInstanceOf(Element::class, $panel);

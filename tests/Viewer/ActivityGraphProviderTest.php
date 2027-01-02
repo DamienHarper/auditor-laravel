@@ -201,7 +201,7 @@ final class ActivityGraphProviderTest extends TestCase
 
             return array_fill_keys($keys, 'generation');
         });
-        $entities = array_map(static fn (int $i): string => 'App\Models\Model'.$i, range(1, 120));
+        $entities = \array_map(static fn (int $i): string => 'App\Models\Model'.$i, range(1, 120));
 
         $graph = new ActivityGraphProvider(7, 'bottom', 300, new Repository($store));
         $this->assertSame(1, $graph->rememberPerDatabase('authors.', 'subject', [...$entities, ...$entities], static fn (): int => 1));

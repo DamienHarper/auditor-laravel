@@ -72,7 +72,7 @@ final class ProviderOptionsTest extends TestCase
             Post::create(['title' => 'Second', 'body' => 'Two']);
         });
 
-        $this->assertSame(['Second', 'First'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        $this->assertSame(['Second', 'First'], \array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
         $this->assertCount(2, $payloads);
     }
 
@@ -83,10 +83,10 @@ final class ProviderOptionsTest extends TestCase
 
         $payloads = $this->payloadsOfATransaction();
 
-        $this->assertSame(['Second', 'First'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        $this->assertSame(['Second', 'First'], \array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
         // a buffered entry is not written yet when it is persisted: its payload gets no id
         $this->assertCount(2, $payloads);
-        $this->assertSame([false, false], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+        $this->assertSame([false, false], \array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
     }
 
     #[DefineEnvironment('batchInserts')]
@@ -99,7 +99,7 @@ final class ProviderOptionsTest extends TestCase
 
         Post::create(['title' => 'Alone', 'body' => 'Auto-commit']);
 
-        $this->assertSame(['Alone'], array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
+        $this->assertSame(['Alone'], \array_map(static fn (Entry $entry): mixed => $entry->getDiffs()['title']['new'] ?? null, $this->entries()));
         $this->assertCount(1, $payloads);
         $this->assertArrayNotHasKey('id', $payloads[0]);
     }
@@ -111,7 +111,7 @@ final class ProviderOptionsTest extends TestCase
         $payloads = $this->payloadsOfATransaction();
 
         $this->assertCount(2, $payloads);
-        $this->assertSame([true, true], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+        $this->assertSame([true, true], \array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
     }
 
     public function testAutoWritesEachEntryOnItsOwnForAListenerAfterTheAuditor(): void
@@ -120,7 +120,7 @@ final class ProviderOptionsTest extends TestCase
         $payloads = $this->payloadsOfATransaction();
 
         $this->assertCount(2, $payloads);
-        $this->assertSame([true, true], array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
+        $this->assertSame([true, true], \array_map(static fn (array $payload): bool => \array_key_exists('id', $payload), $payloads));
     }
 
     #[TestWith([null, 'auto'])]
@@ -413,7 +413,7 @@ final class ProviderOptionsTest extends TestCase
             Post::create(['title' => 'Second', 'body' => 'Two']);
         });
 
-        return array_map(static fn (LifecycleEvent $event): array => $event->getPayload(), $events);
+        return \array_map(static fn (LifecycleEvent $event): array => $event->getPayload(), $events);
     }
 
     private function providerConfiguration(): Configuration

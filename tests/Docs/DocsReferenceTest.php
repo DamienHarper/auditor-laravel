@@ -30,12 +30,12 @@ final class DocsReferenceTest extends TestCase
         /** @var array<string, mixed> $viewer */
         $viewer = $config['viewer'];
         // the viewer options have a section each, the "viewer" group none
-        $options = [...array_diff(array_keys($config), ['viewer']), ...array_map(static fn (string $key): string => 'viewer.'.$key, array_keys($viewer))];
+        $options = [...array_diff(array_keys($config), ['viewer']), ...\array_map(static fn (string $key): string => 'viewer.'.$key, array_keys($viewer))];
 
         // headings of the page, not of its code samples
         $page = (string) preg_replace('/^(```|~~~).*?^\1$/ms', '', (string) file_get_contents(self::CONFIGURATION_PAGE));
         preg_match_all('/^#{2,3} (?:[^\x00-\x7F]\S* )?(.+)$/m', $page, $matches);
-        $documented = array_merge(...array_map(static fn (string $heading): array => explode(' / ', $heading), $matches[1]));
+        $documented = array_merge(...\array_map(static fn (string $heading): array => explode(' / ', $heading), $matches[1]));
 
         $this->assertSame([], array_values(array_diff($options, $documented)), 'Options of config/auditor.php without a section in docs/configuration/index.md.');
     }

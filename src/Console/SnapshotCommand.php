@@ -43,7 +43,7 @@ final class SnapshotCommand extends Command implements Isolatable
 
     public function handle(EloquentProvider $provider): int
     {
-        $requested = array_values(array_unique(array_map(
+        $requested = array_values(array_unique(\array_map(
             static fn (string $model): string => mb_ltrim($model, '\\'),
             array_filter((array) $this->argument('models'), \is_string(...)),
         )));
@@ -122,7 +122,7 @@ final class SnapshotCommand extends Command implements Isolatable
 
         $schemaManager = new SchemaManager($provider);
         $byTable = [];
-        foreach ($requested ?? array_filter(array_map(strval(...), array_keys($provider->getConfiguration()->getEntities())), $provider->isAudited(...)) as $model) {
+        foreach ($requested ?? array_filter(\array_map(\strval(...), array_keys($provider->getConfiguration()->getEntities())), $provider->isAudited(...)) as $model) {
             // the same rows (connection and table of the model) written to the same audit table
             $source = new $model();
             \assert($source instanceof Model);

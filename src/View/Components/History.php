@@ -90,7 +90,7 @@ final class History extends Component
         $olderUrl = null;
         if (!$query instanceof RootQuery) {
             // no history to read: the elements alone
-            $rows = array_map(static fn (HistoryElementInterface $element): array => ['row' => null, 'element' => $element], $elements);
+            $rows = \array_map(static fn (HistoryElementInterface $element): array => ['row' => null, 'element' => $element], $elements);
         } else {
             $configuration = $reader->getProvider()->getConfiguration();
             \assert($configuration instanceof Configuration);

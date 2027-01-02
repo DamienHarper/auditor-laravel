@@ -132,8 +132,8 @@ final class RevertCommand extends Command
     private function show(RevertPlan $plan): void
     {
         if (!$plan->isEmpty()) {
-            $this->table(['Operation', 'Object', 'Changes'], array_map(
-                static fn (array $row): array => array_map(OutputFormatter::escape(...), $row),
+            $this->table(['Operation', 'Object', 'Changes'], \array_map(
+                static fn (array $row): array => \array_map(OutputFormatter::escape(...), $row),
                 new PlanDescriber()->rows($plan),
             ));
         }

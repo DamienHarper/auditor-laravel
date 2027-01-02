@@ -157,7 +157,7 @@ class DoctorCommand extends Command
         $cache = AuditorServiceProvider::discoveredModelsCachePath($this->laravel);
         if (is_file($cache)) {
             $discovered = $discovery->discover($paths);
-            $cached = array_filter((array) require $cache, is_string(...));
+            $cached = array_filter((array) require $cache, \is_string(...));
             // a model listed in "entities" is audited whatever the cache holds
             $added = array_values(array_diff($discovered, $cached, array_keys((array) config('auditor.entities', []))));
             $removed = array_values(array_diff($cached, $discovered));

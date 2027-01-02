@@ -196,7 +196,7 @@ final class ViewerControllerTest extends TestCase
             $this->assertSame(['alice', 'bob'], $names(true));
             $this->assertSame(['alice'], $names(false));
         } finally {
-            array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
+            \array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
         }
     }
 

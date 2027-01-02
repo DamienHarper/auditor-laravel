@@ -154,7 +154,7 @@ final class HistoryTest extends TestCase
         }
 
         $this->assertSame(\count($items), $actions);
-        $expected = array_map(strval(...), $notes);
+        $expected = \array_map(\strval(...), $notes);
         $this->assertCount(\count($expected), $shown, 'No element is lost nor shown twice.');
         $this->assertEqualsCanonicalizing($expected, $shown);
         $this->assertSame('note:newest', $shown[0]);

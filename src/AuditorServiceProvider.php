@@ -591,7 +591,7 @@ class AuditorServiceProvider extends ServiceProvider
             throw new \InvalidArgumentException(\sprintf('The "auditor.integrity" option must be a boolean or an array with the "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify" keys; %s given.', get_debug_type($integrity)));
         }
 
-        $unknown = array_diff(array_map(strval(...), array_keys($integrity)), ['enabled', 'signing_key', 'verify_keys', 'checkpoint', 'timestamp', 'anchor', 'verify']);
+        $unknown = array_diff(\array_map(\strval(...), array_keys($integrity)), ['enabled', 'signing_key', 'verify_keys', 'checkpoint', 'timestamp', 'anchor', 'verify']);
         if ([] !== $unknown) {
             throw new \InvalidArgumentException(\sprintf('Unknown "auditor.integrity" option(s) "%s"; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and "verify".', implode('", "', $unknown)));
         }
@@ -614,7 +614,7 @@ class AuditorServiceProvider extends ServiceProvider
 
         $verifyKeys = $integrity['verify_keys'] ?? [];
         if (\is_string($verifyKeys)) {
-            $verifyKeys = array_values(array_filter(array_map(mb_trim(...), explode(',', $verifyKeys)), static fn (string $key): bool => '' !== $key));
+            $verifyKeys = array_values(array_filter(\array_map(mb_trim(...), explode(',', $verifyKeys)), static fn (string $key): bool => '' !== $key));
         }
 
         if (!\is_array($verifyKeys) || !array_is_list($verifyKeys) || array_any($verifyKeys, static fn (mixed $key): bool => !\is_string($key) || '' === $key)) {
@@ -625,7 +625,7 @@ class AuditorServiceProvider extends ServiceProvider
         $normalized['verify_keys'] = $verifyKeys;
 
         $checkpoint = $integrity['checkpoint'] ?? [];
-        if (!\is_array($checkpoint) || [] !== array_diff(array_map(strval(...), array_keys($checkpoint)), ['schedule'])) {
+        if (!\is_array($checkpoint) || [] !== array_diff(\array_map(\strval(...), array_keys($checkpoint)), ['schedule'])) {
             throw new \InvalidArgumentException('The "auditor.integrity.checkpoint" option must be an array with a "schedule" key.');
         }
 
@@ -645,7 +645,7 @@ class AuditorServiceProvider extends ServiceProvider
         $normalized['anchor'] = self::anchorOptions($integrity['anchor'] ?? []);
 
         $verify = $integrity['verify'] ?? [];
-        if (!\is_array($verify) || [] !== array_diff(array_map(strval(...), array_keys($verify)), ['schedule', 'from_last_seal', 'record'])) {
+        if (!\is_array($verify) || [] !== array_diff(\array_map(\strval(...), array_keys($verify)), ['schedule', 'from_last_seal', 'record'])) {
             throw new \InvalidArgumentException('The "auditor.integrity.verify" option must be an array with the "schedule", "from_last_seal" and "record" keys.');
         }
 
@@ -1017,7 +1017,7 @@ class AuditorServiceProvider extends ServiceProvider
     private static function timestampOptions(mixed $timestamp): array
     {
         $keys = ['authorities', 'trusted_certificates', 'untrusted_certificates'];
-        if (!\is_array($timestamp) || [] !== array_diff(array_map(strval(...), array_keys($timestamp)), $keys)) {
+        if (!\is_array($timestamp) || [] !== array_diff(\array_map(\strval(...), array_keys($timestamp)), $keys)) {
             throw new \InvalidArgumentException('The "auditor.integrity.timestamp" option must be an array with the "authorities", "trusted_certificates" and "untrusted_certificates" keys.');
         }
 
@@ -1029,7 +1029,7 @@ class AuditorServiceProvider extends ServiceProvider
         $normalized = ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []];
         foreach ($authorities as $authority) {
             $authority = \is_string($authority) ? ['url' => $authority] : $authority;
-            if (!\is_array($authority) || [] !== array_diff(array_map(strval(...), array_keys($authority)), ['url', 'policy', 'name', 'class'])) {
+            if (!\is_array($authority) || [] !== array_diff(\array_map(\strval(...), array_keys($authority)), ['url', 'policy', 'name', 'class'])) {
                 throw new \InvalidArgumentException('The "auditor.integrity.timestamp.authorities" option must be a list of URLs, of "{url, policy, name}" or of "{class}" (or a comma-separated string of URLs).');
             }
 
@@ -1064,7 +1064,7 @@ class AuditorServiceProvider extends ServiceProvider
             $application = Container::getInstance();
 
             /** @var list<string> $certificates */
-            $normalized[$key] = array_map(static fn (string $certificate): string => !self::isAbsolutePath($certificate) && $application instanceof Application ? $application->basePath($certificate) : $certificate, $certificates);
+            $normalized[$key] = \array_map(static fn (string $certificate): string => !self::isAbsolutePath($certificate) && $application instanceof Application ? $application->basePath($certificate) : $certificate, $certificates);
         }
 
         return $normalized;
@@ -1077,7 +1077,7 @@ class AuditorServiceProvider extends ServiceProvider
      */
     private static function anchorOptions(mixed $anchor): array
     {
-        if (!\is_array($anchor) || [] !== array_diff(array_map(strval(...), array_keys($anchor)), ['path', 'publishers'])) {
+        if (!\is_array($anchor) || [] !== array_diff(\array_map(\strval(...), array_keys($anchor)), ['path', 'publishers'])) {
             throw new \InvalidArgumentException('The "auditor.integrity.anchor" option must be an array with the "path" and "publishers" keys.');
         }
 
@@ -1109,7 +1109,7 @@ class AuditorServiceProvider extends ServiceProvider
     private static function stringList(mixed $value): mixed
     {
         if (\is_string($value)) {
-            return array_values(array_filter(array_map(mb_trim(...), explode(',', $value)), static fn (string $item): bool => '' !== $item));
+            return array_values(array_filter(\array_map(mb_trim(...), explode(',', $value)), static fn (string $item): bool => '' !== $item));
         }
 
         return $value ?? [];

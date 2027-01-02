@@ -182,7 +182,7 @@ final readonly class ViewerController
             'entries' => \array_slice($entries, 0, self::MAX_ACTION_ENTRIES),
             'entryCount' => \count($entries),
             'tables' => $tables,
-            'objects' => \count(array_unique(array_map(static fn (array $e): string => $e['entity'].'#'.$e['entry']->objectId, $entries))),
+            'objects' => \count(array_unique(\array_map(static fn (array $e): string => $e['entity'].'#'.$e['entry']->objectId, $entries))),
             'ulidDate' => $this->ulidDate($hash)?->setTimezone($this->timezone()),
             'root' => $root,
             'neighbours' => $neighbours,
@@ -657,7 +657,7 @@ final readonly class ViewerController
         $statuses = $this->integrity;
         $integrity = $sealed && $statuses instanceof IntegrityStatuses ? $statuses->ofItems($items, $integrity, $complete) : [];
 
-        return array_map(static fn (array $row): array => $row + ['sealed' => [] === $integrity ? null : $statuses->sealedAt($row['item'], $integrity)], $rows);
+        return \array_map(static fn (array $row): array => $row + ['sealed' => [] === $integrity ? null : $statuses->sealedAt($row['item'], $integrity)], $rows);
     }
 
     /**

@@ -124,7 +124,7 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
         );
         if ([] !== $applied) {
             $this->warn('Retention policies of the models (they override the global cutoff, "keep" or --date):');
-            $this->table(['Model', 'Max age', 'Max entries'], array_map(
+            $this->table(['Model', 'Max age', 'Max entries'], \array_map(
                 static fn (string $entity, RetentionPolicy $policy): array => [$entity, $policy->maxAge ?? '-', $policy->maxEntries ?? '-'],
                 array_keys($applied),
                 $applied,
@@ -257,7 +257,7 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
      */
     private function entities(EloquentProvider $provider, RetentionPruner $pruner): ?array
     {
-        $names = static fn (mixed $value): array => array_values(array_map(
+        $names = static fn (mixed $value): array => array_values(\array_map(
             static fn (string $entity): string => mb_ltrim($entity, '\\'),
             array_filter((array) $value, \is_string(...)),
         ));
@@ -320,7 +320,7 @@ final class CleanAuditLogsCommand extends Command implements Isolatable
 
             // the same policy, whatever its spelling (P1Y, P12M)
             $owners = array_values(array_filter($table['models'], static fn (string $model): bool => isset($policies[$model])));
-            $distinct = array_unique(array_map(static fn (string $model): string => $policies[$model]->getCutoff($now)?->format('U.u').'|'.$policies[$model]->maxEntries, $owners));
+            $distinct = array_unique(\array_map(static fn (string $model): string => $policies[$model]->getCutoff($now)?->format('U.u').'|'.$policies[$model]->maxEntries, $owners));
             if (1 < \count($distinct)) {
                 $errors[] = \sprintf('Models %s share the audit table "%s" but have different retention policies: give them the same one.', implode(', ', $owners), $table['table']);
             }

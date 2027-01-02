@@ -384,7 +384,7 @@ final class WriteRecorder
         }
 
         if (\is_array($diffs['changes'] ?? null)) {
-            return array_map(strval(...), array_keys($diffs['changes']));
+            return \array_map(\strval(...), array_keys($diffs['changes']));
         }
 
         $relation = \is_array($diffs['source'] ?? null) ? ($diffs['source']['field'] ?? null) : null;

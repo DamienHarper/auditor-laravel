@@ -148,7 +148,7 @@ final class ViewerHelpersTest extends TestCase
     public function testNarrowPhrase(): void
     {
         $helpers = $this->helpers();
-        $phrase = new Phrase(array_map(static fn (string $text): Fragment => Fragment::of([$text]), ['changed a', 'changed b', 'changed c', 'changed d', 'changed e']));
+        $phrase = new Phrase(\array_map(static fn (string $text): Fragment => Fragment::of([$text]), ['changed a', 'changed b', 'changed c', 'changed d', 'changed e']));
 
         $full = (string) $helpers->phrase($phrase);
         $short = (string) $helpers->phrase($helpers->shorten($phrase, 3));

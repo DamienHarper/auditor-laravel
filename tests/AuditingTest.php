@@ -55,7 +55,7 @@ final class AuditingTest extends TestCase
 
         $entries = $this->entries();
 
-        $this->assertSame(['remove', 'update', 'insert'], array_map(static fn (Entry $entry): string => $entry->type, $entries));
+        $this->assertSame(['remove', 'update', 'insert'], \array_map(static fn (Entry $entry): string => $entry->type, $entries));
         $this->assertSame('First', $entries[1]->getDiffs()['title']['old']);
         $this->assertSame('Second', $entries[1]->getDiffs()['title']['new']);
 

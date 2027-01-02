@@ -238,7 +238,7 @@ final readonly class ActivityGraphProvider
         $cache = $this->taggedCache();
         $generations = [];
         // DynamoDB refuses a key given twice, and more than 100 keys
-        foreach (array_chunk(array_unique(array_map(self::generationKey(...), $entities)), 100) as $keys) {
+        foreach (array_chunk(array_unique(\array_map(self::generationKey(...), $entities)), 100) as $keys) {
             foreach ($cache->many($keys) as $key => $generation) {
                 if (!\is_string($generation)) {
                     $generation = bin2hex(random_bytes(8));
@@ -289,7 +289,7 @@ final readonly class ActivityGraphProvider
         // Normalize to 0-100
         $normalized = $raw;
         if ($max > 0) {
-            $normalized = array_map(static fn (int $v): int => (int) round(($v / $max) * 100), $raw);
+            $normalized = \array_map(static fn (int $v): int => (int) round(($v / $max) * 100), $raw);
         }
 
         return [
