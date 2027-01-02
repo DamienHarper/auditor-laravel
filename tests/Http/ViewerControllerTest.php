@@ -26,6 +26,8 @@ use DH\AuditorLaravel\View\ViewerHelpers;
 use DH\AuditorLaravel\Viewer\ActivityGraphProvider;
 use DH\AuditorLaravel\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorLaravel\Viewer\ObjectHistory;
+use DH\AuditorLaravel\Viewer\Overview;
+use DH\AuditorLaravel\Viewer\WholeActions;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Foundation\Application;
@@ -46,6 +48,8 @@ use Symfony\Component\HttpFoundation\Response;
 #[CoversClass(ViewerController::class)]
 #[CoversClass(AuthorizeViewer::class)]
 #[CoversClass(ObjectHistory::class)]
+#[CoversClass(Overview::class)]
+#[CoversClass(WholeActions::class)]
 #[DefineEnvironment('enableTheViewer')]
 final class ViewerControllerTest extends TestCase
 {
